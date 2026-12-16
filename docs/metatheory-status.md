@@ -1,0 +1,573 @@
+# Agda Core — Mechanized Metatheory & Assumption Status
+
+**Every checked signature now has a proved translation to Core-Haskell.** The conservative compiler retains all fields and arguments. The optimized path still requires a certificate. Unrestricted closed subject reduction remains open after the neutral conversion repair. See [coverage and limitations](#what-the-compiler-proof-covers).
+
+Every theorem status below distinguishes rigorously between:
+- **Proved (unconditional)**: zero assumptions, zero postulates, machine-checked by Agda 2.8.0.
+- **Proved (conditional)** means the theorem requires additional evidence. The table marks implications with refuted hypotheses separately.
+- **Outstanding** marks an open proof obligation or longer-term research target.
+
+---
+
+Small tooling tasks with independent checks are listed in [the delegation queue](delegable-tasks.md).
+
+## 1. Theorem Dependency Inventory
+
+| Property | Status | Module & Key Theorem | Remaining Dependencies |
+|---|---|---|---|
+| Core weakening & substitution algebra | **Proved (unconditional)** | [`CoreSyntaxAlgebra.agda`](../src/Agda/Core/Metatheory/CoreSyntaxAlgebra.agda) | None |
+| Evaluator determinism (`reduce-det`) | **Proved (unconditional)** | [`CoreMetatheory.agda`](../src/Agda/Core/Metatheory/CoreMetatheory.agda) | None |
+| WHNF idempotence (`whnf-idemp`) | **Proved (unconditional)** | [`CoreMetatheory.agda`](../src/Agda/Core/Metatheory/CoreMetatheory.agda) | None |
+| Conversion weakening (all 9 judgments) | **Proved (unconditional)** | [`CoreTypingMetatheory.agda`](../src/Agda/Core/Metatheory/CoreTypingMetatheory.agda) | None |
+| Universe-level arithmetic & `SLeq` | **Proved (unconditional)** | [`CoreTypingMetatheory.agda`](../src/Agda/Core/Metatheory/CoreTypingMetatheory.agda) | None |
+| Canonical forms (`TLam`, `TDataCon`, `TRecCon`, `TLit`) | **Proved (unconditional)** | [`CoreSubjectReduction.agda`](../src/Agda/Core/Metatheory/CoreSubjectReduction.agda) | None |
+| Full typing substitution (all 25/25 `TyTerm` constructors, **including `TyCase`**) | **Vacuous under current hypotheses** | [`ConversionSubst.agda`](../src/Agda/Core/Metatheory/ConversionSubst.agda) (`TyTerm-subst-full`) | `CoreMetaHyp` (conversion substitution & open unification substitution) |
+| Krivine-machine soundness of big-step `EvalC` (`EvalC u v → ReducesTo CtxEmpty u v`) | **Proved (unconditional)** | [`ConversionSubst.agda`](../src/Agda/Core/Metatheory/ConversionSubst.agda) (`evalC-reduces`, `evalC-ksteps`) | None (discharges `ConvInvHyp.ci-evalC-reduces`!) |
+| Unrestricted closed subject reduction for declarative typing | **Open** | [BranchAudit.agda](../src/Agda/Core/Metatheory/BranchAudit.agda) | The former derivation is blocked by `wrong-index-impossible`. |
+| Closed subject reduction on validated entries | **Proved** | [CheckedReduction.agda](../src/Agda/Core/Metatheory/CheckedReduction.agda) and [ReductionExamples.agda](../src/Agda/Core/Metatheory/ReductionExamples.agda) | Evaluation search and type validation must succeed. All five example entry points pass. |
+| Closed constructor typing inversion | **Proved** | [ReachableIndices.agda](../src/Agda/Core/Metatheory/ReachableIndices.agda) | Recovers fields and a path of comparisons. Rigid index observations require a computational datatype at the selected position. |
+| Constructor field comparisons through casts | **Proved for computational chains** | `ReachableIndices.inject`, `Project.field-chain` and `chain-equation` | Projecting a field requires a fixed computational datatype head across prefixes. Typed equality at a nullary value requires endpoint typing and type formation. |
+| Dependent field transport | **Proved for paired type and value comparisons** | `DependentIndices.move` and `Recover.equation` | Each step compares the types and values in one computational universe. The final type must reduce to a datatype for field inversion. |
+| Computed dependent indices | **Proved for supported selectors** | `DependentIndices.Computed` and `ComputedIndexAudit.case-step` | Fixed computational sort, a constructor selecting a common result type, and typed endpoints for the generated payload guard. The case preservation example uses a specific indexed family. |
+| Same-constructor equality | **Proved with typed field comparisons** | `ConstructorEquality.At.Equal` and `GuardSpine` | Both applications must be typed at the same datatype. The derived raw conversion survives context substitution. |
+| Exact unifier instances | **Proved for every trace** | [TraceFactor.agda](../src/Agda/Core/Metatheory/TraceFactor.agda) | A closing substitution factors exactly iff the eliminated variable equations hold syntactically. Guards alone do not imply this. |
+| Guarded branch body replay | **Partial, certified on success** | [BodyReplay.agda](../src/Agda/Core/Metatheory/BodyReplay.agda) | Rebuilds branch typing using chains of satisfied guards, including under matching lambdas. |
+| Case typing substitution | **Proved for certified derivations** | `CheckedReduction.certify-typing` and `certify-branches` | Persistent motive, scrutinee and branch derivations. Open unification and conflict proofs still require separate replay. |
+| Direct typing substitution | **Proved with local evidence** | [CoreSubjectReduction.agda](../src/Agda/Core/Metatheory/CoreSubjectReduction.agda) | Each cast requires `CastStable`. The structural theorem excludes cases. |
+| Reusable typing and branch certificates | **Proved for certified judgments** | [PersistentTyping.agda](../src/Agda/Core/Metatheory/PersistentTyping.agda) | A single substitution uses `CtxSubst`. Retaining a certificate across further substitutions uses `Env`. |
+| Changed binder domains | **Proved for persistent bodies** | [BinderTransport.agda](../src/Agda/Core/Metatheory/BinderTransport.agda) | A new variable can be used at the old domain given a conversion in that direction. Rebuilding the lambda also requires a codomain bridge in the new context. |
+| Open dependent telescopes | **Certified on success** | [PairedBinders.agda](../src/Agda/Core/Metatheory/PairedBinders.agda) | Lift two related typed substitutions through the same target telescope with local casts at each binder. |
+| Paired typed substitutions | **Proved for supported comparisons** | `TypedSubstitution` (`telescope`, `keep`, `open-images`, `checked-images`) | Computational comparisons, direct endpoint evidence and supported families |
+| Substitution congruence | **Proved for supported families** | `SubstitutionCongruence` (`preserves`, `from-parameters`, `projection`, `motive`) | Computationally related substitutions and family evidence |
+| Dependent transport | **Proved with local evidence** | [DependentTransport.agda](../src/Agda/Core/Metatheory/DependentTransport.agda) and [FieldTransport.agda](../src/Agda/Core/Metatheory/FieldTransport.agda) | A successful comparison produces a cast stable under substitution. General raw transport remains open. |
+| Typed conversion | **Proved for a conservative relation** | [StableConversion.agda](../src/Agda/Core/Metatheory/StableConversion.agda) | Symmetry and transitivity, substitution into raw judgments and typed substitution for direct endpoints. |
+| `IsQOmegaFn` audit counterexample (`idBool : Bool → Bool`) | **Proved (unconditional)** | [`Assumptions.agda`](../src/Agda/Core/Metatheory/Assumptions.agda) (`IsQOmegaFn-counterexample`) | None (motivates `TypedErasure.agda`) |
+| **`CtxLet` substitution counterexample (`OldCtxSubst`) & repaired `CtxSubst.substLet` (Review 2 Finding 4.1)** | **Proved (unconditional)** | [`Assumptions.agda`](../src/Agda/Core/Metatheory/Assumptions.agda) (`oldCtxSubst-let-mismatch`, `repairedCtxSubst-rejects-let-mismatch`), [`CoreSubjectReduction.agda`](../src/Agda/Core/Metatheory/CoreSubjectReduction.agda) (`CtxSubst.substLet`) | None (all 8 `CtxSubst` combinators repaired & verified!) |
+| **UNCONDITIONAL Operational Reduction Substitution under Repaired `CtxSubst` (`step-subst`, `reduceState-subst-whnf`, `ReducesTo-subst-TDataCon/TSort/TLevel/TPi/TData/TRec` — Iteration 32)** | **Proved (unconditional / discharged)** | [`ReductionSubst.agda`](../src/Agda/Core/Metatheory/ReductionSubst.agda) | **None!** Permanently **DELETED 3 fields** (`cs-red-con-subst`, `cs-red-sort-subst`, `cs-red-level-subst`) from `ConvSubstHyp` (two refuted fields remain) |
+| **Unconditional Substitution & Weakening for ALL 5 Declarative Conversion Judgments (`DLevelLeq`, `DConvSort`, `DConvType`, `DConvTerm` incl. η + `Prop`, `DConvTermS`)** | **Proved (unconditional)** | [`DeclarativeConversionMetatheory.agda`](../src/Agda/Core/Metatheory/DeclarativeConversionMetatheory.agda) (`dLevelLeq-subst`, `dConvSort-subst`, `dConvType-subst`, `dConvTerm-subst`, `dConvTermS-subst`, `dConvType-weaken`) | None (0 assumptions!) |
+| Production QTT non-interference | **Proved (unconditional)** | [`ErasureCorrectness.agda`](../src/Agda/Core/Metatheory/ErasureCorrectness.agda) | None |
+| Type-indexed erasure `TErases` (`Prop + Type + Level + @0`, zero `IsQOmegaFn`) | **Vacuous under current hypotheses** | [`TypedErasure.agda`](../src/Agda/Core/Metatheory/TypedErasure.agda) (`TErases-sim`) | `CoreMetaHyp` (via `mkCoreSRHyp`) |
+| Typed erasure embeds into production `Rules/Erasure.agda` | **Proved (unconditional)** | [`TypedErasure.agda`](../src/Agda/Core/Metatheory/TypedErasure.agda) (`TErases-to-Erases`, `TDefErased-to-DefErased`) | None |
+| **Certified type-indexed erasure (`eraseTypedSignature`) directly from `WfFullSignature`** | **Proved (unconditional)** | [`ProductionCorrectness.agda`](../src/Agda/Core/Metatheory/ProductionCorrectness.agda) (`eraseFromTyTerm`, `eraseTypedSignature`) | Produces typed erasure evidence on success. |
+| Structural certification of a production erasure table | **Proved for successful checks** | [ErasureCertificate.agda](../src/Agda/Core/Metatheory/ErasureCertificate.agda) and [ProductionCorrectness.agda](../src/Agda/Core/Metatheory/ProductionCorrectness.agda) | `deriveTable` can return `Nothing`. |
+| Pass 1 (`optETerm`) simulation | **Proved (unconditional)** | [`ErasedCorrectness.agda`](../src/Agda/Core/Metatheory/ErasedCorrectness.agda) (`OptRel-sim`, `optETerm-rel`) | None |
+| Pass 2 (`applyMasksE` + `stripLamMask`) simulation | **Proved (unconditional)** | [`OptimizePassesCorrectness.agda`](../src/Agda/Core/Metatheory/OptimizePassesCorrectness.agda) (`SpecRel-sim`) | None |
+| Pass 3 (`stripFieldsE`) simulation | **Proved (unconditional)** | [`OptimizePassesCorrectness.agda`](../src/Agda/Core/Metatheory/OptimizePassesCorrectness.agda) (`StripRel-sim`) | None |
+| **Production optimizer analyses satisfy `SatAt`, `StripLamSafe`, `MaskBoundBy`, `ConMaskCompatBodies`, `FieldsSafe`** | **Proved (unconditional)** | [`OptimizerAnalysisCorrectness.agda`](../src/Agda/Core/Metatheory/OptimizerAnalysisCorrectness.agda) + [`ProductionCorrectness.agda`](../src/Agda/Core/Metatheory/ProductionCorrectness.agda) (`Erases-ConMaskCompat`, `rewriteDefsWithMasks-ConMaskCompat`) | None (0 assumptions — `paConCompat` eliminated!) |
+| **All 6 production `optimizeErasedSignature` sub-stages certified** | **Proved (unconditional)** | [`ProductionCorrectness.agda`](../src/Agda/Core/Metatheory/ProductionCorrectness.agda) (`pass1/2A/2B/3A/3B-sig-rel`) | None (0 assumptions!) |
+| **General deep & higher-order observable preservation (`ObsVal` + `ObsShape`)** | **Vacuous under current hypotheses** | [`ObservableCorrectness.agda`](../src/Agda/Core/Metatheory/ObservableCorrectness.agda) (`pipeline-preserves-obs`, `pipeline-fundamental-obs`) | `CoreMetaHyp` |
+| Compilation of every checked signature | **Proved** | [TotalCompiler.agda](../src/Agda/Core/Metatheory/TotalCompiler.agda) | `compileFull-correct` covers every entry and every source observation. |
+| Preservation through production erasure and optimization | **Proved for certified tables** | [ProductionCorrectness.agda](../src/Agda/Core/Metatheory/ProductionCorrectness.agda) (`production-compiler-correctness` and `production-compiler-correctness-typed`) | Successful checking and erasure, an erasure certificate, a relevant entry with empty specialization mask and a source observation |
+| **5 mechanized end-to-end challenge examples** (`idBool`, `polyId`, `const0`, `notBool`, `Vec.head`) | **Proved (concrete)** | [`Examples.agda`](../src/Agda/Core/Metatheory/Examples.agda) | Two automatic certificates and three explicit usage proofs |
+| **MetaAgda verified Core-to-Core pass API (`stripTopAnn-sound`, `deepStripHeadAnns-sound`, `VerifiedCorePass`, `simplifyAndUnquoteMacro`)** | **Proved (unconditional)** | [`Reflection.agda`](../src/Agda/Core/Reflection.agda) (`deepStripHeadAnnsPass`, `normalizeHeadAnnsPass`, `simplifyAndUnquoteMacro`) | None (0 assumptions!) |
+| **Verified STG-style closure Runtime IR (`ETerm → RTerm`, `EvalE → EvalR`, `EvalEObs → EvalRObs`)** | **Proved (unconditional)** | [`RuntimeIR.agda`](../src/Agda/Core/Syntax/RuntimeIR.agda), [`RuntimeIRCorrectness.agda`](../src/Agda/Core/Metatheory/RuntimeIRCorrectness.agda) (`lowerToR-sim`, `lowerToR-preserves-obs`) | None (0 assumptions!) |
+| Core-Haskell lowering and end-to-end preservation | **Unconditional lowering, certified end-to-end** | [CoreHaskellCorrectness.agda](../src/Agda/Core/Metatheory/CoreHaskellCorrectness.agda) and [ProductionCorrectness.agda](../src/Agda/Core/Metatheory/ProductionCorrectness.agda) | `production-to-core-haskell-correctness` uses typed erasure. `production-from-wf-to-core-haskell` uses executable erasure. Both require a certified table. |
+| **Core STLC + Primitives + `⊥` Normalization, Adequacy & Logical Consistency** | **Proved (unconditional)** | [`Normalization.agda`](../src/Agda/Core/Metatheory/Normalization.agda) (`fundamental-norm`, `fragment-normalizing`, `core-fragment-consistent`) | None (0 assumptions!) |
+| Proved syntactic-equality conversion fast path | **Proved (unconditional)** | [`Converter.agda`](../src/Agda/Core/Checkers/Converter.agda) (`synEqSort`, `synEqType`, `synEqTerm`, `synEqTermS`) | None (0 postulates, yields `LLRefl`/`CSortRefl`/`CTypeRefl`/`CTRefl`/`CRefl`) |
+| **Full Church-Rosser Confluence (`parRed*-confluence`) & Simultaneous Parallel Substitution (`parRed-subst`) for all 20 Core `Term` constructors (β+ζ+δ+ι+π+`TAnn`)** | **Proved (unconditional)** | [`DeclarativeConversion.agda`](../src/Agda/Core/Rules/DeclarativeConversion.agda), [`ParallelReduction.agda`](../src/Agda/Core/Metatheory/ParallelReduction.agda) (`completeDev`, `parRed-triangle`, `parRed-diamond`, `parRed*-confluence`) | None (0 assumptions!) |
+| **Declarative Unification Conflict Substitution (`declConflict-subst`) & Unconditional Non-Joinability (`declTermConflict-not-joinable`)** | **Proved (unconditional)** | [`DeclarativeUnification.agda`](../src/Agda/Core/Rules/DeclarativeUnification.agda), [`ParallelReduction.agda`](../src/Agda/Core/Metatheory/ParallelReduction.agda) | None (0 assumptions — resolves Review 1 §3.2 open-conflict substitution!) |
+| **Krivine-Machine `ReducesTo` & Big-Step `EvalC` → `ParRed*` Confluence Bridge** | **Proved (unconditional)** | [`ConfluenceBridge.agda`](../src/Agda/Core/Metatheory/ConfluenceBridge.agda) (`step-closed-parRed*`, `reducesTo-closed-parRed*`, `evalC-parRed*`, `reducesTo-parRed*-confluence`) | None (0 assumptions!) |
+| **Open-Context & Closed Principal Types / Type Uniqueness up to Conversion (`TVar`, `TDef`, `TData`, `TRec`, `TApp`, `TProj`, `TCase`, `TSort`, `TLevel`, `TLit`, `TAnn`)** | **Closed uniqueness vacuous, open conditional** | [`PrincipalTypes.agda`](../src/Agda/Core/Metatheory/PrincipalTypes.agda) (`inv-Ty*-open`, `principal-type-unique`, `principal-type-unique-open`) | `CoreMetaHyp` for closed uniqueness, `ConvInvHyp` for closed inversion, `OpenConvAlg` for open uniqueness |
+| Recursive typing | **Proved for certified derivations** | [Intrinsic.agda](../src/Agda/Core/Rules/Intrinsic.agda) and [IntrinsicInversion.agda](../src/Agda/Core/Metatheory/IntrinsicInversion.agda) | Formation at every typing node, typed constructor parameters, lambda domains and typed let bindings through final casts. |
+| Intrinsic substitution and head contraction | **Proved for stable bodies** | [IntrinsicSubstitution.agda](../src/Agda/Core/Metatheory/IntrinsicSubstitution.agda) and [IntrinsicContraction.agda](../src/Agda/Core/Metatheory/IntrinsicContraction.agda) | Requires stability under recursively typed variable images. Includes a dependent universe example for both beta and let. |
+| Formation of checked and inferred types | **Proved** | [Regularity.agda](../src/Agda/Core/Metatheory/Regularity.agda) | Every successful public check or inference yields formation, for any fuel and environment. |
+| Validity of raw typing | **Refuted** | [ConversionValidityAudit.agda](../src/Agda/Core/Metatheory/ConversionValidityAudit.agda) | Even a persistent, covered derivation in the empty context can fail formation. This refutes the conversion field of `ValidityHyp` independently. |
+| Substitution of regular judgments | **Proved with stability evidence** | [RegularSubstitution.agda](../src/Agda/Core/Metatheory/RegularSubstitution.agda) | Both typing and formation must survive substitution. |
+| Open-context type-constructor injectivity | Proved | [ConversionConfluence.agda](../src/Agda/Core/Metatheory/ConversionConfluence.agda) | Transport through dependent case motives remains conditional. |
+| Finite level conversion | **Sound and complete for numeric levels** | [NumericLevels](../src/Agda/Core/Metatheory/NumericLevels.agda) and [NumericUniverses](../src/Agda/Core/Metatheory/NumericUniverses.agda) | Both endpoints must reduce recursively to zero, successors and maxima. No extra assumption about preservation of their numeric values is needed. |
+| Public checking of arithmetic universes | **Proved** | [ArithmeticChecker](../src/Agda/Core/Metatheory/ArithmeticChecker.agda) | For expressions over zero, successor and maximum, checking `Set u` against `Set (suc v)` succeeds for sufficiently large fuel exactly when the two level expressions have equal values. Existence uses a valid context. |
+| Executable checker | **Raw soundness and eventual certified success on a fragment** | [TypedCheckerCompleteness](../src/Agda/Core/Metatheory/TypedCheckerCompleteness.agda) and [ConversionFragment](../src/Agda/Core/Metatheory/ConversionFragment.agda) | The public theorems use certified bidirectional derivations in valid contexts with covered formation and conversion sites. General conversion completeness remains open. |
+| Recursive checker certificates | **Partial** | [CheckerCoverage](../src/Agda/Core/Metatheory/CheckerCoverage.agda) and [CheckerTransfer](../src/Agda/Core/Metatheory/CheckerTransfer.agda) | Local coverage or a certified bidirectional reference derivation suffices for the corresponding successful calls. |
+| Unique synthesized type before final conversions | **Proved on the bidirectional fragment** | `CheckerCompleteness.unique-synthesis` | Only the first derivation needs coverage. No conversion hypothesis. |
+| Conversion substitution and closed conversion algebra | Raw substitution refuted, closed algebra open | [ObligationAudit.agda](../src/Agda/Core/Metatheory/ObligationAudit.agda) | Replacement statements remain open. |
+| Full dependent-type strong normalization & full-kernel consistency | **Research track** | Fragment proved in `Normalization.agda`; dependent-type extension open | Reducibility candidates for indexed inductive families + universes |
+| Haskell emission (`EmitHaskell.hs`) & GHC runtime semantics | **Validated empirically** | Lowering to closure IR proved in `RuntimeIRCorrectness.agda`; GHC validated by differential tests (4/4 + SAT solver + 95/95 Haskell tests) | Formal `RTerm → GHC Core` proof |
+
+### What the compiler proof covers
+
+[TotalCompiler.agda](../src/Agda/Core/Metatheory/TotalCompiler.agda) provides two routes.
+
+* `compileFull-correct` takes only a successful `checkRawSignature` equation. It produces the actual `compileFull` output equation and proves preservation through the Core-Haskell AST for every definition and every deep `EvalCObs` observation. No entry mask, erasure check or termination assumption is required. [Conservative.agda](../src/Agda/Core/Metatheory/Conservative.agda) proves weakening, substitution, evaluation simulation and field-by-field observation preservation. This translation retains proof data and quantity-zero arguments. It provides no guarantee of physical erasure, noninterference or optimized performance.
+* `Checked.correct` selects the verified optimized output for a relevant entry with a successful structural certificate and an empty definition mask. Otherwise it selects the conservative output. The choice is fixed before evaluation. The optimized route applies field masks to observations. The conservative route preserves their original layout.
+
+The existing optimizing CLI is unchanged. The new selection runs at proof level and `compileFull` is a computational Agda function. Neither theorem covers Haskell printing or the behavior of GHC.
+
+For a fixed raw signature, [`compileCertified`](../src/Agda/Core/Metatheory/ProductionCorrectness.agda) runs `checkRawSignature`, `eraseSignatureFromWf` and a structural check of the resulting erasure derivations. A `Right` result carries the successful check and erasure equations. Its `CertifiedBuild.preserves` proof applies to every `QOmega` entry with an empty definition mask. Given a Core observation, it derives the corresponding Core-Haskell observation after field masking and lowering. It assumes neither a target evaluation nor termination of the source.
+
+The [certificate](../src/Agda/Core/Metatheory/ErasureCertificate.agda) covers every definition before optimization. It uses the quantity-based simulation and extends it recursively to observed constructor and record fields. The automatic route handles `idBool` and `notBool`. When the structural check is inconclusive, the general theorem can also use explicit [usage evidence](../src/Agda/Core/Metatheory/QuantityPolicy.agda). The examples supply this for `polyId`, `const0` and `Vec.head`. Agda also checks that the automatic route declines `const0` and that an all-box table cannot certify `idBool`.
+
+[ProofObservationAudit.agda](../src/Agda/Core/Metatheory/ProofObservationAudit.agda) constructs a checked proof definition with quantity `QOmega`. Production erasure boxes its constructor. Neither original certificate policy can witness that table. The total compiler selects the fallback. The source observation rules exclude proof constructors, so this is a certificate limitation, not a miscompilation.
+
+### Conversion and subject reduction
+
+[StableConversion.agda](../src/Agda/Core/Metatheory/StableConversion.agda) compares typed endpoints by reflexivity or a common stable weak-head reduct. Proof irrelevance requires a type formation derivation and two inhabitants. The audit checks that a proof compares with its constructor, that a level supplied as a proof is rejected and that a type annotation reduces in a non-reflexive comparison. The checker uses existing typing rules for endpoint derivations. It does not replace the raw converter throughout the kernel.
+
+`TyTerm-subst` and `prop-beta-direct` no longer take `CoreSRHyp`. Each cast in the direct fragment must survive the relevant substitutions. `replay-cast` constructs that evidence for supported conversions, including dependent function types, binder renaming and level arithmetic. `beta` and `zeta` derive the types of substituted bodies. For a concrete case, `instantiate` transports the scrutinee and motive. It prefers the branch checker at the new indices because the validator can inspect those derivations directly. If checking fails it tries persistent replay. Both paths can fail.
+
+`validateEntry` checks the signature, searches for an evaluation and validates its typing. Projection replay first derives the field typing by lookup in the evaluated record. If transport fails, it checks the field directly. Case replay first tries to derive the selected body typing from the source branch. Unsupported cases fall back to checking that body at the required type. Determinism extends successful validation to every evaluation of that entry. Fuel limits the search, not the proof. [ReductionExamples.agda](../src/Agda/Core/Metatheory/ReductionExamples.agda) instantiates the result on all five examples. Validation is separate from the universal compiler theorem.
+
+The former closed counterexample relied on treating a defined identity `idP : P → P` as stuck. This let raw conversion compare `idP (D yes)` with `idP (D no)` by proof irrelevance, even though neither argument inhabits `P`. Unfolding exposes the distinct indices. The rules now require evidence that a neutral variable has no let binding and a neutral global has no body. The checker and independent verifier enforce both conditions. [BranchAudit.agda](../src/Agda/Core/Metatheory/BranchAudit.agda) proves `wrong-index-impossible` for the checked example signature. Every typing of `wrap yes` retains an index reducing to `yes`, even across arbitrary conversion chains.
+
+---
+
+### What public typing guarantees
+
+Raw conversion can expand `Level` to a let expression whose unused value has no type. Reduction discards that value. Consequently a raw `TyConv` proof can assign zero a type that fails formation. The counterexample survives arbitrary substitutions. The unconditional sort and context lookup lemmas in `TypingValidity` remain useful.
+
+[Regular typing](../src/Agda/Core/Rules/Regular.agda) pairs a derivation with formation of its result type. Conversion requires formation of the target. Lambda introduction requires a formed domain and a regular body. The raw annotation rule itself now requires a formation derivation, which also survives inversion through casts. Both executable annotation paths check this premise. The extracted `TyAnn` constructor now takes two proofs and the Haskell verifier checks both. Regenerate extracted sources when updating callers.
+
+`checkRegular` and `inferRegular` return both proofs. The existing `checkType` and `inferType` interfaces project the same successful computations. Their fuel-indexed workers still produce raw premises. The formation guarantee concerns the result and does not establish regularity of every intermediate derivation. Public completeness requires coverage for the expected type in checking and the synthesized type in inference. The fragment excludes applications, lambdas, lets, cases, projections and constructor terms.
+
+For a typed context substitution, `EnvironmentComposition.necessary` and `sufficient` characterize composability by persistent typing of every variable image. Regular substitution separately tracks persistence of formation. The audit rejects the malformed type at each public entry point and under stable typing, and specializes a valid annotated zero. Successful reduction validation now carries formation through evaluation via `Preserved.regular-reduction`. General subject reduction remains open.
+
+### Recursive typing and hidden parameters
+
+The raw constructor rule checks fields alone. In [OpenCycle](../src/Agda/Core/Metatheory/OpenCycle.agda), the nullary constructor `k` belongs to `D n n`. The proof `unchecked-parameter` instantiates it with an untypable term. Even though the resulting family fails formation, `regular-outer-let` has the well-formed result `Level`. The raw rule is retained so the counterexample remains checkable.
+
+Use `Γ ⊢ⁱ u ∶ a` for proofs that need regularity throughout the derivation. It pairs a raw derivation with a finite tree indexed by that exact proof. Each node contains result formation and certificates for its premises. Constructor nodes also contain checked parameter spines. Lambda nodes require domain formation. Conversion retains the source tree and requires target formation. All branch forms with a typed right-hand side are traversed. Sort formation checks its levels and permits a single final coercion over a direct formation rule, avoiding an infinite hierarchy of auxiliary sort checks. Depth zero rejects a typing node. [IntrinsicDepth](../src/Agda/Core/Metatheory/IntrinsicDepth.agda) proves that a larger bound preserves the evidence.
+
+`rejected-children` excludes the malformed parameter independently of the result formation test. `rejected-let` excludes the original enclosing derivation. The same constructor with a valid parameter passes direct checking and inference under an annotation in a let. [ConversionValidityAudit](../src/Agda/Core/Metatheory/ConversionValidityAudit.agda) also rules out malformed intermediate casts and lambda domains hidden by an unused binding. Rejection concerns the exact derivations. The same syntax may admit a different valid proof.
+
+The extracted workers now check data and record parameters, both parts of an exposed function type at lambda introduction, types exposed by elimination and types inferred under lets. Direct worker tests reject four malformed inputs accepted by the earlier workers. The public executable API still returns raw derivations and retains its separate result formation theorem. The recursive certificates live at Agda proof level. They are produced by [IntrinsicChecker](../src/Agda/Core/Metatheory/IntrinsicChecker.agda) and required by `TotalCompiler.validateEntry`. Successful entry validation certifies every function type, function body and axiom type in the definition table, plus the entry and its evaluated value. The ordinary compiler and independent Haskell verifier do not require this extra certificate.
+
+The intrinsic substitution proof works for bodies stable under all typed variable images. It includes weakening into contexts with formed lookups and composition for stable images. This condition can exclude bodies that depend on a particular let equation. Full substitution, unrestricted subject reduction and successful recursive certification of every checker result remain open.
+
+### Checker completeness and recursive certificates
+
+[ConversionCompletenessAudit](../src/Agda/Core/Metatheory/ConversionCompletenessAudit.agda) retains the counterexample to the former `ConvCheckCompleteHyp`. Its unrestricted conversion field alone implies a contradiction for any signature. In the empty context, wrap `TAnn TLZero levelType` and `TLZero` as types with the same sort. Annotation reduction and reflexivity give a raw conversion. The converter rejects the reduced level value as a type head for every fuel bound. The old interface has been removed.
+
+[CheckerCompleteness](../src/Agda/Core/Metatheory/CheckerCompleteness.agda) now separates the conversions made by checking (`Sites`) from those made by inference (`Subsites`). Checking adds one comparison between the synthesized and expected types. Inference skips the final casts. Both public wrappers also check type formation. The scheduling lemmas combine local fuel bounds and require eventual success only at these sites.
+
+[TypedCheckerCompleteness](../src/Agda/Core/Metatheory/TypedCheckerCompleteness.agda) proves `typed` for the whole certified bidirectional fragment. Each comparison has a recursively valid context and a chain of raw conversions with recursively formed endpoints and intermediate types. This includes comparisons under dependent binders and inside telescopes. The proof uses no global transitivity assumption. [IntrinsicFormation](../src/Agda/Core/Metatheory/IntrinsicFormation.agda) expands stored formation evidence into a certificate for its exact derivation, including the finite universe boundaries.
+
+[ConversionFragment](../src/Agda/Core/Metatheory/ConversionFragment.agda) supplies the concrete solver. Its coverage rules use syntactic equality tests, reduction witnesses and structural evidence for the comparisons of supported heads. [ConversionReduction](../src/Agda/Core/Metatheory/ConversionReduction.agda) shows that the reduction fallback suffices even when a neutral comparison is tried first. The solver handles Level, universes, products with renamed codomains, stuck variables, axioms, neutral applications, indexed datatypes and record types. [ConversionArguments](../src/Agda/Core/Metatheory/ConversionArguments.agda) uses the left argument when instantiating the remaining telescope or result type. Argument comparisons currently cover successful syntactic equality tests, proof irrelevance and supported level equalities. Neutral projections, stuck cases and unrestricted dependent arguments remain open.
+
+Use `Complete.check-stored` or `Complete.infer-stored` with a valid context, a certified bidirectional derivation, and fragment coverage of the visited comparisons and stored formation. The result includes a recursive certificate for the exact public output. Inference additionally returns the synthesized type and a chain to the reference type. [TypedCompletenessAudit](../src/Agda/Core/Metatheory/TypedCompletenessAudit.agda) checks a genuine annotated alias of Level, inference past stacked casts, a dependent product with different binder names and exclusion of the old counterexample. The proof does not establish normalization, completeness for arbitrary formed types or bidirectional coverage for applications, lets, lambdas, projections, cases and constructor terms.
+
+[CheckerTransfer](../src/Agda/Core/Metatheory/CheckerTransfer.agda) derives recursive certificates for the exact results of successful public checks and inferences given a certified `BidirComplete` reference. Successful inferences agree on the synthesized type across fuel bounds and environments. The height bound measures certificate depth. These results require no conversion completeness.
+
+[CheckerCoverage](../src/Agda/Core/Metatheory/CheckerCoverage.agda), [IntroductionCoverage](../src/Agda/Core/Metatheory/IntroductionCoverage.agda) and [LetCoverage](../src/Agda/Core/Metatheory/LetCoverage.agda) also construct certificates from local premises. These include formed lookup types, universe levels, covered subterms and, for data constructors, a certified generated index spine. Successful workers supply the hidden parameter typings, lambda domain and codomain formation, and formation of the actual let-bound type. Applications, projections and cases still lack general coverage rules. [CheckerCoverageAudit](../src/Agda/Core/Metatheory/CheckerCoverageAudit.agda) exercises both paths on successful public calls. The executable interface is unchanged.
+
+### Numeric levels and universe checking
+
+[LevelComparison](../src/Agda/Core/Metatheory/LevelComparison.agda) constructs fuel bounds for the production inequality algorithm. [NumericLevels](../src/Agda/Core/Metatheory/NumericLevels.agda) computes a unique height from evidence that the expression reduces recursively to zero, successors and maxima. Different terms may have the same height. On these endpoints, every declarative level inequality respects the offset and gives eventual algorithmic success. The proof handles both reduction rules by determinism and excludes the neutral rule using [NeutralReduction](../src/Agda/Core/Metatheory/NeutralReduction.agda) in arbitrary contexts. It rules out `suc ℓ ≤ ℓ` for numeric levels. Conversion at Level forces equal heights, and unequal heights exclude a successful comparison at any fuel.
+
+[NumericUniverses](../src/Agda/Core/Metatheory/NumericUniverses.agda) derives comparison coverage from declarative equality for finite Set, Prop and SSet universes. [ArithmeticChecker](../src/Agda/Core/Metatheory/ArithmeticChecker.agda) supplies the typing and coverage evidence directly for expressions built from zero, successor and maximum. It proves eventual certified checking and inference of levels, and both directions of the Set checking result above. [ArithmeticAudit](../src/Agda/Core/Metatheory/ArithmeticAudit.agda) exercises a nested maximum, rejects a lower universe, and excludes conversion of Set to Prop even at matching numeric heights.
+
+[SymbolicLevels](../src/Agda/Core/Metatheory/SymbolicLevels.agda) proves soundness for zero, successor and maximum over stuck neutrals, including free variables. It derives `EvalRespecting` for every valuation of the variables. Other neutral atoms evaluate to zero under the existing interpretation. Positive self-offsets and successor cycles are impossible for this grammar. The proof covers sort predicativity for these finite levels and the three infinite sort families. The public checker rejects `Set ℓ : Set ℓ` at every fuel for these symbolic levels. A regression distinguishes `max ℓ 0` from zero by assigning ℓ the value one. Completeness for open levels and normalization of arbitrary level computations remain open.
+
+### Raw level cycles
+
+[ArithmeticAudit](../src/Agda/Core/Metatheory/ArithmeticAudit.agda) gives a closed raw counterexample. With `δ = λ x → suc (x x)` and `L = δ δ`, weak-head reduction yields `suc L`. Right reduction and reflexivity derive `suc L ≤ L`, and the converse yields raw sort conversion between `Set (suc L)` and `Set L`. No valuation can satisfy `EvalRespecting` for this derivation. The conditional theorems in CoreMetatheory remain valid. The public checker rejects both `L : Level` and `Set L : Set L` at every fuel. The witness lies outside both proved fragments. Extending predicativity to all accepted levels requires a typed argument ruling out such cycles.
+
+### Predicativity of the checker and of typing derivations
+
+[CheckerPredicativity](../src/Agda/Core/Metatheory/CheckerPredicativity.agda) proves that the public checker cannot accept `TSort s` at `sortType s` for any of the six sort families, at any fuel, even in arbitrary contexts and signatures. The converter rejects both `suc u ≤ u` and every positive self-offset. A positive offset disables the syntax shortcut. Successful comparison then traverses every successor and both children of every maximum on the left. This yields a finite depth witness. These results concern direct checks. They do not prove normalization or exclude all indirect casts.
+
+[LevelDepth](../src/Agda/Core/Metatheory/LevelDepth.agda) measures the maximum number of successors along a level expression after weak-head reduction. Atoms need only exclude reduction to successors and maxima. A diverging computation with no weak-head result can satisfy this condition. The measure is unique, closed downwards under declarative inequality and preserved by mutual inequality. [TypedPredicativity](../src/Agda/Core/Metatheory/TypedPredicativity.agda) uses this invariant to exclude declarative self-typing across arbitrarily many casts for every sort with a rank, including numeric and symbolic levels and all infinite sorts.
+
+[PredicativityAudit](../src/Agda/Core/Metatheory/PredicativityAudit.agda) shows why a local recursive typing certificate alone is insufficient. In the scoped signature `bad : Level = suc bad`, local checking of the definition table and of the level succeeds at fuel 12. The witness `certified-self` derives `Set bad : Set bad` with a recursive certificate. The direct checker rejects this judgment. The termination checker and `checkRawSignature` reject the signature for every fuel. No globally accepted counterexample follows. The remaining obligation is to derive finite depth for every typed level under appropriate context and global signature hypotheses, or to obtain an equivalent semantic guarantee.
+
+### From termination certificates to finite depth
+
+[GlobalLevels](../src/Agda/Core/Metatheory/GlobalLevels.agda) extracts definition coverage from the production termination table. `Levels.from-signature` takes a full signature certificate and produces an evaluation to weak-head form and a finite successor depth for each expression in a selected group of closed level constants. The selection must include all computational references in those bodies. Unrelated definitions are unrestricted. [LevelTermination](../src/Agda/Core/Metatheory/LevelTermination.agda) defines the fragment by simple typing over Level and function types. It includes local higher-order functions, applications, lets, annotations, zero, successor, maximum and named levels. Axioms at level type remain stuck. The proof requires no ordering of the selected names, evaluation traces or depth bounds as input.
+
+[LevelCalls](../src/Agda/Core/Metatheory/LevelCalls.agda) recovers the relevant edges from the call coverage derivations, including arguments and function bodies in application spines. [CallAccessibility](../src/Agda/Core/Metatheory/CallAccessibility.agda) proves accessibility for calls whose matrix consists of a single non-strict guard row with unknown argument entries. Graph membership compares matrices and endpoints but ignores stored source arity. Squaring a loop of this shape either gives an idempotent edge with no strict diagonal, or increases its width. Finiteness excludes indefinite growth. A logical relation then handles local functions and substitutions. The resulting depth rules out declarative self-typing through arbitrary casts.
+
+[GlobalLevelsAudit](../src/Agda/Core/Metatheory/GlobalLevelsAudit.agda) checks a signature with a local higher-order function, shared dependencies and references in both declaration orders. It also proves that the locally checked cycle `a = b`, `b = (λ x → suc x) a` admits no full signature certificate. [PredicativityAudit](../src/Agda/Core/Metatheory/PredicativityAudit.agda) additionally excludes any termination witness for the original one-name cycle. Global functions with arguments, general case analysis, projections, open substitutions and arbitrary dependent computations still require a broader semantic argument.
+
+### Limit of natural-valued structural sizes
+
+[BranchingRankAudit](../src/Agda/Core/Metatheory/BranchingRankAudit.agda) checks a full signature with `Tree` constructors `leaf`, `step : Tree → Tree` and `lim : (N → Tree) → Tree`. The function `grow n` constructs a chain of length n. The definition `root = lim grow` contains branches of unbounded finite length. The level-valued consumer chooses a branch under a lambda. The checker treats both taking the field of `step` and applying the function field of `lim` as strict descent.
+
+The theorem `no-uniform-rank` rules out a single map from closed tree terms to natural numbers satisfying those strict inequalities for all typed parents and children in this accepted signature. The size of `grow n` would be at least n. Choosing n equal to the size of the root contradicts strict descent. The abstract branch relation is accessible, as proved by `accessible-root`. This example leaves the conditional `SatMat` results intact. It does not refute measures specialized to individual executions or establish nontermination. A general proof must account for unbounded branching, for example by interpreting descent in a well-founded relation and justifying how actual calls realize the matrix entries.
+
+### Well-founded interpretation and execution
+
+[SizeDomain](../src/Agda/Core/Metatheory/SizeDomain.agda) defines strict and weak comparisons, their composition laws and constructive accessibility. It supplies the natural-number instance and a construction for any accessible step relation, using nonempty paths for strict descent. [CoreMetatheory](../src/Agda/Core/Metatheory/CoreMetatheory.agda) now proves matrix, edge and path composition, strict-diagonal descent and exclusion of infinite repetitions of an idempotent edge in `Measures D`. The original natural-number names remain available through `open Measures natural public`.
+
+[MeasuredCalls](../src/Agda/Core/Metatheory/MeasuredCalls.agda) derives accessibility for an execution relation when each step realizes an emitted matrix with a strict entry between tracked arguments. Their positions can vary across functions. A segment recovers the actual graph edges and the comparison between the endpoint vectors. Composition uses the source arity stored in the graph.
+
+[BranchingRankAudit](../src/Agda/Core/Metatheory/BranchingRankAudit.agda) applies the path domain to the branching tree. Its rank is independent of the branch selector. `step-present` and `limit-present` verify both distinct matrices against production call extraction. `execute` recurses on accessibility obtained from the matrix interpretation, using Core evaluation rules for definitions, application and case analysis. For every natural n, `computes` proves that `run root n` evaluates to exactly n successors of level zero. `numeric` transfers this to the production reducer. `no-cycle` and `predicative` exclude a successor cycle and universe self-typing at that result. `full-path` and `full-descent` cover the recursive calls from branch selection to the leaf.
+
+For a fixed positive path length, `Blocks.Tracked.accessible` also permits individual edges with no strict entry. Every path of that length must supply a satisfied graph path whose product decreases the tracked argument. [MatrixAudit](../src/Agda/Core/Metatheory/MatrixAudit.agda) uses the original natural-number API to justify alternating weak and strict calls. Both orders of the two-edge product give strict descent.
+
+### Accessibility for arbitrary graph paths
+
+[GraphTermination](../src/Agda/Core/Metatheory/GraphTermination.agda) proves `Certified.accessible` and `Certified.no-run`. Let a finite graph have correctly sized rows, pass `isClosedGraph` and pass `isTerminatingGraph`. Assign each operational state a function name and a vector over a well-founded size domain. If every transition satisfies some graph edge between the corresponding names, every state is accessible. There is no prescribed coordinate or bound on the number of steps between decreases of a particular argument.
+
+[MatrixProduct](../src/Agda/Core/Metatheory/MatrixProduct.agda) proves associativity when the rightmost matrix has the declared width. [MatrixPowers](../src/Agda/Core/Metatheory/MatrixPowers.agda) constructs a repeated positive power of each self-loop using finiteness of the graph. The period persists at later powers. Doubling a period until its index lies in the periodic part yields an idempotent, whose strict diagonal gives accessibility for repetitions of the original edge. An edge between different names cannot follow itself.
+
+[Disjunctive](../src/Agda/Core/Metatheory/Disjunctive.agda) implements a constructive H-closure argument. Matrix composition and graph closure make the union of edge relations transitive. Combining the individual proofs gives accessibility of this union, including paths that alternate between different decreasing coordinates. Background on the argument appears in [Berardi and Steila](https://www.sciencedirect.com/science/article/pii/S0168007215000731).
+
+[GraphWidths](../src/Agda/Core/Metatheory/GraphWidths.agda) proves the width invariant for `buildCallMat` under a sized local environment and for successful `closeGraphF` given a sized input graph. [CollectionWidths](../src/Agda/Core/Metatheory/CollectionWidths.agda) proves that each successful collector preserves widths, including calls under binders, cases and application spines. [CertificateWidths](../src/Agda/Core/Metatheory/CertificateWidths.agda) starts with the empty graph, traverses the definition table and follows the actual closure result into the full certificate.
+
+[SignatureTermination](../src/Agda/Core/Metatheory/SignatureTermination.agda) derives accessibility from successful checking and local simulation via `Run.from-raw` or `Run.from-termination-check`. Independently supplied certificates still take a width check because edge comparison ignores source arity. Its direct-call lemma derives edge satisfaction from a covered call and semantic argument evidence without a local strictness premise.
+
+[GraphTerminationAudit](../src/Agda/Core/Metatheory/GraphTerminationAudit.agda) runs production closure on a countdown with arbitrary resets and on a self-loop that swaps arguments. It checks rejection of an unclosed graph and of a weak identity loop. [SignatureTerminationAudit](../src/Agda/Core/Metatheory/SignatureTerminationAudit.agda) uses [StoredCalls](../src/Agda/Core/Metatheory/StoredCalls.agda) to project both recursive calls directly from the definition table in the branching certificate. It checks a missing path in the leaf branch and combines the two stored coverage proofs with semantic argument observations to simulate both transitions. The separate width computation serves only as a regression test.
+
+[SelectedCalls](../src/Agda/Core/Metatheory/SelectedCalls.agda) connects evaluation to the stored coverage of direct cases. For either a variable or a computed scrutinee, `Select.enter` takes the scrutinee evaluation and a successful lookup in the substituted branches. It recovers the open body, its precise coverage and the branch position. Instantiating that body with the original substitution extended by the actual fields gives exactly the evaluator's next term. This requires no evaluation of the branch body. Given a completed case evaluation, `Case.follow` also recovers the corresponding body evaluation.
+
+For a covered lambda, `apply-body` extends the closing substitution with the supplied argument and proves evaluation in both directions between the application and its instantiated body. The branching audit takes coverage directly from both selected arms, applies their lambdas to the actual selectors, then recovers the recursive sites. The leaf test uses a completed case evaluation and rejects a missing successor. A level successor is already a weak-head value. The separate `observe-suc` operation returns its evaluation and the coverage of the argument for deeper numeric observation. Using this simulation, `stored-root` proves that the example computes exactly n successors for every natural selector n. The call relation and semantic size evidence remain specific to this program.
+
+### Matching a closed call to its destination
+
+[ClosedCalls](../src/Agda/Core/Metatheory/ClosedCalls.agda) proves that substitution preserves the global head and substitutes every argument in a definition-headed spine. This requires a global head because substituting for a variable may expose new applications. `Edge.connect` identifies the entire closed target with the destination term. It uses the destination's name and ranked arguments from `Ready` and the stored call's substitution, environment evidence, guard and support for its open arguments to derive a satisfied graph edge. Ranking covers supplied arguments up to syntactic arity. Equality of the closed call includes the remaining arguments.
+
+[InvocationAudit](../src/Agda/Core/Metatheory/InvocationAudit.agda) recovers the branching state from its term. The selector can vary without changing the measure. The actual term determines it uniquely. [SignatureTerminationAudit](../src/Agda/Core/Metatheory/SignatureTerminationAudit.agda) instantiates the two directions of correspondence between its observed direct targets and `Call`.
+
+[ClosedTraceAudit](../src/Agda/Core/Metatheory/ClosedTraceAudit.agda) proves that every returned target is in the image of the state encoding, rejects a changed selector and derives accessibility of the induced relation on closed terms. Its `compute` recurses on the returned term to prove the exact answer. This relation covers the example's selected observation points, including a demand under a level successor. General evaluation still needs a construction of the observation points and local semantic evidence for arbitrary checked programs.
+
+### Cases with pending arguments
+
+[SpineReplay](../src/Agda/Core/Metatheory/SpineReplay.agda) proves that evaluation is equivalent in both directions across a selected branch, beta step, let or annotation under the same remaining applications. [SpineFrames](../src/Agda/Core/Metatheory/SpineFrames.agda) follows a supplied route through a `TCSpine` certificate. Each pending argument carries its coverage, closing environment and size row. A lambda consumes one argument. Selecting an arm preserves the pending list. When the checker falls back to checking the head with unknown guard, the evaluation statement retains the remaining arguments.
+
+[SpineAudit](../src/Agda/Core/Metatheory/SpineAudit.agda) uses the production call checker for two distinct arguments, a variable and an annotated scrutinee, reversed-order rejection and the fallback guard. The general theorem still requires local support, scrutinee evaluation, lookup and field descent evidence. It does not construct routes for arbitrary programs.
+
+### From direct call certificates to descent
+
+[MeasuredArguments](../src/Agda/Core/Metatheory/MeasuredArguments.agda) interprets the size environment under a closing substitution. An observation gives the size of a term with a particular list of arguments. A function field can have a different size at each application. For example, `grow n` has size n and each such result is below the root. The proof never needs a single finite bound for all the results of `grow`.
+
+`InScope.branch` extends the checker environment and the runtime substitution with the same fields. It requires each observed field result to be smaller than the scrutinee. `let-body` carries a computed row into a let binding. Given a valid environment, guard comparison and argument evidence, `matrix-sound` proves satisfaction of the actual `buildCallMat` result. `Checked.At.realize` uses the destination, definition body, arguments and edge membership from a `TCFunCall` certificate. The caller still supplies a strict position and the observations for that call.
+
+In [BranchingRankAudit](../src/Agda/Core/Metatheory/BranchingRankAudit.agda), `cover` runs the call checker on the two reconstructed recursive expressions against the collected graph. The accessibility proof uses those certificates for every selector. [ArgumentAudit](../src/Agda/Core/Metatheory/ArgumentAudit.agda) checks nested pattern equations for 2, strict comparisons for 0 and 1, a weak comparison for the reconstructed 2, and unknown entries for 3 and a missing argument. It also checks an annotated let binding and a two-field extension.
+
+### Replaying pattern equations
+
+[PatternReplay](../src/Agda/Core/Metatheory/PatternReplay.agda) proves that a successful `findPatEq` lookup selects an equation with the requested datatype, constructor and ordered list of field variables. Under a closing substitution, extending a branch preserves the values of earlier variables and assigns the actual fields to `rScopeVars` in order. The proof follows the production matcher. Its local decisions in [Termination](../src/Agda/Core/Rules/Termination.agda) now use explicit pattern matching and `maybe` so that the general proof can split on intermediate results.
+
+[PatternReduction](../src/Agda/Core/Metatheory/PatternReduction.agda) validates a new equation from a closed reduction of its scrutinee to a constructor. Given valid equations, `replay` proves that a term recognized by `evalTermVar` and the selected variable have a common reduct after substitution. Each field can take a different number of parallel reduction steps.
+
+[MeasuredPatterns](../src/Agda/Core/Metatheory/MeasuredPatterns.agda) derives argument rows from observations when the size relation respects the replayed equations. [NormalPatterns](../src/Agda/Core/Metatheory/NormalPatterns.agda) proves this compatibility by confluence for observations defined by reduction to designated normal forms. Its `Frame` combines the closing substitution's size evidence, validity of the equation table and bounds for nullary constructors. Parameters, let bindings and case branches preserve these properties under their stated local hypotheses. The resulting `matrix` theorem takes a guard comparison and observations of the supplied arguments up to the callee arity.
+
+[PatternAudit](../src/Agda/Core/Metatheory/PatternAudit.agda) splits the numeral n + 2 twice, then reconstructs it with an annotation around the inner successor. For every n, `different` rules out syntactic equality and `recovered` supplies a common reduct. The derived matrix records equality or decrease for the reconstruction and strict descent for n + 1 and zero. The audit also covers a shifted equation under a let, a computed scrutinee with an annotated field, and a nullary match.
+
+General termination still needs a size interpretation for arbitrary typed values. The normal-form construction requires observations of the relevant arguments, strict descent for the fields and their applications, and a lower bound for nullary values. It cannot assume that every program normalizes in order to prove termination. The branching example uses a separate path domain. A whole-program proof still has to construct the local simulation for all evaluated calls. Guarded productivity requires a separate interpretation.
+
+## 2. Audit of the twelve original obligations
+
+**Agda proves `CoreMetaHyp → ⊥` for every signature** in [ObligationAudit.agda](../src/Agda/Core/Metatheory/ObligationAudit.agda). The same holds for the older `CoreSRHyp`. A theorem with either premise remains a checked implication, but cannot certify a program. Four original fields still have counterexamples. Head preservation follows from transitivity. [Assumptions.agda](../src/Agda/Core/Metatheory/Assumptions.agda) now derives it with `head-from-trans`, leaving eleven fields in the four legacy records.
+
+[AuditSupport.agda](../src/Agda/Core/Metatheory/AuditSupport.agda) defines `FieldType`. It extracts the statement of a single projection without assuming the enclosing record. The signature-specific examples compute successful `checkRawSignature` results. A checked signature does not ensure every raw conversion used in a proof relates well-typed terms.
+
+| Original field | Status after the repair |
+|---|---|
+| `cs-convType-subst` | [type-substitution-refuted](../src/Agda/Core/Metatheory/ObligationAudit.agda) substitutes the identity for a neutral function. The applications reduce to distinct primitive type heads. |
+| `cs-convTerm-subst` | [term-substitution-refuted](../src/Agda/Core/Metatheory/ObligationAudit.agda) rules out the resulting term conversion independently by inversion. |
+| `ci-convType-trans`, `ci-convHeadSafe`, `ci-convType-sym` | Open. [CheckedObligations.agda](../src/Agda/Core/Metatheory/CheckedObligations.agda) excludes the old neutral application. |
+| `ci-con-tel`, `ci-rec-proj`, `ci-case-motive` | Open. [TransportAudit.agda](../src/Agda/Core/Metatheory/TransportAudit.agda) excludes the old operator comparison via a neutral head. |
+| `us-absurd-impossible`, `us-branch-unify-iota` | Open. [BranchAudit.agda](../src/Agda/Core/Metatheory/BranchAudit.agda) excludes the conflicting constructor typing. |
+| `ous-tyBranch-unify` | [open-unify-refuted](../src/Agda/Core/Metatheory/BranchAudit.agda) substitutes against the solution of an open equation and excludes all three typings of the resulting branch. |
+| `ous-tyBranch-absurd` | [open-absurd-refuted](../src/Agda/Core/Metatheory/OpenCycle.agda) substitutes opaque constants in a typed context. The syntactic cycle `s x = x` becomes `s f = f`. The branch is still unreachable, but no available rule can certify it. |
+
+### Executable fix and positive results
+
+* The checker used to accept a function from an inhabited type to an empty type by declaring a reachable constructor absurd. For `p q : P` in Prop and `c : D p`, proof irrelevance gives `c : D q`. Constructor discrimination on that index was unsound. The unifier now uses conversion for proof equations. The rules require a non-Prop head for solutions, injectivity, cycles and constructor conflicts. The independent verifier checks the same restriction. [Regression tests](../test-hs/Main.hs) cover the invalid function, a forged certificate, and the valid inhabitant.
+* [proof-indices-cannot-conflict](../src/Agda/Core/Metatheory/ProofIndices.agda) proves that no sequence of unification steps can derive a conflict from a telescope consisting entirely of proof equations. This covers dependent tails and swaps. It leaves mixed telescopes open.
+* [CheckedOutput1 through CheckedOutput5](../src/Agda/Core/Metatheory/Examples.agda) compute successful `eraseSignatureFromWf` results. Each proof transports the production theorem along equality of optimized outputs and applies verified lowering. Equality here is specific to those examples.
+
+### Rules for reusable evidence
+
+[PersistentTyping.agda](../src/Agda/Core/Metatheory/PersistentTyping.agda) defines `Valid Γ g` for typing, typed equality and conditional branch judgments. A certificate carries a derivation now and a way to produce one after any `CtxSubst`. The latter is a local obligation. The direct typing and equality constructors discharge it using existing substitution lemmas. Symmetry, transitivity, casts and proof irrelevance construct new certificates from certified premises. Proof irrelevance requires a well-formed proposition and two inhabitants.
+
+A single instantiation uses `later`. For repeated instantiation, `Env` provides evidence that the chosen substitution composes with subsequent context substitutions. The module proves composition, constructs the empty environment and provides extension with a weakening witness. It makes no claim that every raw substitution has this property.
+
+[CheckedReduction.agda](../src/Agda/Core/Metatheory/CheckedReduction.agda) uses `certify-typing` to obtain reusable typing derivations, including supported cases. The Agda procedures `certify-types` and `certify-terms` inspect endpoint derivations and reject unsupported cases. [ProofObservationAudit.agda](../src/Agda/Core/Metatheory/ProofObservationAudit.agda) checks proof inhabitants, an invalid level argument and annotation reduction.
+
+A branch guarded by `under a u v g` can produce `g` only when supplied with typed equality of the instantiated indices. Guards can nest. [BranchAudit.agda](../src/Agda/Core/Metatheory/BranchAudit.agda) derives the matching body and rules out the conflicting equation. [OpenCycle.agda](../src/Agda/Core/Metatheory/OpenCycle.agda) proves the concrete equation `s f = f` impossible after substitution. This is a result about the conservative equality relation. Using it to eliminate kernel branches still requires a proof that every reachable case supplies the corresponding equality. Failure of the comparison procedure alone never proves impossibility.
+
+### Dependent transport
+
+[DependentTransport.agda](../src/Agda/Core/Metatheory/DependentTransport.agda) constructs local evidence for a change of type. Syntactically identical types need no cast. Other comparisons check the formation of both types at a common sort and use either a shared stable reduct or argument comparisons for matching datatype and record heads. Each argument comparison checks both inhabitants at the type obtained from the preceding left arguments. This includes proof arguments.
+
+The `push` lemma transports an argument comparison under a context substitution. The `after` theorem proves the resulting cast survives substitution, and `reusable` transports a persistent typing certificate. These results concern the supported comparisons. They do not establish transitivity of arbitrary raw conversions.
+
+[SubstitutionCongruence.agda](../src/Agda/Core/Metatheory/SubstitutionCongruence.agda) proves that a supported type family maps pointwise related substitutions to convertible types. Each pair of images must be identical or reduce to a shared stable weak head normal form. The relation survives further context substitutions. For a typed argument comparison, `typed-joins` derives this relation when every successive domain is non-propositional. The current comparator uses proof irrelevance for propositions, so the derived path declines those comparisons and leaves them to the local checks.
+
+The family recognizer `derive` supports variables, rigid atoms, nullary constructors, universes, and datatype and record heads with atomic arguments. Fixed universe levels can use zero, successor and maximum, including the levels produced by function formation. Infinite sorts are also supported.
+
+For dependent functions, `lift-related` weakens each common reduct into the extended context and assigns the same fresh variable on both sides. `pi-head` uses the left domain for the codomain comparison. The recognizer handles nested functions and the following forms of application.
+
+- A definition without a body can take a sequence of atomic arguments. Each step needs an explicit function type and substitutes the left argument into the codomain to find the next domain.
+- The newest bound function variable can take a sequence of atomic arguments directly in the codomain. Each intermediate type must expose a function type. `Bound` records that the variable stays fresh. This proof applies to the whole function type. It cannot justify treating a free function variable as permanently neutral.
+- A literal lambda applied to an atomic argument is supported when the body has a stable outer constructor and admits a head congruence proof. `beta-reduce` follows the two Krivine transitions into the body. `beta-congruent` permits different captured substitutions as long as their images are related. For example, applying `λ i → D i` to two related indices yields convertible types even if the resulting indices differ syntactically.
+
+For a free function variable, the case validator uses `motive-inputs` and `compare-images` to check the actual substitutions. If both functions are lambdas, determinism of reduction turns their computational comparison into equality of the lambdas. The validator then compares the arguments and uses the body proof. This gives a conversion at those particular substitutions. It does not give a uniform `Family` certificate for the open application. The erased comparison in `StableConversion` accepts identical lambda binders with syntactically matching bodies. It does not decide alpha equivalence or change the production converter.
+
+The identity lambda has a variable body, so the machine must also evaluate its argument. The separate closed theorem `identity-join` requires evaluations of both arguments to the same stable value. `identity-results-apart` in the obligation audit proves this conclusion impossible for the earlier example with distinct primitive types.
+
+### Typed substitutions and open terms
+
+[TypedSubstitution.agda](../src/Agda/Core/Metatheory/TypedSubstitution.agda) packages two `CtxSubst` derivations and computational agreement on every variable in `Pair`. The `telescope` theorem builds a pair from one comparison along the left telescope. It requires direct typing evidence for each endpoint and a family certificate for each domain. At each step the right argument is cast to the right instance of its domain. Proof-only comparisons are excluded.
+
+The `keep` lemma lifts both substitutions under the same fresh binder even when the two domain instances differ. The right substitution uses a cast of the fresh variable. Weakening preserves the equations for let-bound variables. For a direct source typing with substitution evidence, `open-images` proves both endpoint typings and conversion of the codomain. In the example `f i x`, the type of `x` depends on `i`. The result remains neutral because `f` stays bound. The isolated application still has no unrestricted family certificate.
+
+### Changing domains in open contexts
+
+[BinderTransport.agda](../src/Agda/Core/Metatheory/BinderTransport.agda) constructs the identity context substitution, including the equations for let-bound variables. Given a substitution `σ` from `Γ` into `Δ`, `extend` lifts it under a source domain `A` and a target domain `B` using a conversion from `B` to `A[σ]`. This direction lets a lookup use the new variable where the old one was expected. For the identity substitution, `change` moves a persistent body derivation to the new context without changing the body syntax. Then `abstract-body` converts the result type in the new context and constructs `TyLam`.
+
+[PairedBinders.agda](../src/Agda/Core/Metatheory/PairedBinders.agda) applies that construction twice per binder. Given a typed pair, `align` checks domain formation in the growing target context, checks equal quantities and compares each target domain to both source instances. The target domain can differ from both. The result retains computational agreement, both context substitutions and all the open variables. The theorem `both` instantiates any persistent goal, `at-left` puts both typings at the left result type given a reverse bridge, and `formed` derives formation of both type images and their conversion given a forward bridge.
+
+[BinderAudit.agda](../src/Agda/Core/Metatheory/BinderAudit.agda) exercises a telescope with `z : B`, `w : D z` and `t : D x`. Two substitutions send `x` to `no` and `(no : B)`. The shared telescope uses a twice-annotated index. Both images of `t` can be typed at `D no`. The tests reject a different Boolean index and a changed quantity. They also derive formation and conversion of both images of `D x` from its source typing.
+
+### Uniform evaluation
+
+The fuel-bounded procedure `run` searches for a `Uniform` computation. Success supplies an evaluation to the corresponding result under **every** closing substitution. It can unfold definitions with bodies, contract applications and lets, erase annotations, project fields and select known branches. It stops when a computation demands an unknown variable. For instance, a known branch can return `D i` with `i` still open, while selecting a branch by inspecting `i` needs more evidence.
+
+Given a typed pair, `evaluations` obtains both closed traces from a single uniform computation and a congruence proof for its result. `checked-images` also provides endpoint typings for direct source derivations with substitution evidence. The case validator uses the conversion-only procedure `compare-images` after comparing indices. Conversion evidence alone does not establish typing of either case.
+
+### Case selection after substitution
+
+When uniform evaluation requires an input, `paired` can resume a case using the two environments. For an atomic scrutinee such as a variable, `same-value` uses computational agreement and determinism to show that both closed evaluations expose the same value. When a constructor is already visible, `choose` can instead use related atomic field images. This permits fields that differ syntactically.
+
+`branch-image` proves that binding the evaluated fields after substitution agrees with extending the substitution by those fields. `selected` then lifts a comparison of the selected body through both case evaluations. Search follows the selected branch, including nested matches and cases under a beta redex. Exhausting fuel, encountering an absent or absurd branch, or failing to relate the inputs yields no certificate.
+
+`CheckedReduction.certify-typing` handles a separate obligation. For a supported `TyCase`, it builds a typing derivation valid under every `CtxSubst`. Ordinary branches use substitution under the constructor telescope. Branches justified by a constructor reduction transport that reduction, including evidence for unreachable alternatives. Certificates can nest under lambdas, applications, lets, annotations and supported casts. The direct fragment remains the fallback for other typing rules.
+
+`certify-images` combines this typing certificate with conversion for a particular typed pair. The regression test instantiates one open case at `no` and `(no : B)` and obtains both typings and conversion. Other tests inspect a field in a nested match, reject conflicting indices, reject insufficient fuel and exclude an unguarded unification solution from structural replay. The structural proof does not cover `TyBBranchUnify` or `TyBAbsurd` based on a conflict. The existing guarded and instance-specific checks remain available for those branches.
+
+### Applications and case selections during evaluation
+
+`Evaluated` relates closed computations that evaluate to two instances of one stable head with related substitutions. `beta-evaluated` takes evaluations of the functions to lambdas and a certificate for their instantiated bodies. `case-evaluated` takes evaluations to the same constructor, both branch lookups and a certificate for the bodies instantiated with their respective fields. These rules compose through arbitrarily many finite steps. `evaluated` gives conversion and `evaluated-after` proves that conversion survives context substitution. These theorems require evidence for the selected computations. They do not prove termination or branch reachability.
+
+The local validator also works in open contexts. `DependentTransport.compute` checks both types at a common sort and uses the production reducer. For different stable results headed by the same datatype or record it checks both results and compares their arguments at the appropriate telescope. The `computed` constructor of `Bridge` records the reductions and the result comparison. The proof of `after` transports both reductions under further substitution. Failure to reduce within fuel or to compare the results remains inconclusive.
+
+The nested test evaluates a function that matches a Boolean and calls another function in the selected branch. The results are `D no` and `D (no : B)`. Agda proves they cannot be obtained as a single shared weak head result of the original computations. The validator derives conversion by comparing the indices. The other branch computes to `B` and fails the comparison with `D no`.
+
+### Scope of transport
+
+These are conversion proofs. The caller still needs typing evidence where the typing rules require it. The syntax recognizer alone still excludes general computation, variable universe levels and non-atomic arguments.
+
+`constructor-fields` derives casts down a dependent telescope of any length from the parameter comparison. `motive` combines the index comparison with evaluation of the scrutinee. The validator tries these proofs first for constructor fields and ordinary branches, then falls back to local type comparisons.
+
+`projection` derives conversion of the stored field type to the projection type from related parameters, record evaluation and stable evaluations of the preceding fields. It requires no evaluation of the selected field or later fields. The validator retains its local lookup path so that it can also handle records without evidence for the entire prefix.
+
+[FieldTransport.agda](../src/Agda/Core/Metatheory/FieldTransport.agda) aligns the source and requested constructor telescopes at the actual field values. It compares field quantities and types, then substitutes the same value into both tails. Alignment implies the original `ConvTelEq` conclusion and preserves direct typing and substitution evidence. For projections, `project` recovers the actual record fields under casts, applies `TyTermS-lookup` and compares the resulting type with the requested projection type.
+
+[TransportExamples.agda](../src/Agda/Core/Metatheory/TransportExamples.agda) exercises these proofs directly. Examples cover a record whose second field depends on the first, a constructor whose field depends on a parameter, and a case whose result type depends on the index. Each has a negative check for a conflicting Boolean index. The function examples change the outer index in `(x : D i) → F i x` and `(f : B → Set) → f i`. Negative checks cover an extra argument, a definition with a body, and the isolated open body `f i`. The beta tests also specialize that body with an actual function index, accept a change of annotation on the argument and reject a different lambda body.
+
+### Case evaluation with constructor fields
+
+[GuardedCase.agda](../src/Agda/Core/Metatheory/GuardedCase.agda) builds a context substitution for a dependent field telescope from field typings with `DirectTyS` evidence. It transports the tail at each extension. `Selected.iota` instantiates a certified body, discharges its guards using typed equalities at the actual fields and computes the motive at the constructor and its indices. This step uses neither the legacy global assumptions nor a second type check of the instantiated body.
+
+`Selected.check` compares the computed result with the requested type using local transport evidence and tries to establish each guard. `Selected.branch` packages a typed instance and a scrutinee reduction as a kernel branch. In [BranchAudit.agda](../src/Agda/Core/Metatheory/BranchAudit.agda), the same open body passes for `wrap no` and fails the guard for `wrap yes`. The matching case evaluates to `no` and `safe-preservation` covers every evaluation of that case.
+
+[CheckedReduction.agda](../src/Agda/Core/Metatheory/CheckedReduction.agda) uses this substitution proof for ordinary certified branches with no guards. For a branch already certified by scrutinee reduction, determinism identifies the selected fields. For a unified branch the validator first tries the derivation below. If a derivation cannot be reused, replay still checks the instantiated body independently.
+
+### Replaying a unification solution
+
+[UnificationReplay.agda](../src/Agda/Core/Metatheory/UnificationReplay.agda) translates the original telescopic equation into typed guards. Each successive index type is instantiated with the preceding constructor indices. The trace determines which fields survive each variable solution or swap. Let `θ` be the actual constructor fields, `τ` the substitution produced by the unifier, and `ρ` the surviving fields. Replay checks the guards at `θ` and validates the residual context.
+
+[TraceFactor.agda](../src/Agda/Core/Metatheory/TraceFactor.agda) characterizes exact instances for arbitrary traces, including traces with a nonempty final equation. `Plan.Exact` asks for a local equality when a variable is eliminated. Kept variables are inherited, swaps permute fields, and reduction, deletion and injectivity leave the substitution unchanged. `Plan.factor` shows these equations imply `composeSubst τ ρ ≡ θ`. Conversely, `Plan.necessary` derives the equations from any exact factorization and `Plan.unique` proves that its residual equals the one computed by replay. This concerns the substitution induced by a trace. It does not show that the trace solved the index equations or that every reachable constructor is an exact instance.
+
+`CheckedReduction.refined` now checks syntax only at eliminated fields for exact reconstruction. The checker may be inconclusive on unsupported syntax. `Trace.specialize` uses the resulting equality for both the body and its type. If the unifier solved every variable, replay can reuse the closed derivation, even for a nested case. Otherwise it validates the remaining context, including let equations, and uses the typing certificate. Both replay paths check the original guards.
+
+When exact reconstruction fails, [BodyReplay.agda](../src/Agda/Core/Metatheory/BodyReplay.agda) tries to derive typing for the actual closed body. It reuses identical subterms and can replace a subterm when both sides are linked by a path of satisfied guards. The guard supplies typing for the replacement. Conversion adjusts its type. Replay descends through casts, applications, type annotations with checked conversions and matching data or record constructors. Each actual field determines the telescope for the remaining fields. Replay checks conversion back to the original result type before the final cast to the requested type.
+
+[GuardChain.agda](../src/Agda/Core/Metatheory/GuardChain.agda) searches in both directions. Each discovered endpoint carries a `TermEq` proof from the starting term. The intermediate terms must match syntactically. If the edge types differ, `DependentTransport.carry` uses a bridge to move the incoming equality to the next edge’s type before applying `chain-term`. It retypes both endpoints and uses sort preservation for proof irrelevance. The audit constructs a path through a term typed at both `D no` and `D (no : B)`. It scans at most once per equation for each starting term, allowing edges listed in reverse order without unbounded recursion on cycles.
+
+Under matching lambda binders, replay first derives the changed body in the original context. It compares both body leaves with the images of closed guard endpoints in the extended context. `CheckedReduction.lift-closed` uses typed substitution from the empty context to derive typing there. Replay can fail if it cannot certify that substitution. To recognize identical function types, `DependentTransport.same-type` compares the sort, binder name, quantity, domain and codomain.
+
+Replay then tries `BinderTransport.rebind` when the expected function type changes. The audit exercises this operation directly, through unification replay and inside a changed annotation. It rejects a wrong codomain even when the new domain is convertible. A nested test compares `(z : B) → (w : D z) → D i` at two convertible indices and rejects a different Boolean. A separate path casts a whole function. For two syntactic Pi types with equal binder names, sorts and quantities, `DependentTransport.bridge` checks formation of both types and compares codomains in the left extension as required by `CTPi`. The resulting conversion survives further context substitutions by `DependentTransport.after`.
+
+The audit proves that exact replay accepts a surviving lambda and a swapped solution. The old whole-substitution comparison fails on that lambda. The `guard-only` and `no-factor` proofs still exhibit an annotated Boolean that satisfies the guard even though no residual can reconstruct its syntax. Replaying the derivation now succeeds for the variable itself, an application to that variable, and a constructor whose field and result index both change. A guard for `no` and `(no : B)` cannot authorize a replacement with `yes`.
+
+A three-edge test uses reversed equations in non-path order. Replay succeeds both at the root and beneath a lambda. Removing the middle equation blocks the replacement even though the endpoints compute to the same Boolean. A separate test rejects replacing the closed Boolean with a locally bound variable of the same type.
+
+This gives typing on success. It does not derive equality of arbitrary bodies or guarantee replay for every satisfied guard. Different binder names, bodies without substitution evidence and conversions outside the supported comparisons may still require separate validation.
+
+[BranchAudit.agda](../src/Agda/Core/Metatheory/BranchAudit.agda) tests dispatch without fallback. The branch checker produces a unification trace that replay accepts. A nested branch accepts `wrap no` and rejects `wrap yes`. A separate right-hand solution leaves a field that the body reads. Replay accepts a Boolean there and rejects a level even when the solved field agrees.
+
+### Recovering equations from constructor typing
+
+[ReachableIndices.agda](../src/Agda/Core/Metatheory/ReachableIndices.agda) inverts a closed constructor typing at a declared datatype through arbitrary casts. `Family.reachable` recovers the original parameters, typed fields and a path from the constructor indices to the declared indices. Each step retains the left parameters used to type its index comparison. The proof allows opaque definitions. A closed neutral stays stuck under its elimination stack.
+
+`Observe.propagate` follows a selected index through this path. Its type must expose the same computational datatype for every parameter spine and earlier index prefix. The remaining indices may depend on it. Constructor tags and bare opaque constants survive the comparison. Distinct tags give a contradiction. For a nullary constructor, the tag determines the entire value, so `Observe.equation` gives typed equality when supplied with type formation and endpoint typings. Raw comparisons alone do not supply those typings.
+
+[BranchAudit.agda](../src/Agda/Core/Metatheory/BranchAudit.agda) uses this result to exclude `wrap yes : D no` and derive the generated guard for any `wrap u : D no`, including reducible fields. [OpenCycle.agda](../src/Agda/Core/Metatheory/OpenCycle.agda) proves that `k : D f f` while `c : D f f` is impossible. Whatever hidden parameter `c` uses, its index starts with a successor and cannot reduce to the opaque constant `f`. This proof survives the loss of the original syntactic cycle.
+
+### Constructor fields and finite cycles
+
+`Project.index-chain` and `Project.parameter-chain` extract comparisons at a computational slot. When both ends reduce to the same constructor, `inject` recovers the field comparisons at each step's own parameter spine. `Project.field-chain` can select another computational slot inside those fields, so the argument iterates through nested constructors. The selected datatype head must be uniform over all left prefixes. `chain-equation` recovers typed equality for a chain ending at a nullary constructor given endpoint typings and type formation.
+
+In `OpenCycle`, the constructor `c` has type `D u (s u)` for a hidden parameter `u`. The theorem `finite-cycle` excludes `c : D v v` whenever `v` computes to a finite numeral. The parameter and index paths would force `u` and `s u` to have the same depth. This argument needs no normalization assumption because the theorem takes a numeral witness for `v`.
+
+For `c : D v (s zero)`, `recover-predecessor` shows that the original parameter computes to zero and retains its comparison to `v`. The positive tests type `c` at `D (zero : N) (s zero)` and recover typed equality for the annotated predecessor. This checks a cast whose endpoints differ inside the successor.
+
+### When a field stores the type of another field
+
+[DependentIndices.agda](../src/Agda/Core/Metatheory/DependentIndices.agda) handles a telescope containing a type `A` and an element `x : A`. The type of `x` may have a different head for different choices of `A`. The proof reads both comparisons from the same telescope step using its actual left prefix. It requires a computational universe for the type comparison and a fixed non-proof sort for the payload.
+
+`move` transports the original payload typing forward, one cast at a time. `Recover.rewind-trace` works backwards from the final datatype head to recover the earlier heads and the payload comparison chain. `Recover.equation` combines these results for a nullary constructor endpoint with a well-formed final type and a typed final value. This covers fields and indices with the required paired comparisons. It leaves arbitrary computed type families and changing universe levels open.
+
+[DependentIndexAudit.agda](../src/Agda/Core/Metatheory/DependentIndexAudit.agda) checks a signature with `pack (A : Set) (x : A) : Dyn` and `wrap A x : D (pack A x)`. Given any typing of `wrap A x` at `D (pack B no)`, the audit derives that `A` reduces to `B` and that `x` is typed and equal to `no` at `B`. It accepts annotations on both fields, excludes a wrong type or a wrong value through arbitrary casts and checks that proof payloads cannot use this argument.
+
+These results start with a typing of the constructor. Obtaining that typing from arbitrary scrutinee evaluation remains part of subject reduction.
+
+### When a field computes the type of the next field
+
+[CaseContext.agda](../src/Agda/Core/Metatheory/CaseContext.agda) proves that a pending frame can follow the scrutinee through Krivine machine steps. The frame must commute with weakening. The proof of the selected branch must work in the final environment. This lets a closed type family match on a selector given only its reduction to a constructor.
+
+`DependentIndices.Computed` follows a selected constructor backwards through a chain of field or index comparisons. If the family computes a common result type on that constructor, the proof constructs a type comparison for each payload step. `payload-guard` derives equality at the original left type for a nullary payload endpoint. It transports the declared value using the family computation. Other constructors may select different datatypes.
+
+[ComputedIndexAudit.agda](../src/Agda/Core/Metatheory/ComputedIndexAudit.agda) checks a family where `choose no` reduces to `B` and `choose yes` reduces to `U`. The constructor `wrap x u` has indices `x` and `u : choose x`. From any typing of this constructor at `D no no`, `guards` derives both equations generated by the unifier. The branch returning the second field is typed by two unification solutions. Its instantiated body has type `B` and every evaluation of the elimination returns `no`. Tests exercise a beta redex, an annotated payload, the other datatype head and mismatches at both positions.
+
+For this elimination, `case-step` lifts preservation for the scrutinee to preservation for the whole case. General subject reduction still requires handling other constructors, motives and unification traces, including families that inspect fields inside the selected constructor.
+
+### Comparing constructors with computed fields
+
+[ConstructorEquality.agda](../src/Agda/Core/Metatheory/ConstructorEquality.agda) certifies two applications of one constructor at a common datatype. The certificate records formation, both typings and a typed comparison of the fields at each left prefix. It gives a raw conversion that survives context substitution. The separate `compare-fields` procedure checks these premises. It leaves the kernel converter and the weak-head relation `TermEq` unchanged.
+
+[GuardSpine.agda](../src/Agda/Core/Metatheory/GuardSpine.agda) translates in both directions between satisfaction of the generated guards of an open telescopic equation and a typed comparison of its two spines after closing substitution. The substitution lemma for telescope tails keeps the types of later fields aligned.
+
+[ConstructorAudit.agda](../src/Agda/Core/Metatheory/ConstructorAudit.agda) uses the computed family above. Two `wrap` values with distinct annotated fields cannot have a common weak-head reduct. The field comparison succeeds and discharges both generated guards. Conversely, constructor typing at `D no no` yields a certificate against `wrap no no`. The audit excludes even a raw computational comparison chain from `wrap no yes` to `wrap no no`. This comparison depends on the selected first field. The certificate alone does not establish that an arbitrary unification trace factors through the actual substitution.
+
+### Repair order
+
+1. Require typed intermediate casts and neutral arguments throughout the declarative rules and checker. The open variable case still allows raw proof comparisons without membership evidence.
+2. Extend case certification through more enclosing typing rules and handle computed scrutinees beyond atomic inputs and visible constructors. Cover variable universe levels. General well-typed conversions still need transport for dependent arguments checked at different types and a sound treatment of proof-only comparisons.
+3. Handle families that depend on constructor arguments and changing universe levels. Recover typed equations beyond nullary endpoints and handle general cycles and definitionally equal field substitutions.
+4. Prove coverage of the optimizing erasure path independently of the conservative compiler, including proof-valued definitions.
+
+
+## 3. Module Breakdown
+
+| Module | Lines | Role |
+|---|---:|---|
+| `Assumptions.agda` | 384 | Assumption records and regression proofs for quantity, local definitions and untyped congruence |
+| `CoreSyntaxAlgebra.agda` | 766 | Weakening & substitution algebra |
+| `CoreMetatheory.agda` | 1,118 | Universe laws and size-change semantics over well-founded domains |
+| `CoreTypingMetatheory.agda` | 2,100 | Conversion weakening & universe-level algebra |
+| `CoreSubjectReduction.agda` | 2,507 | Canonical forms, repaired `CtxSubst.substLet`, direct substitution with local cast evidence, `CoreSRHyp` |
+| `ConversionSubst.agda` | 1,889 | `TyTerm-subst-full`, `evalC-reduces`, `proved-ci-pi-inj`, conditional `case-transport`, `EvalC-SR` and `mkCoreSRHyp` |
+| `ErasedCorrectness.agda` | 1,825 | `λ□` big-step semantics & Pass 1 `optETerm` correctness |
+| `ErasureCorrectness.agda` | 1,387 | Core `EvalC`, QTT non-interference & erasure simulation |
+| `TypedErasure.agda` | 1,803 | Type-indexed `TErases` (`Prop+Type+Level+@0`, zero `IsQOmegaFn`) + `TErases-to-Erases` |
+| `OptimizePassesCorrectness.agda` | 1,697 | Pass 2 (`SpecRel`) & Pass 3 (`StripRel`) simulation |
+| `OptimizerAnalysisCorrectness.agda` | 1,674 | Unconditional certification of production `SatAt`, `StripLamSafe`, `ConMaskCompat`, `FieldsSafe` |
+| `ObservableCorrectness.agda` | 454 | Deep `ObsVal` (literals, `Nat`/`List`/`Vec`, records) & higher-order `ObsShape` |
+| `ProductionCorrectness.agda` | 1,060 | Certified compilation through optimization and Core-Haskell lowering, including `compileCertified` |
+| `QuantityPolicy.agda` | 148 | Evidence for type syntax and erased applications independent of conversion |
+| `ErasureCertificate.agda` | 127 | Structural certificate synthesis and preservation of deep observations |
+| `Examples.agda` | 1,288 | Five compiler theorem instantiations and positive and negative certification checks |
+| `Conservative.agda` | 215 | Full-arity translation and simulation |
+| `TotalCompiler.agda` | 137 | Total compilation and optional validated entries |
+| `PersistentTyping.agda` | 143 | Reusable typed equality, substitutions and guarded branches |
+| `StableConversion.agda` | 255 | Typed comparison and substitution-safe cast replay |
+| `DependentTransport.agda` | 237 | Typed argument comparison, stable casts, computed results and projections |
+| `TypedSubstitution.agda` | 363 | Paired substitutions, open endpoint typing and uniform evaluation |
+| `SubstitutionCongruence.agda` | 690 | Related substitutions, dependent functions, neutral applications, paired evaluations, telescopes, projections and motives |
+| `FieldTransport.agda` | 83 | Constructor field telescope alignment |
+| `TransportExamples.agda` | 488 | Positive and negative transport examples |
+| `GuardedCase.agda` | 139 | Dependent constructor substitution and guarded case reduction |
+| `BinderTransport.agda` | 99 | Changing a domain in an open context and rebuilding lambdas |
+| `PairedBinders.agda` | 76 | Paired substitution under an open dependent telescope |
+| `BinderAudit.agda` | 202 | Changed domains, annotations, guard paths and open telescope checks |
+| `GuardChain.agda` | 83 | Finite guard search with typed composite equalities |
+| `BodyReplay.agda` | 133 | Guard endpoint reuse and structural replay of closed branch bodies |
+| `TraceFactor.agda` | 227 | Exact instance characterization, residual uniqueness and local reconstruction |
+| `UnificationReplay.agda` | 105 | Guard generation and verification of unifier substitutions |
+| `CheckedReduction.agda` | 553 | Dependent beta and let contraction, evaluation and validation |
+| `ProofObservationAudit.agda` | 109 | Certificate coverage and proof irrelevance regressions |
+| `ReductionExamples.agda` | 118 | Five closed subject reduction proofs |
+| `RuntimeIR.agda` | 170 | STG-style lazy thunk & closure Runtime IR (`RTerm`, `RVal`, `REnv`, `lowerToR`) |
+| `RuntimeIRCorrectness.agda` | 518 | Unconditional big-step & deep observable preservation (`lowerToR-sim`, `lowerToR-preserves-obs`) |
+| `CoreHaskell.agda` | 193 | Unscoped, flat integer-tag Core-Haskell AST (`HExpr`, `HAlt`, `HSig`, `HEnv`, `HVal`, `lowerToH`, `lowerSigToH`) |
+| `CoreHaskellCorrectness.agda` | 423 | Unconditional scope-erasure round-trip, big-step simulation (`lowerToH-sim`), deep observable preservation (`lowerToH-preserves-obs`, `eTerm-to-core-haskell-preserves-obs`) |
+| `Normalization.agda` | 331 | Unconditional Tait reducibility normalization, adequacy & consistency for STLC + Gödel System T (`Bool`, `Nat`, `RedNat-elim`) + `⊥` |
+| `Reflection.agda` | 663 | Bidirectional MetaAgda (`quoteToRawMacro`, `unquoteFromRawMacro`, `simplifyAndUnquoteMacro`, `quoteDefinitionTC`, `quoteDefMacro`, `compileToCoreHaskell`, `runVerifiedPass`) |
+| `DeclarativeConversion.agda` | 267 | Declarative simultaneous parallel reduction (`ParRed`/`ParRed*`) & RST+η+`Prop` declarative conversion (`DConv*`) |
+| `DeclarativeUnification.agda` | 83 | Substitution-invariant declarative index constraints (`DeclEqTel`) & head conflicts (`DeclConflict`) |
+| `ParallelReduction.agda` | 936 | Unconditional `parRed-weaken`, `parRed-subst`, Takahashi `completeDev`, `parRed-triangle`, `parRed-diamond`, **Church-Rosser `parRed*-confluence`**, `declConflict-subst`, `declTermConflict-not-joinable` |
+| `ConfluenceBridge.agda` | 341 | Unconditional Krivine-machine `step-closed-parRed*`, `reducesTo-closed-parRed*`, `evalC-parRed*`, `reducesTo-parRed*-confluence`, `evalC-parRed*-confluence` |
+| `PrincipalTypes.agda` | 428 | Complete `TyConv`-stripping typing inversion (`inv-Ty*`, `inv-Ty*-open`) & closed + **open-context** Principal Types (`principal-type-unique`, `principal-type-unique-open`, 15/20 forms incl. `TVar`, `TProj`, `TCase`) |
+| `TypingValidity.agda` | 388 | Sort and lookup lemmas, legacy validity with a refuted premise |
+| `Intrinsic.agda` | 165 | Recursive formation and typing premises in Rules |
+| `IntrinsicFormation.agda` | 57 | Certification of stored type formation |
+| `TypedCheckerCompleteness.agda` | 190 | Valid contexts, formed conversion chains and certified public results |
+| `ConversionReduction.agda` | 55 | Stability under increased fuel and fallback success |
+| `NeutralReduction.agda` | 56 | Stuck neutral spines under open contexts |
+| `ConversionArguments.agda` | 194 | Neutral applications and dependent parameter and index comparisons |
+| `LevelComparison.agda` | 169 | Eventual success for level inequalities and sort paths |
+| `NumericLevels.agda` | 260 | Numeric soundness, completeness and absence of successor cycles |
+| `NumericUniverses.agda` | 91 | Comparison of finite universes from declarative equality |
+| `ArithmeticChecker.agda` | 140 | Public checker theorems from arithmetic syntax |
+| `SymbolicLevels.agda` | 145 | Soundness for open levels and rejection of self-typing |
+| `LevelDepth.agda` | 165 | Finite successor depth, downward closure and preservation |
+| `CheckerPredicativity.agda` | 191 | Unconditional rejection of direct universe self-typing at every fuel |
+| `TypedPredicativity.agda` | 119 | Predicativity through arbitrary casts at finite depth and certified self-typing from a cycle |
+| `PredicativityAudit.agda` | 88 | Local certification versus whole-signature termination |
+| `CallAccessibility.agda` | 191 | Well-foundedness of the non-strict calls used by level constants |
+| `LevelCalls.agda` | 130 | Recover call edges under application spines and local bindings |
+| `LevelTermination.agda` | 188 | Evaluation and depth for named levels with higher-order local computation |
+| `GlobalLevels.agda` | 36 | Extract evaluation from whole-signature termination |
+| `GlobalLevelsAudit.agda` | 108 | Checked higher-order example and rejection of an indirect cycle |
+| `SizeDomain.agda` | 98 | Well-founded size domains, natural numbers and path orders |
+| `MeasuredCalls.agda` | 95 | Accessibility for individual calls and fixed-length paths |
+| `MatrixAudit.agda` | 69 | Alternating weak and strict calls using the natural-number instance |
+| `MeasuredArguments.agda` | 270 | Interpretation of argument rows and direct function call certificates |
+| `ArgumentAudit.agda` | 138 | Nested constructor reconstruction, let bindings, multiple fields and missing arguments |
+| `PatternReplay.agda` | 173 | Exact lookup, substitution, weakening and semantic replay of pattern equations |
+| `PatternReduction.agda` | 75 | Common reducts from actual case reductions |
+| `MeasuredPatterns.agda` | 93 | Argument matrix satisfaction from observations and valid equations |
+| `NormalPatterns.agda` | 178 | Confluence for normal-form observations and preservation across branches |
+| `PatternAudit.agda` | 219 | Nested matches with an annotated reconstruction for every natural number |
+| `Disjunctive.agda` | 69 | Constructive H-closure for finite unions of well-founded relations |
+| `MatrixProduct.agda` | 131 | Width preservation, linearity and associativity of call matrices |
+| `MatrixPowers.agda` | 158 | Finite repetition, idempotent powers and strict diagonals for loops |
+| `GraphWidths.agda` | 161 | Widths of constructed matrices, closure and independent size checking |
+| `GraphTermination.agda` | 94 | Accessibility for all paths satisfying a sized closed accepted graph |
+| `GraphTerminationAudit.agda` | 131 | Unbounded countdown resets, swapping arguments and rejected graphs |
+| `CollectionWidths.agda` | 215 | Matrix widths through all recursive call collectors and definitions |
+| `CertificateWidths.agda` | 77 | Widths of the stored graph from successful termination and raw signature checks |
+| `SignatureTermination.agda` | 81 | Accessibility from a termination or signature certificate with local simulation |
+| `StoredCalls.agda` | 74 | Projection of coverage through peeled definitions, case branches, lambdas and level successors |
+| `SelectedCalls.agda` | 206 | Evaluation and branch lookup recover open coverage, path and instantiated body |
+| `ClosedCalls.agda` | 116 | Match closed invocations to covered direct calls and transfer destination rank observations |
+| `InvocationAudit.agda` | 69 | State recovery, selector preservation and equivalence of branching transitions |
+| `SpineReplay.agda` | 131 | Evaluation equivalence under pending applications |
+| `SpineFrames.agda` | 240 | Coverage, substitution and row alignment through application spines |
+| `SpineAudit.agda` | 113 | Checked branch, argument order and fallback regressions |
+| `ClosedTraceAudit.agda` | 82 | Accessibility and exact execution by recursion on closed observation targets |
+| `SignatureTerminationAudit.agda` | 195 | Branching example using the graph stored in the full certificate |
+| `BranchingRankAudit.agda` | 437 | Unbounded branching, measured execution and exact level computation |
+| `ArithmeticAudit.agda` | 134 | Arithmetic universe acceptance and rejection examples |
+| `ConversionFragment.agda` | 255 | Fuel stability and concrete solver for covered type comparisons |
+| `TypedCompletenessAudit.agda` | 190 | Positive and negative tests of the repaired interface |
+| `ConversionCompletenessAudit.agda` | 42 | Refutation of unrestricted raw conversion completeness |
+| `CheckerTransfer.agda` | 251 | Certificate transfer and agreement of successful inferences |
+| `CheckerCoverage.agda` | 215 | Local rules for recursive checker certification |
+| `CheckerIntroductions.agda` | 155 | Recovery of hidden introduction premises |
+| `CheckerCoverageAudit.agda` | 231 | Public checker certification examples |
+| `IntrinsicUniverses.agda` | 114 | Formation of universe and product sorts |
+| `IntroductionCoverage.agda` | 192 | Constructor, spine and lambda certificates |
+| `LetCoverage.agda` | 127 | Bound type formation and let certificates |
+| `IntrinsicChecker.agda` | 136 | Check exact derivations, argument spines and branch bodies |
+| `IntrinsicDepth.agda` | 104 | Monotonicity and merging of certificate depths |
+| `IntrinsicInversion.agda` | 102 | Constructor, lambda and let introduction and inversion |
+| `IntrinsicSubstitution.agda` | 178 | Stable typed images, composition, weakening and substitution |
+| `IntrinsicContraction.agda` | 66 | Closed beta and let contraction with dependent examples |
+| `IntrinsicReduction.agda` | 87 | Certification of all definition entries and preservation on validated traces |
+| `Regularity.agda` | 43 | Formation from successful public checks and inference |
+| `RegularSubstitution.agda` | 81 | Persistent typing and formation under context changes |
+| `EnvironmentComposition.agda` | 102 | Characterization of composable typed substitutions |
+| `ConversionValidityAudit.agda` | 124 | Raw counterexample and rejection proofs |
+| `ConversionConfluence.agda` | 345 | Unconditional `convSort-sym`, WHNF-identity lemmas, open-context `TPi`/`TData`/`TRec`/`TSort` injectivity (`ConvTypeTerm-*-inv`), closed `ReducesTo` conflict non-joinability |
+| `DeclarativeConversionMetatheory.agda` | 322 | Unconditional full substitution (`dLevelLeq/dConvSort/dConvType/dConvTerm/dConvTermS-subst` incl. η + `Prop`), weakening, `ParRed*`/`ReducesTo`/`EvalC` embedding, closed algorithmic soundness |
+| `ReductionSubst.agda` | 752 | **UNCONDITIONAL** Krivine-machine reduction substitution under repaired `CtxSubst.substLet` (`step-subst`, `reduceState-subst-whnf`, `ReducesTo-subst-TDataCon/TSort/TLevel/TPi/TData/TRec`) — **permanently deletes 3 fields from `ConvSubstHyp`!** |
+| `CheckerCompleteness.agda` | 636 | Worker and public completeness conditions, uniqueness before final casts |
+| `AuditSupport.agda` | 22 | Individual field types and checked example helpers |
+| `ObligationAudit.agda` | 134 | Raw conversion and assumption bundle refutations |
+| `CheckedObligations.agda` | 124 | Closed conversion and proof-index examples |
+| `ConstructorEquality.agda` | 52 | Typed constructor comparison and stability of its conversion |
+| `GuardSpine.agda` | 43 | Equivalence of instantiated spine comparisons and generated guards |
+| `ConstructorAudit.agda` | 144 | Dependent constructor comparison and guard recovery |
+| `CaseContext.agda` | 139 | Evaluation under a pending frame stable under weakening |
+| `ComputedIndexAudit.agda` | 253 | Computed branch guards and preservation for a two-index elimination |
+| `DependentIndices.agda` | 229 | Transport and inversion for dependent type and value comparisons |
+| `DependentIndexAudit.agda` | 141 | Checked dynamic package with an indexed wrapper |
+| `ReachableIndices.agda` | 277 | Constructor inversion, index observations and conflicts across casts |
+| `ProofIndices.agda` | 72 | Proof-only telescopes cannot produce unification conflicts |
+| `TransportAudit.agda` | 138 | Constructor, record and case transport regression checks |
+| `OpenCycle.agda` | 345 | Opaque and finite numeral cycles, successor injectivity and matching casts |
+| `BranchAudit.agda` | 557 | Open branch counterexample, unification replay and reachable guards |

@@ -1,0 +1,67 @@
+# Small, independently checkable tasks
+
+Pick one ID per session. These are isolated additions. The proofs, checker, compiler and CI must remain unchanged. Work from the repository root. Read the current files first and leave unrelated edits alone. If a target already exists, report that and pick another ID. Leave this list unchanged so separate sessions can work independently.
+
+## Prompt to copy
+
+> Complete task D01 from docs/delegable-tasks.md. Write only the listed files. Use the Python standard library, no network and no new dependencies. Run the stated checks, show the results and list the files you changed. Stop if a change outside the listed files seems necessary. Report any discrepancies without fixing the source or weakening a test.
+
+Replace D01 with the desired ID. Each script should take a repository directory as its first argument, leave it untouched and produce deterministic, sorted output with repository-relative paths. Tests should use temporary fixtures and exercise the command as a subprocess. Keep generated output out of the checkout.
+
+## D01 · Check local Markdown links
+
+**Files** `tools/check_doc_links.py` and `tools/test_doc_links.py`.
+
+Read inline Markdown links in `README.md` and `docs/**/*.md`. Resolve relative paths from each document, stripping fragments and decoding percent escapes. Ignore external URLs, fragment-only links, inline code and fenced code. Limit support to simple inline links. Print file, line and target for each missing path. Exit 1 for missing paths and 0 for a clean fixture.
+
+Test a valid parent-relative link, a path containing a space, a broken link, two broken links in different files, fenced examples, an external URL and an anchor. Run both commands. Report existing broken links separately.
+
+```sh
+python3 tools/test_doc_links.py
+python3 tools/check_doc_links.py .
+```
+
+## D02 · Compare the module table with the filesystem
+
+**Files** `tools/check_module_table.py` and `tools/test_module_table.py`.
+
+Read only the module breakdown section of [the status report](metatheory-status.md). Compare table basenames and decimal line counts with `src/Agda/Core/Metatheory/*.agda`. Allow thousands separators. Count lines with Python's `splitlines()`. Report missing rows, duplicate rows, stale names and count differences separately. Exit 1 for differences and 0 for a clean fixture. Never rewrite the table.
+
+Test every discrepancy, an unrelated earlier table, a comma in a count, and a final line without a newline. Run both commands. Report existing differences separately.
+
+```sh
+python3 tools/test_module_table.py
+python3 tools/check_module_table.py .
+```
+
+## D03 · Generate a temporary aggregate Agda module
+
+**Files** `tools/list_metatheory.py` and `tools/test_list_metatheory.py`.
+
+Print an Agda module named `AllMetatheory` with the erasure option and one qualified import for every direct `.agda` file under `src/Agda/Core/Metatheory/`. Sort by module name. Fail on an empty or missing directory. Do not run Agda inside the script.
+
+Test sorting, ignored subdirectories, non-Agda files and empty input. In the project's Agda development environment run these commands. The final invocation may populate the normal Agda build cache.
+
+```sh
+python3 tools/test_list_metatheory.py
+out=$(mktemp -d)
+python3 tools/list_metatheory.py . > "$out/AllMetatheory.agda"
+agda -i src -i "$out" "$out/AllMetatheory.agda"
+```
+
+## D04 · Report how proofs are reached from CI
+
+**Files** `tools/ci_import_paths.py` and `tools/test_ci_import_paths.py`.
+
+Read literal `agda -i src src/Agda/Core/Metatheory/*.agda` commands in `.github/workflows/ci.yml` as starting points. For each direct module in `src/Agda/Core/Metatheory/`, print a shortest path from a starting point through local imports or label it `unseen`. Break ties alphabetically. Follow plain `import` and `open import` lines including aliases and `using` clauses. Ignore commented lines. Document that this is a text inventory with limited syntax support. An unseen module is a review candidate. Never change CI based on this report alone.
+
+Use fixtures for a direct root, a transitive import, an alias, a cycle, an unreachable file, a commented import and two equal-length paths. Fail on missing CI input or zero literal roots. Run both commands and include the reported path to `ClosedCalls` in your reply.
+
+```sh
+python3 tools/test_ci_import_paths.py
+python3 tools/ci_import_paths.py .
+```
+
+## Review before merging
+
+Check that the diff contains only the two allowed additions, including any untracked files. Repeat the fixture tests. An inventory or a passing import check cannot establish that theorem premises are satisfiable. Keep changes to theorem statements, proof assumptions, conversion rules, termination measures, extraction and acceptance criteria out of this queue.
