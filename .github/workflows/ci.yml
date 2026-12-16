@@ -1,0 +1,139 @@
+name: "Agda Core Full Verification CI"
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+
+jobs:
+  haskell-build-and-test:
+    name: "Build & Haskell Test Suite (95+ tests)"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: nixbuild/nix-quick-install-action@v34
+        with:
+          nix_conf: |
+            keep-env-derivations = true
+            keep-outputs = true
+      - name: Restore and save Nix store
+        uses: nix-community/cache-nix-action@v6
+        with:
+          primary-key: nix-ci-hs-${{ hashFiles('**/*.nix', '**/flake.lock', 'agda-core.cabal') }}
+      - name: Build all components and run cabal test
+        run: |
+          nix develop --command bash -c '
+            set -euo pipefail
+            unset GHCRTS
+            make lib
+            cabal build --constraint="Agda -debug" all
+            cabal test --constraint="Agda -debug" --test-show-details=direct
+          '
+
+  agda-metatheory-and-metaagda:
+    name: "Mechanized Metatheory & MetaAgda Verification (0 postulates)"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: nixbuild/nix-quick-install-action@v34
+        with:
+          nix_conf: |
+            keep-env-derivations = true
+            keep-outputs = true
+      - name: Restore and save Nix store
+        uses: nix-community/cache-nix-action@v6
+        with:
+          primary-key: nix-ci-agda-${{ hashFiles('**/*.nix', '**/flake.lock') }}
+      - name: Zero-escape audit (no postulates, trustMe, or TERMINATING)
+        run: |
+          ! grep -rnE "^\s*postulate\b|trustMe|TERMINATING|unsafeCoerce" \
+            src/Agda/Core/Metatheory/ \
+            src/Agda/Core/Rules/DeclarativeConversion.agda \
+            src/Agda/Core/Rules/Intrinsic.agda \
+            src/Agda/Core/Rules/DeclarativeUnification.agda \
+            src/Agda/Core/Syntax/RuntimeIR.agda \
+            src/Agda/Core/Syntax/CoreHaskell.agda \
+            src/Agda/Core/Reflection.agda | grep -v "^\([^:]*:[0-9]*:\s*--\)"
+      - name: Typecheck Metatheory, Confluence, RuntimeIR, and MetaAgda Reflection
+        run: |
+          nix develop --command bash -c '
+            set -euo pipefail
+            unset GHCRTS
+            agda -i src src/Agda/Core/Metatheory/Examples.agda
+            agda -i src src/Agda/Core/Metatheory/ReductionExamples.agda
+            agda -i src src/Agda/Core/Metatheory/ProofObservationAudit.agda
+            agda -i src src/Agda/Core/Metatheory/CheckedObligations.agda
+            agda -i src src/Agda/Core/Metatheory/TransportAudit.agda
+            agda -i src src/Agda/Core/Metatheory/BranchAudit.agda
+            agda -i src src/Agda/Core/Metatheory/OpenCycle.agda
+            agda -i src src/Agda/Core/Metatheory/ConversionValidityAudit.agda
+            agda -i src src/Agda/Core/Metatheory/ConversionCompletenessAudit.agda
+            agda -i src src/Agda/Core/Metatheory/TypedCompletenessAudit.agda
+            agda -i src src/Agda/Core/Metatheory/ArithmeticAudit.agda
+            agda -i src src/Agda/Core/Metatheory/PredicativityAudit.agda
+            agda -i src src/Agda/Core/Metatheory/GlobalLevelsAudit.agda
+            agda -i src src/Agda/Core/Metatheory/BranchingRankAudit.agda
+            agda -i src src/Agda/Core/Metatheory/MatrixAudit.agda
+            agda -i src src/Agda/Core/Metatheory/ArgumentAudit.agda
+            agda -i src src/Agda/Core/Metatheory/PatternAudit.agda
+            agda -i src src/Agda/Core/Metatheory/GraphTerminationAudit.agda
+            agda -i src src/Agda/Core/Metatheory/SignatureTerminationAudit.agda
+            agda -i src src/Agda/Core/Metatheory/ClosedTraceAudit.agda
+            agda -i src src/Agda/Core/Metatheory/SpineAudit.agda
+            agda -i src src/Agda/Core/Metatheory/CheckerCoverageAudit.agda
+            agda -i src src/Agda/Core/Metatheory/IntrinsicContraction.agda
+            agda -i src src/Agda/Core/Metatheory/IntrinsicInversion.agda
+            agda -i src src/Agda/Core/Metatheory/ReductionSubst.agda
+            agda -i src src/Agda/Core/Metatheory/ConfluenceBridge.agda
+            agda -i src src/Agda/Core/Metatheory/DeclarativeConversionMetatheory.agda
+            agda -i src src/Agda/Core/Metatheory/ConversionConfluence.agda
+            agda -i src src/Agda/Core/Metatheory/PrincipalTypes.agda
+            agda -i src src/Agda/Core/Metatheory/TypingValidity.agda
+            agda -i src src/Agda/Core/Metatheory/CheckerCompleteness.agda
+            agda -i src src/Agda/Core/Metatheory/Normalization.agda
+            agda -i src src/Agda/Core/Metatheory/RuntimeIRCorrectness.agda
+            agda -i src src/Agda/Core/Metatheory/CoreHaskellCorrectness.agda
+            agda -i src src/Agda/Core/Reflection.agda
+          '
+
+  end-to-end-verification:
+    name: "End-to-End 4-Tier Pipeline & Self-Verification"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: nixbuild/nix-quick-install-action@v34
+        with:
+          nix_conf: |
+            keep-env-derivations = true
+            keep-outputs = true
+      - name: Restore and save Nix store
+        uses: nix-community/cache-nix-action@v6
+        with:
+          primary-key: nix-ci-e2e-${{ hashFiles('**/*.nix', '**/flake.lock', 'agda-core.cabal') }}
+      - name: Check extraction, expected rejection, and Core self-verification
+        run: |
+          nix develop --command bash -c '
+            set -euo pipefail
+            unset GHCRTS
+            make lib
+            cabal build --constraint="Agda -debug" exe:agda-core
+            BIN=$(cabal list-bin exe:agda-core --constraint="Agda -debug")
+            out=$(mktemp -d)
+            for source in test/*.agda; do
+              module=$(basename "$source" .agda)
+              if [[ "$module" == PatternMatch ]]; then
+                if "$BIN" --no-libraries --erasure -i test "$source" >"$out/rejection.log" 2>&1; then
+                  echo "Expected PatternMatch to fail termination checking" >&2
+                  exit 1
+                fi
+                grep -F "termination check failed" "$out/rejection.log"
+              else
+                "$BIN" --no-libraries --erasure -i test --emit-haskell "$out/$module.hs" "$source"
+                test -s "$out/$module.hs"
+              fi
+            done
+            ghc -fno-code "$out/NatLiteralBoundary.hs" "$out/ErasedQty.hs"
+            "$BIN" --erasure -i src src/Agda/Core/Prelude.agda
+            "$BIN" --erasure -i src src/Agda/Core/GlobalScope.agda
+            "$BIN" --erasure -i src src/Agda/Core/Raw.agda
+          '
