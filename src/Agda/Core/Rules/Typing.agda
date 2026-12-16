@@ -1,7 +1,9 @@
 open import Agda.Core.Prelude
 open import Agda.Core.Name
 open import Agda.Core.Syntax
+open import Agda.Core.Reduce
 open import Agda.Core.Rules.Conversion
+open import Agda.Core.Rules.Unification
 
 module Agda.Core.Rules.Typing
     {{@0 globals : Globals}}
@@ -18,16 +20,23 @@ private variable
   @0 a b c  : Type α
   @0 k l    : Sort α
 
-constructorType : {d : NameData}
-                → (dt : Datatype d)
-                → {c : NameCon d}
-                → (con : Constructor c)
-                → (pars : TermS α (dataParScope d))
-                → TermS α (fieldScope c)
-                → Type α
-constructorType {d = d} dt con pars us =
-  dataType d (instDataSort dt pars) pars (instConIx con pars us)
-{-# COMPILE AGDA2HS constructorType #-}
+-- | Soundness guard for Prop-to-Set large elimination (Gilbert-Cockx-Sozeau-Tabareau, POPL 2019):
+--   A Prop datatype can eliminate into Set ONLY if all branches are absurd (e.g. `⊥ : Prop`,
+--   or an indexed Prop equality with impossible indices)!
+allBranchesAbsurd : {@0 d : NameData} {@0 cs : RScope (NameDataCon d)} → Branches α d cs → Bool
+allBranchesAbsurd BsNil                    = True
+allBranchesAbsurd (BsCons (BAbsurd _ _) bs) = allBranchesAbsurd bs
+allBranchesAbsurd (BsCons (BBranch _ _ _) _) = False
+{-# COMPILE AGDA2HS allBranchesAbsurd #-}
+
+propElimOk : {@0 β : Scope Name} {@0 d : NameData} {@0 cs : RScope (NameDataCon d)}
+           → Sort α → Sort β → Branches α d cs → Bool
+propElimOk ds ms bs = not (isPropSort ds) || isPropSort ms || allBranchesAbsurd bs
+{-# COMPILE AGDA2HS propElimOk #-}
+
+propProjOk : Sort α → Sort α → Bool
+propProjOk rs fs = not (isPropSort rs) || isPropSort fs
+{-# COMPILE AGDA2HS propProjOk #-}
 
 data TyTerm  (@0 Γ : Context α) : @0 Term α     → @0 Type α         → Set
 
@@ -35,11 +44,15 @@ data TyTermS (@0 Γ : Context α) : @0 TermS α rβ → @0 Telescope α rβ → 
 
 data TyBranches (@0 Γ : Context α) {@0 d : NameData} (@0 dt : Datatype d)
                 (@0 ps : TermS α (dataParScope d))
-                (@0 rt : Type (α ◂▸ dataIxScope d ▸ x)) : {@0 cs : RScope (NameCon d)} → @0 Branches α d cs → Set
+                (@0 ixs : TermS α (dataIxScope d))
+                (@0 u : Term α)
+                (@0 rt : Type (α ◂▸ dataIxScope d ▸ x)) : {@0 cs : RScope (NameDataCon d)} → @0 Branches α d cs → Set
 
 data TyBranch   (@0 Γ : Context α) {@0 d : NameData} (@0 dt : Datatype d)
                 (@0 ps : TermS α (dataParScope d))
-                (@0 rt : Type (α ◂▸ dataIxScope d ▸ x)) : {@0 c : NameCon d} → @0 Branch α c → Set
+                (@0 ixs : TermS α (dataIxScope d))
+                (@0 u : Term α)
+                (@0 rt : Type (α ◂▸ dataIxScope d ▸ x)) : {@0 c : NameDataCon d} → @0 Branch α c → Set
 
 infix 3 TyTerm
 syntax TyTerm Γ u t = Γ ⊢ u ∶ t
@@ -70,156 +83,261 @@ data TyTerm {α} Γ where
     ----------------------------------------------
     → Γ ⊢ TData d pars ixs ∶ sortType (instDataSort dt pars)
 
-  TyCon :
+  TyRec :
+    {rn : NameRec}
+    {@0 pars : TermS α (recParScope rn)}
+    (let rt : Record rn
+         rt = sigRecs sig rn)
+    → Γ ⊢ˢ pars ∶ instRecParTel rt
+    ----------------------------------------------
+    → Γ ⊢ TRec rn pars ∶ sortType (instRecSort rt pars)
+
+  TyDataCon :
       {d : NameData}
-      {c : NameCon d}
+      {c : NameDataCon d}
       {@0 pars : TermS α (dataParScope d)}
-      {@0 us  : TermS α (fieldScope c)}
+      {@0 us  : TermS α (dataFieldScope c)}
       (let dt  : Datatype d
            dt  = sigData sig d
-           con : Constructor c
+           con : DataConstructor c
            con = sigCons sig d c)
 
     → Γ ⊢ˢ us ∶ instConIndTel con pars
     -----------------------------------------------------------
-    → Γ ⊢ TCon c us ∶ constructorType dt con pars us
+    → Γ ⊢ TDataCon c us ∶ dataConstructorType dt con pars us
+
+  TyRecCon :
+    {rn : NameRec}
+    {@0 pars : TermS α (recParScope rn)}
+    {@0 args : TermS α (recFieldScope rn)}
+    (let sigRecord : Record rn
+         sigRecord = sigRecs sig rn)
+    → Γ ⊢ˢ args ∶ instRecConArgTel sigRecord pars
+    -----------------------------------------------------------
+    → Γ ⊢ TRecCon rn args ∶ recordConstructorType sigRecord pars
 
   TyLam :
-      Γ , x ∶ a ⊢ u ∶ b
-    -------------------------------
-    → Γ ⊢ TLam x u ∶ El k (TPi x a b)
+      {@0 q : Qty}
+    → Γ , x ∶ a ⊢ u ∶ b
+    ---------------------------------------------------------------
+    → Γ ⊢ TLam x u ∶ El (piSort (typeSort a) (typeSort b)) (TPi q x a b)
 
-  TyApp : {b : Type α}
+  TyApp : {@0 q : Qty} {b : Type α}
 
-    → Γ ⊢ u ∶ El k (TPi x b c)
+    → Γ ⊢ u ∶ El k (TPi q x b c)
     → Γ ⊢ v ∶ b
     ------------------------------------
     → Γ ⊢ TApp u v ∶ substTop (singScope Γ) v c
 
   TyCase :
-    {d : NameData}                                                -- the name of a datatype
-    (let pScope = dataParScope d                                  -- parameters of d
-         iScope = dataIxScope d                                   -- indexes of d
-         α'     = α ◂▸ iScope                               -- general scope + indexes
-         dt     = sigData sig d                                   -- the datatype called d
-         iRun   = sing iScope)                                    -- runtime index scope
-    {@0 pars : TermS α pScope}                                    -- parameters of d in Scope α
-    {@0 ixs  : TermS α iScope}                                    -- indexes of d in Scope α
-    (let ixs' : TermS α' iScope                                   -- indexes of d in Scope α'
-         ixs' = weaken (subExtScope iRun subRefl) ixs
-         α'Subst : α' ⇒ α                                         -- subst of α' to α
-         α'Subst = extSubst (idSubst (singScope Γ)) ixs)
-    {cases : Branches α d (AllNameCon d)}                         -- cases for constructors of dt
-    {return : Type (α' ▸ x)}                                      -- return type
-    (let αInα' : α ⊆ α'
-         αInα' = subExtScope iRun subRefl                         -- proof that α is in α'
-         Γ' : Context α'                                          -- new context with α and the indexes
-         Γ' = addContextTel Γ (instDataIxTel dt pars)
-         tx : Type α'
-         tx = dataType d (weaken αInα' k) (weaken αInα' pars) ixs'
-         return' : Type α
-         return' = subst (α'Subst ▹ x ↦ u) return)
+    {d : NameData}
+    (let dt   = sigData sig d
+         iRun = sing (dataIxScope d))
+    {@0 pars : TermS α (dataParScope d)}
+    {@0 ixs  : TermS α (dataIxScope d)}
+    {cases : Branches α d (AllNameCon d)}
+    {return : Type (α ◂▸ dataIxScope d ▸ x)}
 
-    → Γ' , x ∶ tx ⊢ unType return ∶ sortType (typeSort return)    -- if return is well formed
-    → TyBranches Γ dt pars return cases                           -- if each case is well typed
-    → Γ ⊢ u ∶ dataType d k pars ixs                               -- if u is well typed
-    --------------------------------------------------
-    → Γ ⊢ TCase d iRun u cases return ∶ return'                   -- then the branching on u is well typed
+    → @0 propElimOk (instDataSort dt pars) (typeSort return) cases ≡ True
+    → caseMotiveCtx Γ d dt iRun pars x ⊢ unType return ∶ sortType (typeSort return)
+    → TyBranches Γ dt pars ixs u return cases
+    → Γ ⊢ u ∶ dataType d (instDataSort dt pars) pars ixs
+    --------------------------------------------------------------------------------
+    → Γ ⊢ TCase d iRun u cases return ∶ caseReturnType Γ u ixs return
 
-  -- TODO: proj
+  TyProj : {rn : NameRec}
+    {recordTerm : Term α}
+    {rsort : Sort α}
+    {projFunc : NameProj rn}
+    {instPars : TermS α (recParScope rn)}
+    (rfields : Singleton (recFieldScope rn))
+    (let sigRecord : Record rn
+         sigRecord = sigRecs sig rn
+         cargs : TermS α (recFieldScope rn)
+         cargs = etaProjTermS rfields (TProj {rn = rn} recordTerm)
+         pty : Type α
+         pty = projectionType Γ cargs sigRecord instPars projFunc)
+    → @0 propProjOk rsort (typeSort pty) ≡ True
+    → Γ ⊢ recordTerm ∶ El rsort (TRec rn instPars)
+    --------------------------------------------------------------------------
+    → Γ ⊢ TProj recordTerm projFunc ∶ pty
 
   TyPi :
-      Γ ⊢ u ∶ sortType k
+      {@0 q : Qty}
+    → Γ ⊢ u ∶ sortType k
     → Γ , x ∶ (El k u) ⊢ v ∶ sortType l
-    ----------------------------------------------------------
-    → Γ ⊢ TPi x (El k u) (El l v) ∶ sortType (piSort k l)
+    ------------------------------------------------------------
+    → Γ ⊢ TPi q x (El k u) (El l v) ∶ sortType (piSort k l)
 
   TyType :
+      {@0 l : Term α}
+    → Γ ⊢ l ∶ levelType
+    --------------------------------------------------
+    → Γ ⊢ TSort (STyp l) ∶ sortType (STyp (TLSuc l))
 
+  TyProp :
+      {@0 l : Term α}
+    → Γ ⊢ l ∶ levelType
+    --------------------------------------------------
+    → Γ ⊢ TSort (SProp l) ∶ sortType (STyp (TLSuc l))
+
+  TySSet :
+      {@0 l : Term α}
+    → Γ ⊢ l ∶ levelType
+    ----------------------------------------------------
+    → Γ ⊢ TSort (SSSet l) ∶ sortType (SSSet (TLSuc l))
+
+  TyInf :
+      {n : Nat}
+    --------------------------------------------
+    → Γ ⊢ TSort (SInf n) ∶ sortType (SInf (1 + n))
+
+  TyPropInf :
+      {n : Nat}
+    --------------------------------------------
+    → Γ ⊢ TSort (SPropInf n) ∶ sortType (SInf (1 + n))
+
+  TySSetInf :
+      {n : Nat}
+    ---------------------------------------------------
+    → Γ ⊢ TSort (SSSetInf n) ∶ sortType (SSSetInf (1 + n))
+
+  TyLevel :
     -------------------------------------------
-    Γ ⊢ TSort k ∶ sortType (sucSort k)
+    Γ ⊢ TLevel ∶ sortType levelSort
+
+  TyLZero :
+    -------------------------------------------
+    Γ ⊢ TLZero ∶ levelType
+
+  TyLSuc :
+      Γ ⊢ u ∶ levelType
+    -------------------------------------------
+    → Γ ⊢ TLSuc u ∶ levelType
+
+  TyLMax :
+      Γ ⊢ u ∶ levelType
+    → Γ ⊢ v ∶ levelType
+    -------------------------------------------
+    → Γ ⊢ TLMax u v ∶ levelType
+
+  TyPrimTy :
+      (pt : PrimType)
+    -------------------------------------------
+    → Γ ⊢ TPrimTy pt ∶ sortType levelSort
+
+  TyLit :
+      (lit : Literal)
+    -------------------------------------------------------
+    → Γ ⊢ TLit lit ∶ El levelSort (TPrimTy (litType lit))
 
   TyLet :
       Γ ⊢ u ∶ a
-    → Γ , x ∶ a ⊢ v ∶ weakenType (subBindDrop subRefl) b
+    → CtxLet Γ x u a ⊢ v ∶ b
     ----------------------------------------------
-    → Γ ⊢ TLet x u v ∶ b
+    → Γ ⊢ TLet x u v ∶ substTop (singScope Γ) u b
 
+  -- An annotation introduces a type from syntax. Validate it independently.
   TyAnn :
-      Γ ⊢ u ∶ a
+      Γ ⊢ unType a ∶ sortType (typeSort a)
+    → Γ ⊢ u ∶ a
     ------------------
     → Γ ⊢ TAnn u a ∶ a
 
   TyConv :
       Γ ⊢ u ∶ a
-    → unType a ≅ unType b
+    → Γ ⊢ a ≅ᵀ b
     ----------------
     → Γ ⊢ u ∶ b
-    -- TODO: check that `b` is well-kinded?
 
 {-# COMPILE AGDA2HS TyTerm #-}
 
-data TyBranches {α} Γ {d} dt ps rt where
-  TyBsNil : TyBranches Γ dt ps rt BsNil
-  TyBsCons : ∀ {@0 c : NameCon d} {@0 cs : RScope (NameCon d)} {@0 b : Branch α c} {@0 bs : Branches α d cs}
-           → TyBranch Γ dt ps rt b
-           → TyBranches Γ dt ps rt bs
-           → TyBranches Γ dt ps rt (BsCons b bs)
+data TyBranches {α} Γ {d} dt ps ixs u rt where
+  TyBsNil : TyBranches Γ dt ps ixs u rt BsNil
+  TyBsCons : ∀ {@0 c : NameDataCon d} {@0 cs : RScope (NameDataCon d)} {@0 b : Branch α c} {@0 bs : Branches α d cs}
+           → TyBranch Γ dt ps ixs u rt b
+           → TyBranches Γ dt ps ixs u rt bs
+           → TyBranches Γ dt ps ixs u rt (BsCons b bs)
 
 {-# COMPILE AGDA2HS TyBranches #-}
 
-data TyBranch {α = α} {x} Γ {d = d} dt pars return where
-  TyBBranch : (c : NameCon d)
-              (let con : Constructor c
-                   con = sigCons sig d c
-                   fields = fieldScope c
-                   α' = α ◂▸ fields
-                   r = sing fields)
-              (rhs : Term α')
-              (let Γ' : Context α'
-                   Γ' = addContextTel Γ (instConIndTel con pars)
+data TyBranch {α = α} {x} Γ {d = d} dt pars ixs u return where
+  -- | Standard branch (no unification needed: non-indexed datatypes or dependent motives).
+  TyBBranch : (c : NameDataCon d)
+              (let con = sigCons sig d c
+                   r   = sing (dataFieldScope c))
+              (rhs : Term (α ◂▸ dataFieldScope c))
+            → branchCtx Γ con pars ⊢ rhs ∶ branchReturnType Γ c con r pars return
+            → TyBranch Γ dt pars ixs u return (BBranch (sing c) r rhs)
 
-                   cargs : TermS α' fields
-                   cargs = termSrepeat r
+  -- | Unified branch: proof-relevant unification of `conIx ≟ weaken ixs` refines `Γ₀` to `Γ'`
+  --   and substitutes `τ = unifStepsSubst (singScope Γ₀) steps` into `rhs` and the expected type.
+  TyBBranchUnify :
+      (c : NameDataCon d)
+      (let con = sigCons sig d c
+           r   = sing (dataFieldScope c)
+           Γ₀  = branchCtx Γ con pars
+           eqs = branchIndexEq Γ dt con r pars ixs)
+      (rhs : Term (α ◂▸ dataFieldScope c))
+      {@0 α' : Scope Name}
+      {@0 Γ' : Context α'}
+      (steps : UnificationSteps Γ₀ eqs Γ' (TelEq ⌈⌉ ⌈⌉ EmptyTel))
+      (let τ = unifStepsSubst (singScope Γ₀) steps)
+    → Γ' ⊢ subst τ rhs ∶ subst τ (branchReturnType Γ c con r pars return)
+    → TyBranch Γ dt pars ixs u return (BBranch (sing c) r rhs)
 
-                   pars' : TermS α' (dataParScope d)
-                   pars' = weaken (subExtScope r subRefl) pars
+  -- | Scrutinee-reduced branch (ι-subject reduction): when `u ⟶* TDataCon c args₀`,
+  --   handles forced/lazy constructor splits (`~ Nat.suc`, `~ List._∷_`) on arbitrary
+  --   (including 0-index) datatypes directly by substituting `args₀` into `rhs`!
+  TyBBranchRed :
+      (c : NameDataCon d)
+      (let r = sing (dataFieldScope c))
+      (rhs : Term (α ◂▸ dataFieldScope c))
+      {@0 args₀ : TermS α (dataFieldScope c)}
+    → @0 ReducesTo Γ u (TDataCon {d = d} c args₀)
+    → Γ ⊢ subst (extSubst (idSubst (singScope Γ)) args₀) rhs ∶ caseReturnType Γ u ixs return
+    → TyBranch Γ dt pars ixs u return (BBranch (sing c) r rhs)
 
-                   ixs' : TermS α' (dataIxScope d)
-                   ixs' = instConIx con pars' cargs
+  -- | Absurd branch: constructor `c` is impossible because `conIx ≟ weaken ixs` stops (`Conflict` / `Cycle`).
+  TyBAbsurd :
+      (c : NameDataCon d)
+      (let con = sigCons sig d c
+           r   = sing (dataFieldScope c)
+           Γ₀  = branchCtx Γ con pars
+           eqs = branchIndexEq Γ dt con r pars ixs)
+    → UnificationStops Γ₀ eqs
+    → TyBranch Γ dt pars ixs u return (BAbsurd (sing c) r)
 
-                   asubst : α ⇒ α'
-                   asubst = weaken (subExtScope r subRefl) (idSubst (singScope Γ))
-
-                   bsubst : α ◂▸ dataIxScope d ▸ x ⇒ α'
-                   bsubst = (extSubst asubst ixs' ▹ x ↦ TCon c cargs)
-
-                   return' : Type α'
-                   return' = subst bsubst return)
-
-            → Γ' ⊢ rhs ∶ return'
-            → TyBranch Γ dt pars return (BBranch (sing c) r rhs)
+  -- | Scrutinee-reduced absurd branch: when `u ⟶* TDataCon c₀ args₀` with `c₀ ≠ c`,
+  --   branch `c` is unconditionally unreachable (handles 0-index forced/lazy splits!).
+  TyBAbsurdRed :
+      (c : NameDataCon d)
+      (let r = sing (dataFieldScope c))
+      (c₀ : NameDataCon d)
+      {@0 args₀ : TermS α (dataFieldScope c₀)}
+    → @0 ReducesTo Γ u (TDataCon {d = d} c₀ args₀)
+    → @0 (c₀ ≡ c → ⊥)
+    → TyBranch Γ dt pars ixs u return (BAbsurd (sing c) r)
 
 {-# COMPILE AGDA2HS TyBranch #-}
 
 data TyTermS {α} Γ where
   TyNil  :
     -----------------------------------------------------------
-    Γ ⊢ˢ  ⌈⌉ ∶ ⌈⌉
-  TyCons : {@0 us : TermS α rβ} {@0 Δ : Telescope (α ▸ x) rβ}
+    Γ ⊢ˢ ⌈⌉ ∶ ⌈⌉
+  TyCons : {@0 q : Qty} {@0 us : TermS α rβ} {@0 Δ : Telescope (α ▸ x) rβ}
     → Γ ⊢ u ∶ a
     → Γ ⊢ˢ us ∶ substTelescope (idSubst (singScope Γ) ▹ x ↦ u) Δ
     -----------------------------------------------------------
-    → Γ ⊢ˢ (x ↦ u ◂ us) ∶ (x ∶ a ◂ Δ)
+    → Γ ⊢ˢ (x ↦ u ◂ us) ∶ ExtendTel q x a Δ
 
 {-# COMPILE AGDA2HS TyTermS #-}
 
-{-  Helper functions to deal with erased signature in TypeChecker -}
+{- Helper functions to deal with erased signature in TypeChecker -}
 
 tyDef' : {@0 Γ : Context α}
   {f : NameIn defScope}
   (@0 ty : Type α) → @0 getType sig f ≡ ty
-  ----------------------------------------------
   → Γ ⊢ TDef f ∶ ty
 tyDef' ty refl = TyDef
 {-# COMPILE AGDA2HS tyDef' #-}
@@ -231,83 +349,144 @@ tyData' : {@0 Γ : Context α}
   → {@0 ixs  : TermS α (dataIxScope d)}
   → Γ ⊢ˢ pars ∶ instDataParTel dt
   → Γ ⊢ˢ ixs ∶ instDataIxTel dt pars
-  ----------------------------------------------
   → Γ ⊢ TData d pars ixs ∶ sortType (instDataSort dt pars)
 tyData' dt refl typars tyixs = TyData typars tyixs
 {-# COMPILE AGDA2HS tyData' #-}
 
+tyRec' : {@0 Γ : Context α}
+  {rn : NameRec}
+  (@0 rt : Record rn) → @0 sigRecs sig rn ≡ rt
+  → {@0 pars : TermS α (recParScope rn)}
+  → Γ ⊢ˢ pars ∶ instRecParTel rt
+  → Γ ⊢ TRec rn pars ∶ sortType (instRecSort rt pars)
+tyRec' rt refl typars = TyRec typars
+{-# COMPILE AGDA2HS tyRec' #-}
 
-tyCon' : {@0 Γ : Context α}
+tyDataCon' : {@0 Γ : Context α}
   {d : NameData} → (@0 dt : Datatype d) → @0 sigData sig d ≡ dt
-  → {c : NameCon d} (@0 con : Constructor c) → @0 sigCons sig d c ≡ con
+  → {c : NameDataCon d} (@0 con : DataConstructor c) → @0 sigCons sig d c ≡ con
   → {@0 pars : TermS α (dataParScope d)}
-  → {@0 us : TermS α (fieldScope c)}
+  → {@0 us : TermS α (dataFieldScope c)}
   → Γ ⊢ˢ us ∶ instConIndTel con pars
-  ----------------------------------------------
-  → Γ ⊢ TCon c us ∶ constructorType dt con pars us
-tyCon' dt refl con refl tySubst = TyCon tySubst
-{-# COMPILE AGDA2HS tyCon' #-}
+  → Γ ⊢ TDataCon c us ∶ dataConstructorType dt con pars us
+tyDataCon' dt refl con refl tySubst = TyDataCon tySubst
+{-# COMPILE AGDA2HS tyDataCon' #-}
+
+tyRecCon' : {@0 Γ : Context α}
+  {rn : NameRec} → (@0 sigRecord : Record rn) → @0 sigRecs sig rn ≡ sigRecord
+  → {@0 pars : TermS α (recParScope rn)}
+  → {@0 args : TermS α (recFieldScope rn)}
+  → Γ ⊢ˢ args ∶ instRecConArgTel sigRecord pars
+  → Γ ⊢ TRecCon rn args ∶ recordConstructorType sigRecord pars
+tyRecCon' sigRecord refl tysubst = TyRecCon tysubst
+{-# COMPILE AGDA2HS tyRecCon' #-}
 
 tyCase' : {@0 Γ : Context α}
   {d : NameData}
   (@0 dt : Datatype d) → @0 sigData sig d ≡ dt
-   → (let pScope = dataParScope d
-          iScope = dataIxScope d
-          α' = α ◂▸ iScope)
-  → (let @0 αRun : Singleton α
-         αRun = singScope Γ)
-  {@0 iRun : Singleton iScope}
-  {@0 pSubst : TermS α pScope}
-  {@0 iSubst : TermS α iScope}
-  (let iSubst' = weakenTermS (subExtScope iRun subRefl) iSubst
-       α'Subst = extSubst (idSubst αRun) iSubst)
-  {cases : Branches α d (AllNameCon d)}
-  {return : Type (α' ▸ x)}
-  (let αInα' = subExtScope iRun subRefl
-       Γ' =  addContextTel Γ (instDataIxTel dt pSubst)
-       tx = dataType d (weaken αInα' k) (weaken αInα' pSubst) iSubst'
-       return' = subst (α'Subst ▹ x ↦ u) return)
-  → Γ' , x ∶ tx ⊢ unType return ∶ sortType (typeSort return)
-  → TyBranches Γ dt pSubst return cases
-  → Γ ⊢ u ∶ dataType d k pSubst iSubst
-  --------------------------------------------------
-  → Γ ⊢ TCase d iRun u cases return ∶ return'
-tyCase' dt refl {iRun = iScope ⟨ refl ⟩} wfReturn tyCases tyu =
-  TyCase wfReturn tyCases tyu
+  → {@0 iRun : Singleton (dataIxScope d)}
+  → {@0 pSubst : TermS α (dataParScope d)}
+  → {@0 iSubst : TermS α (dataIxScope d)}
+  → {cases : Branches α d (AllNameCon d)}
+  → {return : Type (α ◂▸ dataIxScope d ▸ x)}
+  → @0 propElimOk (instDataSort dt pSubst) (typeSort return) cases ≡ True
+  → caseMotiveCtx Γ d dt iRun pSubst x ⊢ unType return ∶ sortType (typeSort return)
+  → TyBranches Γ dt pSubst iSubst u return cases
+  → Γ ⊢ u ∶ dataType d (instDataSort dt pSubst) pSubst iSubst
+  → Γ ⊢ TCase d iRun u cases return ∶ caseReturnType Γ u iSubst return
+tyCase' dt refl {iRun = iScope ⟨ refl ⟩} pok wfReturn tyCases tyu =
+  TyCase pok wfReturn tyCases tyu
 {-# COMPILE AGDA2HS tyCase' #-}
 
+tyProj' : {@0 Γ : Context α}
+  {rn : NameRec}
+  {recordTerm : Term α}
+  {rsort : Sort α}
+  {projFunc : NameProj rn}
+  (instPars : TermS α (recParScope rn))
+  (rfields : Singleton (recFieldScope rn))
+  (@0 sigRecord : Record rn) → @0 sigRecs sig rn ≡ sigRecord
+  → @0 propProjOk rsort (typeSort (projectionType Γ (etaProjTermS rfields (TProj {rn = rn} recordTerm)) sigRecord instPars projFunc)) ≡ True
+  → Γ ⊢ recordTerm ∶ El rsort (TRec rn instPars)
+  → Γ ⊢ TProj recordTerm projFunc ∶
+      projectionType Γ (etaProjTermS rfields (TProj {rn = rn} recordTerm)) sigRecord instPars projFunc
+tyProj' instPars rfields sigRecord refl pok proof1 = TyProj rfields pok proof1
+{-# COMPILE AGDA2HS tyProj' #-}
+
 tyBBranch' : {@0 Γ : Context α} {@0 d : NameData} {@0 dt : Datatype d}
-            {@0 ps : TermS α (dataParScope d)}
-            {@0 return : Type (α ◂▸ dataIxScope d ▸ x)}
-            (c : NameCon d)
-            (let fields = fieldScope c
-                 β = α ◂▸ fields)
-            (@0 con : Constructor c)
-            → @0 sigCons sig d c ≡ con
-            → {@0 r : Singleton fields}
-            (rhs : Term β)
-            (let Γ' : Context β
-                 Γ' = addContextTel Γ (instConIndTel con ps)
-
-                 cargs : TermS β fields
-                 cargs = termSrepeat r
-
-                 parssubst : TermS β (dataParScope d)
-                 parssubst = weakenTermS (subExtScope r subRefl) ps
-
-                 ixsubst : TermS β (dataIxScope d)
-                 ixsubst = instConIx con parssubst cargs
-
-                 idsubst : α ⇒ β
-                 idsubst = weakenSubst (subExtScope r subRefl) (idSubst (singScope Γ))
-
-                 bsubst : α ◂▸ dataIxScope d ▸ x ⇒ β
-                 bsubst = extSubst idsubst ixsubst ▹ x ↦ TCon c cargs
-
-                 return' : Type β
-                 return' = subst bsubst return)
-
-          → Γ' ⊢ rhs ∶ return'
-          → TyBranch Γ dt ps return (BBranch (sing c) r rhs)
-tyBBranch' c0 con refl {r = sing fields} rsh crhs = TyBBranch c0 rsh crhs
+  {@0 ps : TermS α (dataParScope d)}
+  {@0 ixs : TermS α (dataIxScope d)}
+  {@0 u : Term α}
+  {@0 return : Type (α ◂▸ dataIxScope d ▸ x)}
+  (c : NameDataCon d)
+  (@0 con : DataConstructor c)
+  → @0 sigCons sig d c ≡ con
+  → {@0 r : Singleton (dataFieldScope c)}
+  (rhs : Term (α ◂▸ dataFieldScope c))
+  → branchCtx Γ con ps ⊢ rhs ∶ branchReturnType Γ c con r ps return
+  → TyBranch Γ dt ps ixs u return (BBranch (sing c) r rhs)
+tyBBranch' c0 con refl {r = sing fields} rhs crhs = TyBBranch c0 rhs crhs
 {-# COMPILE AGDA2HS tyBBranch' #-}
+
+tyBBranchUnify' : {@0 Γ : Context α} {@0 d : NameData} {@0 dt : Datatype d}
+  {@0 ps : TermS α (dataParScope d)}
+  {@0 ixs : TermS α (dataIxScope d)}
+  {@0 u : Term α}
+  {@0 return : Type (α ◂▸ dataIxScope d ▸ x)}
+  (c : NameDataCon d)
+  (@0 con : DataConstructor c)
+  → @0 sigCons sig d c ≡ con
+  → {@0 r : Singleton (dataFieldScope c)}
+  (rhs : Term (α ◂▸ dataFieldScope c))
+  {@0 α' : Scope Name}
+  {@0 Γ' : Context α'}
+  (steps : UnificationSteps (branchCtx Γ con ps) (branchIndexEq Γ dt con r ps ixs) Γ' (TelEq ⌈⌉ ⌈⌉ EmptyTel))
+  → Γ' ⊢ subst (unifStepsSubst (singScope (branchCtx Γ con ps)) steps) rhs
+       ∶ subst (unifStepsSubst (singScope (branchCtx Γ con ps)) steps) (branchReturnType Γ c con r ps return)
+  → TyBranch Γ dt ps ixs u return (BBranch (sing c) r rhs)
+tyBBranchUnify' c0 con refl {r = sing fields} rhs steps crhs = TyBBranchUnify c0 rhs steps crhs
+{-# COMPILE AGDA2HS tyBBranchUnify' #-}
+
+tyBBranchRed' : {@0 Γ : Context α} {@0 d : NameData} {@0 dt : Datatype d}
+  {@0 ps : TermS α (dataParScope d)}
+  {@0 ixs : TermS α (dataIxScope d)}
+  {@0 u : Term α}
+  {@0 return : Type (α ◂▸ dataIxScope d ▸ x)}
+  (c : NameDataCon d)
+  → {@0 r : Singleton (dataFieldScope c)}
+  (rhs : Term (α ◂▸ dataFieldScope c))
+  {@0 args₀ : TermS α (dataFieldScope c)}
+  → @0 ReducesTo Γ u (TDataCon {d = d} c args₀)
+  → Γ ⊢ subst (extSubst (idSubst (singScope Γ)) args₀) rhs ∶ caseReturnType Γ u ixs return
+  → TyBranch Γ dt ps ixs u return (BBranch (sing c) r rhs)
+tyBBranchRed' c0 {r = sing fields} rhs ru crhs = TyBBranchRed c0 rhs ru crhs
+{-# COMPILE AGDA2HS tyBBranchRed' #-}
+
+tyBAbsurd' : {@0 Γ : Context α} {@0 d : NameData} {@0 dt : Datatype d}
+  {@0 ps : TermS α (dataParScope d)}
+  {@0 ixs : TermS α (dataIxScope d)}
+  {@0 u : Term α}
+  {@0 return : Type (α ◂▸ dataIxScope d ▸ x)}
+  (c : NameDataCon d)
+  (@0 con : DataConstructor c)
+  → @0 sigCons sig d c ≡ con
+  → {@0 r : Singleton (dataFieldScope c)}
+  → UnificationStops (branchCtx Γ con ps) (branchIndexEq Γ dt con r ps ixs)
+  → TyBranch Γ dt ps ixs u return (BAbsurd (sing c) r)
+tyBAbsurd' c0 con refl {r = sing fields} stops = TyBAbsurd c0 stops
+{-# COMPILE AGDA2HS tyBAbsurd' #-}
+
+tyBAbsurdRed' : {@0 Γ : Context α} {@0 d : NameData} {@0 dt : Datatype d}
+  {@0 ps : TermS α (dataParScope d)}
+  {@0 ixs : TermS α (dataIxScope d)}
+  {@0 u : Term α}
+  {@0 return : Type (α ◂▸ dataIxScope d ▸ x)}
+  (c : NameDataCon d)
+  → {@0 r : Singleton (dataFieldScope c)}
+  (c₀ : NameDataCon d)
+  {@0 args₀ : TermS α (dataFieldScope c₀)}
+  → @0 ReducesTo Γ u (TDataCon {d = d} c₀ args₀)
+  → @0 (c₀ ≡ c → ⊥)
+  → TyBranch Γ dt ps ixs u return (BAbsurd (sing c) r)
+tyBAbsurdRed' c0 {r = sing fields} c1 ru neq = TyBAbsurdRed c0 c1 ru neq
+{-# COMPILE AGDA2HS tyBAbsurdRed' #-}
