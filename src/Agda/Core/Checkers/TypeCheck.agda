@@ -3,9 +3,14 @@ open import Agda.Core.Name
 open import Agda.Core.Syntax
 open import Agda.Core.Reduce
 open import Agda.Core.Rules.Conversion
+open import Agda.Core.Rules.Unification
 open import Agda.Core.Rules.Typing
+open import Agda.Core.Rules.WellFormed using (WfType)
+open import Agda.Core.TCM.TCM
 open import Agda.Core.TCM.Instances
 open import Agda.Core.Checkers.Converter
+open import Agda.Core.Checkers.Unifier
+open import Agda.Core.Syntax.Weakening
 
 module Agda.Core.Checkers.TypeCheck
     {{@0 globals : Globals}}
@@ -15,110 +20,154 @@ module Agda.Core.Checkers.TypeCheck
 private open module @0 G = Globals globals
 
 private variable
-  @0 x : Name
-  @0 α : Scope Name
+  @0 x  : Name
+  @0 α  : Scope Name
   @0 rβ : RScope Name
 
 checkCoerce : ∀ Γ (t : Term α)
             → Σ[ ty ∈ Type α ] Γ ⊢ t ∶ ty
             → (cty : Type α)
             → TCM (Γ ⊢ t ∶ cty)
-checkCoerce ctx t (gty , dgty) cty = do
-  let r = singScope ctx
-  TyConv dgty <$> convert r (unType gty) (unType cty)
+checkCoerce ctx t (gty , dgty) cty =
+  TyConv dgty <$> convertType ctx gty cty
 {-# COMPILE AGDA2HS checkCoerce #-}
-
-tcmGetType : (x : NameIn defScope) → TCM (Singleton (getType {α = α} sig x))
-tcmGetType x = do
-  rsig ← tcmSignature
-  return (singCong (λ sig → getType sig x) rsig)
-{-# COMPILE AGDA2HS tcmGetType #-}
-
-tcmGetDefinition : (x : NameIn defScope) → TCM (Singleton (getDefinition sig x))
-tcmGetDefinition x = do
-  rsig ← tcmSignature
-  return (singCong (λ sig → getDefinition sig x) rsig)
-{-# COMPILE AGDA2HS tcmGetDefinition #-}
-
-tcmGetDatatype : (d : NameData) → TCM (Singleton (sigData sig d))
-tcmGetDatatype d = do
-  rsig ← tcmSignature
-  return (singCong (λ sig → sigData sig d) rsig)
-{-# COMPILE AGDA2HS tcmGetDatatype #-}
-
-tcmGetConstructor : {d : NameData} (c : NameCon d) → TCM (Singleton (sigCons sig d c))
-tcmGetConstructor {d = d} c = do
-  rsig ← tcmSignature
-  return (singCong (λ sig → sigCons sig d c) rsig)
-{-# COMPILE AGDA2HS tcmGetConstructor #-}
 
 inferVar : ∀ Γ (x : NameIn α) → TCM (Σ[ t ∈ Type α ] Γ ⊢ TVar x ∶ t)
 inferVar ctx x = return $ _ , TyTVar
 {-# COMPILE AGDA2HS inferVar #-}
 
-inferSort : (Γ : Context α) (t : Term α) → TCM (Σ[ s ∈ Sort α ] Γ ⊢ t ∶ sortType s)
-inferType : ∀ (Γ : Context α) u → TCM (Σ[ t ∈ Type α ] Γ ⊢ u ∶ t)
-checkType : ∀ (Γ : Context α) u (ty : Type α) → TCM (Γ ⊢ u ∶ ty)
-checkBranches : ∀ {d : NameData} {@0 cons : RScope (NameCon d)}
-                  (Γ : Context α)
-                  (rz : Singleton cons)
-                  (bs : Branches α d cons)
-                  (dt : Datatype d)
-                  (ps : TermS α (dataParScope d))
-                  (rt : Type (α ◂▸ dataIxScope d ▸ x))
-                → TCM (TyBranches Γ dt ps rt bs)
+isEmptyTermS : TermS α rβ → Bool
+isEmptyTermS ⌈⌉          = True
+isEmptyTermS (_ ↦ _ ◂ _) = False
+{-# COMPILE AGDA2HS isEmptyTermS #-}
 
-inferApp : ∀ Γ u v → TCM (Σ[ t ∈ Type α ] Γ ⊢ TApp u v ∶ t)
-inferApp ctx u v = do
+inferTypeF : {{fl : Fuel}} → ∀ (Γ : Context α) u → TCM (Σ[ t ∈ Type α ] Γ ⊢ u ∶ t)
+checkTypeF : {{fl : Fuel}} → ∀ (Γ : Context α) u (ty : Type α) → TCM (Γ ⊢ u ∶ ty)
+checkBranchesF : {{fl : Fuel}} → ∀ {d : NameData} {@0 cons : RScope (NameDataCon d)}
+                   (Γ : Context α)
+                   (rz : Singleton cons)
+                   (bs : Branches α d cons)
+                   (dt : Datatype d)
+                   (ps : TermS α (dataParScope d))
+                   (ixs : TermS α (dataIxScope d))
+                   (u : Term α)
+                   (rt : Type (α ◂▸ dataIxScope d ▸ x))
+                 → TCM (TyBranches Γ dt ps ixs u rt bs)
+
+inferAppF : {{fl : Fuel}} → ∀ Γ u v → TCM (Σ[ t ∈ Type α ] Γ ⊢ TApp u v ∶ t)
+inferAppF {{fl}} ctx u v = do
   let r = singScope ctx
-  tu , gtu ← inferType ctx u
-  ⟨ x ⟩ (at , rt) ⟨ rtp ⟩ ← reduceToPi r (unType tu)
+  El stu tut , gtu ← inferTypeF {{fl}} ctx u
+  q , (⟨ x ⟩ ((at , rt) ⟨ rtp ⟩)) ← reduceToPi ctx tut
     "couldn't reduce term to a pi type"
-  gtv ← checkType ctx v at
+  -- Check the exposed function type before using its domain.
+  _ ← checkTypeF {{fl}} ctx (TPi q x at rt) (sortType stu)
+  gtv ← checkTypeF {{fl}} ctx v at
   let tytype = substTop r v rt
-      gc = CRedL rtp CRefl
-      gtu' =  TyConv {b = El (typeSort tu) (TPi x at rt)} gtu gc
+      gc     = CType CSortRefl (CTRedL rtp CTRefl)
+      gtu'   = TyConv {b = El stu (TPi q x at rt)} gtu gc
   return (tytype , TyApp gtu' gtv)
-{-# COMPILE AGDA2HS inferApp #-}
+{-# COMPILE AGDA2HS inferAppF #-}
 
-inferCase : ∀ Γ d r u bs rt → TCM (Σ[ t ∈ Type α ] Γ ⊢ TCase {x = x} d r u bs rt ∶ t)
-inferCase {α = α} ctx d rixs u bs rt = do
-  let r = singScope ctx
-
-  El s tu , gtu ← inferType ctx u
-  d' , (params , ixs) ⟨ rp ⟩ ← reduceToData r tu
-    "can't typecheck a constrctor with a type that isn't a def application"
+inferCaseF : {{fl : Fuel}} {@0 x : Name} → ∀ Γ d r u bs rt → TCM (Σ[ t ∈ Type α ] Γ ⊢ TCase {x = x} d r u bs rt ∶ t)
+inferCaseF {{fl}} {x = x} ctx d rixs u bs rt = do
+  El s tu , gtu ← inferTypeF {{fl}} ctx u
+  d' , (params , ixs) ⟨ rp ⟩ ← reduceToData ctx tu
+    "can't typecheck a case scrutinee with a type that isn't a datatype"
   Erased refl ← convNamesIn d d'
   df ⟨ deq ⟩ ← tcmGetDatatype d
-  let ds : Sort α
-      ds = instDataSort df params
-      gtu' : ctx ⊢ u ∶ dataType d ds params ixs
-      gtu' = TyConv gtu (CRedL rp CRefl)
+  let ds = instDataSort df params
+  ifDec (((propElimOk ds (typeSort rt) bs) == True) ⟨ isEquality (propElimOk ds (typeSort rt) bs) True ⟩)
+    (λ where {{pok}} → do
+      _ ← checkTypeF {{fl}} ctx (TData d params ixs) (sortType ds)
+      cs ← convSorts ctx s ds
+      let gtu' : ctx ⊢ u ∶ dataType d ds params ixs
+          gtu' = TyConv gtu (CType cs (CTRedL rp CTRefl))
+          mctx = caseMotiveCtx ctx d df rixs params x
+      grt ← checkTypeF {{fl}} mctx (unType rt) (sortType (typeSort rt))
+      cb  ← checkBranchesF {{fl}} ctx (singBranches bs) bs df params ixs u rt
+      return (caseReturnType ctx u ixs rt , tyCase' df deq {iRun = rixs} pok grt cb gtu'))
+    (tcError "cannot eliminate Prop datatype into Set (non-absurd branches)")
+{-# COMPILE AGDA2HS inferCaseF #-}
 
-  grt ← checkType (_ , _ ∶ weaken (subExtScope rixs subRefl) (dataType d ds params ixs)) (unType rt) (sortType (typeSort rt))
+inferProjF : {{fl : Fuel}} → {rn : NameRec} (Γ : Context α) (recordTerm : Term α) (projFunc : NameProj rn) →
+  TCM (Σ[ t ∈ Type α ] Γ ⊢ TProj recordTerm projFunc ∶ t)
+inferProjF {{fl}} {rn = rn} ctx recordTerm projFunc = do
+  El rsort typeOfRecordTerm , typDerivRecTerm ← inferTypeF {{fl}} ctx recordTerm
+  rn' , params ⟨ rp ⟩ ← reduceToRec ctx typeOfRecordTerm
+    "cannot type check a projection that is not of a record type"
+  ifDec (decIn (proj₂ rn) (proj₂ rn'))
+    (λ where {{refl}} → do
+      _ ← checkTypeF {{fl}} ctx (TRec rn params) (sortType rsort)
+      let coercedTypingDeriv = TyConv typDerivRecTerm (CType CSortRefl (CTRedL rp CTRefl))
+      sigRecord ⟨ defeq ⟩ ← tcmGetRecord rn
+      let conArgTel = instRecConArgTel sigRecord params
+          rfields   = singTel conArgTel
+          pty       = projectionType ctx (etaProjTermS rfields (TProj {rn = rn} recordTerm)) sigRecord params projFunc
+      ifDec (((propProjOk rsort (typeSort pty)) == True) ⟨ isEquality (propProjOk rsort (typeSort pty)) True ⟩)
+        (λ where {{pok}} → return (pty , tyProj' params rfields sigRecord defeq pok coercedTypingDeriv))
+        (tcError "cannot project a relevant (Set) field from a Prop record"))
+    (tcError "projection on a term that is not of the expected record type")
+{-# COMPILE AGDA2HS inferProjF #-}
 
-  -- Erased refl ← checkCoverage df bs
-  cb ← checkBranches ctx (singBranches bs) bs df params rt
-
-  return (_ , tyCase' {k = ds} df deq {iRun = rixs} grt cb gtu')
-
-{-# COMPILE AGDA2HS inferCase #-}
-
-inferPi
-  : ∀ Γ (@0 x : Name)
+inferPiF
+  : {{fl : Fuel}} → ∀ Γ (q : Qty) (@0 x : Name)
   (a : Type α)
-  (b : Type  (α ▸ x))
-  → TCM (Σ[ ty ∈ Type α ] Γ ⊢ TPi x a b ∶ ty)
-inferPi ctx x (El su u) (El sv v) = do
-  tu <- checkType ctx u (sortType su)
-  tv <- checkType (ctx , x ∶ El su u) v (sortType sv)
+  (b : Type (α ▸ x))
+  → TCM (Σ[ ty ∈ Type α ] Γ ⊢ TPi q x a b ∶ ty)
+inferPiF {{fl}} ctx q x (El su u) (El sv v) = do
+  tu ← checkTypeF {{fl}} ctx u (sortType su)
+  tv ← checkTypeF {{fl}} (ctx , x ∶ El su u) v (sortType sv)
   let spi = piSort su sv
   return $ sortType spi , TyPi tu tv
-{-# COMPILE AGDA2HS inferPi #-}
+{-# COMPILE AGDA2HS inferPiF #-}
 
-inferTySort : ∀ Γ (s : Sort α) → TCM (Σ[ ty ∈ Type α ] Γ ⊢ TSort s ∶ ty)
-inferTySort ctx (STyp x) = return $ sortType (sucSort (STyp x)) , TyType
-{-# COMPILE AGDA2HS inferTySort #-}
+inferTySortF : {{fl : Fuel}} → ∀ Γ (s : Sort α) → TCM (Σ[ ty ∈ Type α ] Γ ⊢ TSort s ∶ ty)
+inferTySortF {{fl}} ctx (STyp l) = do
+  dl ← checkTypeF {{fl}} ctx l levelType
+  return $ sortType (STyp (TLSuc l)) , TyType dl
+inferTySortF {{fl}} ctx (SProp l) = do
+  dl ← checkTypeF {{fl}} ctx l levelType
+  return $ sortType (STyp (TLSuc l)) , TyProp dl
+inferTySortF {{fl}} ctx (SSSet l) = do
+  dl ← checkTypeF {{fl}} ctx l levelType
+  return $ sortType (SSSet (TLSuc l)) , TySSet dl
+inferTySortF ctx (SInf n) =
+  return $ sortType (SInf (1 + n)) , TyInf
+inferTySortF ctx (SPropInf n) =
+  return $ sortType (SInf (1 + n)) , TyPropInf
+inferTySortF ctx (SSSetInf n) =
+  return $ sortType (SSSetInf (1 + n)) , TySSetInf
+{-# COMPILE AGDA2HS inferTySortF #-}
+
+inferLevel : ∀ Γ → TCM (Σ[ ty ∈ Type α ] Γ ⊢ TLevel ∶ ty)
+inferLevel _ = return $ sortType levelSort , TyLevel
+{-# COMPILE AGDA2HS inferLevel #-}
+
+inferLZero : ∀ Γ → TCM (Σ[ ty ∈ Type α ] Γ ⊢ TLZero ∶ ty)
+inferLZero _ = return $ levelType , TyLZero
+{-# COMPILE AGDA2HS inferLZero #-}
+
+inferLSucF : {{fl : Fuel}} → ∀ Γ (u : Term α) → TCM (Σ[ ty ∈ Type α ] Γ ⊢ TLSuc u ∶ ty)
+inferLSucF {{fl}} ctx u = do
+  du ← checkTypeF {{fl}} ctx u levelType
+  return $ levelType , TyLSuc du
+{-# COMPILE AGDA2HS inferLSucF #-}
+
+inferLMaxF : {{fl : Fuel}} → ∀ Γ (u v : Term α) → TCM (Σ[ ty ∈ Type α ] Γ ⊢ TLMax u v ∶ ty)
+inferLMaxF {{fl}} ctx u v = do
+  du ← checkTypeF {{fl}} ctx u levelType
+  dv ← checkTypeF {{fl}} ctx v levelType
+  return $ levelType , TyLMax du dv
+{-# COMPILE AGDA2HS inferLMaxF #-}
+
+inferPrimTy : ∀ Γ (pt : PrimType) → TCM (Σ[ ty ∈ Type α ] Γ ⊢ TPrimTy pt ∶ ty)
+inferPrimTy _ pt = return $ sortType levelSort , TyPrimTy pt
+{-# COMPILE AGDA2HS inferPrimTy #-}
+
+inferLit : ∀ Γ (lit : Literal) → TCM (Σ[ ty ∈ Type α ] Γ ⊢ TLit lit ∶ ty)
+inferLit _ lit = return $ El levelSort (TPrimTy (litType lit)) , TyLit lit
+{-# COMPILE AGDA2HS inferLit #-}
 
 inferDef : ∀ Γ (f : NameIn defScope)
          → TCM (Σ[ ty ∈ Type α ] Γ ⊢ TDef f ∶ ty)
@@ -127,175 +176,337 @@ inferDef ctx f = do
   return $ ty , tyDef' ty eq
 {-# COMPILE AGDA2HS inferDef #-}
 
-checkTermS : ∀ {@0 α rβ} Γ (t : Telescope α rβ) (s : TermS α rβ) → TCM (Γ ⊢ˢ s ∶ t)
-checkTermS ctx ⌈⌉ t =
+checkTermSF : {{fl : Fuel}} → ∀ {@0 α rβ} Γ (t : Telescope α rβ) (s : TermS α rβ) → TCM (Γ ⊢ˢ s ∶ t)
+checkTermSF {{fl}} ctx ⌈⌉ t =
   caseTermSNil t (λ where ⦃ refl ⦄ → return TyNil)
-checkTermS {α = α} ctx (ExtendTel {rβ = rβ} x ty rest) ts =
+checkTermSF {{fl}} {α = α} ctx (ExtendTel {rβ = rβ} _ x ty rest) ts =
   caseTermSCons ts (λ where
     u s ⦃ refl ⦄ → do
-      tyx ← checkType ctx u ty
+      tyx ← checkTypeF {{fl}} ctx u ty
       let r = singScope ctx
           stel : Telescope α rβ
           stel = substTelescope (idSubst r ▹ x ↦ u) rest
-      tyrest ← checkTermS ctx stel s
+      tyrest ← checkTermSF {{fl}} ctx stel s
       return (TyCons tyx tyrest))
-{-# COMPILE AGDA2HS checkTermS #-}
+{-# COMPILE AGDA2HS checkTermSF #-}
 
-inferData : (Γ : Context α) (d : NameData)
-          → (pars : TermS α (dataParScope d)) (ixs : TermS α (dataIxScope d))
-          → TCM (Σ[ ty ∈ Type α ] Γ ⊢ TData d pars ixs ∶ ty)
-inferData ctx d pars ixs = do
+inferDataF : {{fl : Fuel}} → (Γ : Context α) (d : NameData)
+           → (pars : TermS α (dataParScope d)) (ixs : TermS α (dataIxScope d))
+           → TCM (Σ[ ty ∈ Type α ] Γ ⊢ TData d pars ixs ∶ ty)
+inferDataF {{fl}} ctx d pars ixs = do
   dt ⟨ deq ⟩ ← tcmGetDatatype d
-  typars ← checkTermS ctx (instDataParTel dt) pars
-  tyixs ← checkTermS ctx (instDataIxTel dt pars) ixs
+  typars ← checkTermSF {{fl}} ctx (instDataParTel dt) pars
+  tyixs  ← checkTermSF {{fl}} ctx (instDataIxTel dt pars) ixs
   return (sortType (instDataSort dt pars) , tyData' dt deq typars tyixs)
-{-# COMPILE AGDA2HS inferData #-}
+{-# COMPILE AGDA2HS inferDataF #-}
 
-checkBranch : ∀ {d : NameData} {@0 con : NameCon d} (Γ : Context α)
-                (bs : Branch α con)
-                (dt : Datatype d)
-                (ps : TermS α (dataParScope d))
-                (rt : Type (α ◂▸ dataIxScope d ▸ x))
-            → TCM (TyBranch Γ dt ps rt bs)
-checkBranch {α = α} {d = d} ctx (BBranch (sing c) r rhs) dt ps rt = do
-  -- cid ⟨ refl ⟩  ← liftMaybe (getConstructor c dt)
-    -- "can't find a constructor with such a name"
+inferRecF : {{fl : Fuel}} → (Γ : Context α) (rn : NameRec)
+          → (pars : TermS α (recParScope rn))
+          → TCM (Σ[ ty ∈ Type α ] Γ ⊢ TRec rn pars ∶ ty)
+inferRecF {{fl}} ctx rn pars = do
+  rt ⟨ defeq ⟩ ← tcmGetRecord rn
+  typars ← checkTermSF {{fl}} ctx (instRecParTel rt) pars
+  return (sortType (instRecSort rt pars) , tyRec' rt defeq typars)
+{-# COMPILE AGDA2HS inferRecF #-}
+
+checkBranchFallback : {{fl : Fuel}} → ∀ {d : NameData} (Γ : Context α)
+                    → (c : NameDataCon d) (r : Singleton (dataFieldScope c))
+                    → (rhs : Term (α ◂▸ dataFieldScope c))
+                    → (dt : Datatype d) (ps : TermS α (dataParScope d))
+                    → (ixs : TermS α (dataIxScope d)) (u : Term α)
+                    → (rt : Type (α ◂▸ dataIxScope d ▸ x))
+                    → TCM (TyBranch Γ dt ps ixs u rt (BBranch (sing c) r rhs))
+checkBranchFallback {{fl}} ctx c r rhs dt ps ixs u rt = do
   con ⟨ ceq ⟩ ← tcmGetConstructor c
-  let ra = singScope ctx
-      @0 β : Scope Name
-      β = α ◂▸ fieldScope c
-      cargs : TermS β (fieldScope c)
-      cargs = termSrepeat r
-      parssubst : TermS β (dataParScope d)
-      parssubst = weaken (subExtScope r subRefl) ps
-      ixsubst : TermS β (dataIxScope d)
-      ixsubst = instConIx con parssubst cargs
-      idsubst : α ⇒ β
-      idsubst = weaken (subExtScope r subRefl) (idSubst ra)
-      bsubst : α ◂▸ dataIxScope d ▸ x ⇒ β
-      bsubst = extSubst idsubst ixsubst ▹ _ ↦ TCon c cargs
-      rt' :  Type β
-      rt' = subst bsubst rt
-  crhs ← checkType _ rhs rt'
-  return (tyBBranch' c con ceq {r = r} rhs crhs)
-{-# COMPILE AGDA2HS checkBranch #-}
+  let ctx0  = branchCtx ctx con ps
+      brRet = branchReturnType ctx c con r ps rt
+  if isEmptyTermS ixs
+    then (do
+      crhs ← checkTypeF {{fl}} ctx0 rhs brRet
+      return (tyBBranch' c con ceq {r = r} rhs crhs))
+    else (do
+      let eqs = branchIndexEq ctx dt con r ps ixs
+      out ← unify ctx0 eqs
+      case out of λ where
+        (UnifySolved ctx' steps) → do
+          let tau = unifStepsSubst (singScope ctx0) steps
+          crhs ← checkTypeF {{fl}} ctx' (subst tau rhs) (subst tau brRet)
+          return (tyBBranchUnify' c con ceq {r = r} rhs steps crhs)
+        (UnifyStuck _) → do
+          crhs ← checkTypeF {{fl}} ctx0 rhs brRet
+          return (tyBBranch' c con ceq {r = r} rhs crhs)
+        (UnifyAbsurd _) → do
+          crhs ← checkTypeF {{fl}} ctx0 rhs brRet
+          return (tyBBranch' c con ceq {r = r} rhs crhs))
+{-# COMPILE AGDA2HS checkBranchFallback #-}
 
-checkBranches {d = d} ctx (sing cons) bs dt ps rt =
+checkAbsurdUnify : {{fl : Fuel}} → ∀ {d : NameData} (Γ : Context α)
+                 → (c : NameDataCon d) (r : Singleton (dataFieldScope c))
+                 → (dt : Datatype d) (ps : TermS α (dataParScope d))
+                 → (ixs : TermS α (dataIxScope d)) (u : Term α)
+                 → (rt : Type (α ◂▸ dataIxScope d ▸ x))
+                 → TCM (TyBranch Γ dt ps ixs u rt (BAbsurd (sing c) r))
+checkAbsurdUnify {{fl}} ctx c r dt ps ixs u rt = do
+  con ⟨ ceq ⟩ ← tcmGetConstructor c
+  let ctx0 = branchCtx ctx con ps
+      eqs  = branchIndexEq ctx dt con r ps ixs
+  out ← unify ctx0 eqs
+  case out of λ where
+    (UnifyAbsurd stops) → return (tyBAbsurd' c con ceq {r = r} stops)
+    (UnifySolved _ _)   → tcError "absurd branch is actually reachable (index unification succeeded!)"
+    (UnifyStuck err)    → tcError ("cannot prove absurd branch impossible: " <> err)
+{-# COMPILE AGDA2HS checkAbsurdUnify #-}
+
+checkBranchF : {{fl : Fuel}} → ∀ {d : NameData} {@0 con : NameDataCon d} (Γ : Context α)
+                 (bs : Branch α con)
+                 (dt : Datatype d)
+                 (ps : TermS α (dataParScope d))
+                 (ixs : TermS α (dataIxScope d))
+                 (u : Term α)
+                 (rt : Type (α ◂▸ dataIxScope d ▸ x))
+             → TCM (TyBranch Γ dt ps ixs u rt bs)
+checkBranchF {{fl}} {d = d} ctx (BBranch (sing c) r rhs) dt ps ixs u rt = do
+  -- Fast path: if scrutinee `u` reduces to `TDataCon c args₀` (e.g. forced/lazy split
+  -- after outer indexed unification!), apply ι-subject reduction `TyBBranchRed` directly!
+  ur ← reduceTo ctx u
+  case ur of λ where
+    (TDataCon {d = d'} c0 args0 ⟨ ru ⟩) →
+      ifDec (decNamesIn d d')
+        (λ where {{refl}} → (ifDec (decNamesInR c0 c)
+                              (λ where {{refl}} → do
+                                let subRhs = subst (extSubst (idSubst (singScope ctx)) args0) rhs
+                                crhs ← checkTypeF {{fl}} ctx subRhs (caseReturnType ctx u ixs rt)
+                                return (tyBBranchRed' c {r = r} rhs ru crhs))
+                              (checkBranchFallback {{fl}} ctx c r rhs dt ps ixs u rt)))
+        (checkBranchFallback {{fl}} ctx c r rhs dt ps ixs u rt)
+    _ → checkBranchFallback {{fl}} ctx c r rhs dt ps ixs u rt
+checkBranchF {{fl}} {d = d} ctx (BAbsurd (sing c) r) dt ps ixs u rt = do
+  -- First check if scrutinee `u` itself reduces to a DIFFERENT constructor `c0 ≠ c`!
+  ur ← reduceTo ctx u
+  case ur of λ where
+    (TDataCon {d = d'} c0 _ ⟨ ru ⟩) →
+      ifDec (decNamesIn d d')
+        (λ where {{refl}} → (ifDec (decNamesInR c0 c)
+                              (λ where {{refl}} → tcError "absurd branch matches reduced scrutinee constructor!")
+                              (λ where {{neq}} → return (tyBAbsurdRed' c {r = r} c0 ru neq))))
+        (checkAbsurdUnify ctx c r dt ps ixs u rt)
+    _ → checkAbsurdUnify ctx c r dt ps ixs u rt
+{-# COMPILE AGDA2HS checkBranchF #-}
+
+checkBranchesF {{fl}} {d = d} ctx (sing cons) bs dt ps ixs u rt =
   caseRScope cons
     (λ where {{refl}} → caseBsNil bs (λ where {{refl}} → return TyBsNil))
     (λ ch ct → λ where
       {{refl}} → caseBsCons bs (λ bh bt → λ where
-        {{refl}} → TyBsCons <$> checkBranch {d = d} ctx bh dt ps rt
-                            <*> checkBranches ctx (singBranches bt) bt dt ps rt))
-{-# COMPILE AGDA2HS checkBranches #-}
+        {{refl}} → TyBsCons <$> checkBranchF {{fl}} {d = d} ctx bh dt ps ixs u rt
+                            <*> checkBranchesF {{fl}} ctx (singBranches bt) bt dt ps ixs u rt))
+{-# COMPILE AGDA2HS checkBranchesF #-}
 
-checkCon : ∀ Γ
-           {d : NameData}
-           (c : NameCon d)
-           (cargs : TermS α (fieldScope c))
-           (ty : Type α)
-         → TCM (Γ ⊢ TCon c cargs ∶ ty)
-checkCon ctx {d = d} c cargs (El s ty) = do
-  let r = singScope ctx
-  d' , (params , ixs) ⟨ rp ⟩ ← reduceToData r ty
-    "can't typecheck a constructor with a type that isn't a def application"
+checkDataConF : {{fl : Fuel}} → ∀ Γ
+            {d : NameData}
+            (c : NameDataCon d)
+            (cargs : TermS α (dataFieldScope c))
+            (ty : Type α)
+          → TCM (Γ ⊢ TDataCon c cargs ∶ ty)
+checkDataConF {{fl}} ctx {d = d} c cargs (El s ty) = do
+  d' , (params , ixs) ⟨ rp ⟩ ← reduceToData ctx ty
+    "can't typecheck a constructor TDataCon with a type that isn't a TData"
   ifDec (decIn (proj₂ d) (proj₂ d'))
     (λ where {{refl}} → do
         dt ⟨ dteq ⟩ ← tcmGetDatatype d
-        -- cid ⟨ refl ⟩  ← liftMaybe (getConstructor c dt)
-          -- "can't find a constructor with such a name"
         con ⟨ ceq ⟩ ← tcmGetConstructor c
-        let ctel = instConIndTel con params
-            ctype = constructorType dt con params cargs
-        tySubst ← checkTermS ctx ctel cargs
-        checkCoerce ctx (TCon c cargs) (ctype , tyCon' dt dteq con ceq tySubst) (El s ty))
+        let ctel  = instConIndTel con params
+            ctype = dataConstructorType dt con params cargs
+        _ ← checkTermSF {{fl}} ctx (instDataParTel dt) params
+        tySubst ← checkTermSF {{fl}} ctx ctel cargs
+        checkCoerce ctx (TDataCon c cargs) (ctype , tyDataCon' dt dteq con ceq tySubst) (El s ty))
     (tcError "datatypes not convertible")
+{-# COMPILE AGDA2HS checkDataConF #-}
 
-{-# COMPILE AGDA2HS checkCon #-}
-
-checkLambda : ∀ Γ (@0 x : Name)
-              (u : Term  (α ▸ x))
-              (ty : Type α)
-              → TCM (Γ ⊢ TLam x u ∶ ty)
-checkLambda ctx x u (El s ty) = do
-  let r = singScope ctx
-
-  -- TODO: introduce helper function to avoid pattern match on codomain
-  ⟨ y ⟩ (tu , El tvs tvt) ⟨ rtp ⟩ ← reduceToPi r ty
-    "couldn't reduce a term to a pi type"
-
-  d ← checkType (ctx , x ∶ tu) u (El (renameTopSort r tvs) (renameTop r tvt))
-
-  let gc = CRedR rtp (CPi CRefl CRefl)
-      sp = piSort (typeSort tu) tvs
-
-  return $ TyConv (TyLam {k = sp} d) gc
-
-{-# COMPILE AGDA2HS checkLambda #-}
-
-checkLet : ∀ Γ (@0 x : Name)
-           (u : Term α)
-           (v : Term  (α ▸ x))
+checkRecConF : {{fl : Fuel}} → ∀ Γ
+           (rn : NameRec)
+           (cargs : TermS α (recFieldScope rn))
            (ty : Type α)
-           → TCM (Γ ⊢ TLet x u v ∶ ty)
-checkLet ctx x u v ty = do
-  tu , dtu  ← inferType ctx u
-  dtv       ← checkType (ctx , x ∶ tu) v (weaken (subBindDrop subRefl) ty)
-  return $ TyLet dtu dtv
-{-# COMPILE AGDA2HS checkLet #-}
+         → TCM (Γ ⊢ TRecCon rn cargs ∶ ty)
+checkRecConF {{fl}} ctx rn cargs (El s ty) = do
+  rn' , params ⟨ rp ⟩ ← reduceToRec ctx ty
+    "can't typecheck a record constructor TRecCon with a type that isn't a TRec"
+  ifDec (decIn (proj₂ rn) (proj₂ rn'))
+    (λ where {{refl}} → do
+      rec ⟨ receq ⟩ ← tcmGetRecord rn
+      let ctel  = instRecConArgTel rec params
+          ctype = recordConstructorType rec params
+      _ ← checkTermSF {{fl}} ctx (instRecParTel rec) params
+      tySubst ← checkTermSF {{fl}} ctx ctel cargs
+      checkCoerce ctx (TRecCon rn cargs) (ctype , tyRecCon' rec receq tySubst) (El s ty))
+    (tcError "record types not convertible")
+{-# COMPILE AGDA2HS checkRecConF #-}
 
+checkLambdaF : {{fl : Fuel}} → ∀ Γ (@0 x : Name)
+               (u : Term (α ▸ x))
+               (ty : Type α)
+               → TCM (Γ ⊢ TLam x u ∶ ty)
+checkLambdaF {{fl}} ctx x u (El s ty) = do
+  let r = singScope ctx
+  q , (⟨ y ⟩ ((tu , tv) ⟨ rtp ⟩)) ← reduceToPi ctx ty
+    "couldn't reduce a term to a pi type"
+  let tv' = renameTopType r tv
+  _ ← checkTypeF {{fl}} ctx (unType tu) (sortType (typeSort tu))
+  _ ← checkTypeF {{fl}} (ctx , x ∶ tu) (unType tv') (sortType (typeSort tv'))
+  d ← checkTypeF {{fl}} (ctx , x ∶ tu) u tv'
+  let sp = piSort (typeSort tu) (typeSort tv')
+  cs ← convSorts ctx sp s
+  let gc = CType cs (CTRedR rtp (CTPi {q = q} CTypeRefl CTypeRefl))
+  return $ TyConv (TyLam {q = q} d) gc
+{-# COMPILE AGDA2HS checkLambdaF #-}
 
-checkType ctx (TVar x) ty = do
+inferLetF : {{fl : Fuel}} → ∀ Γ (@0 x : Name)
+            (u : Term α)
+            (v : Term (α ▸ x))
+            → TCM (Σ[ ty ∈ Type α ] Γ ⊢ TLet x u v ∶ ty)
+inferLetF {{fl}} ctx x u v = do
+  tu , dtu ← inferTypeF {{fl}} ctx u
+  _ ← checkTypeF {{fl}} ctx (unType tu) (sortType (typeSort tu))
+  tv , dtv ← inferTypeF {{fl}} (CtxLet ctx x u tu) v
+  _ ← checkTypeF {{fl}} (CtxLet ctx x u tu) (unType tv) (sortType (typeSort tv))
+  return (substTop (singScope ctx) u tv , TyLet dtu dtv)
+{-# COMPILE AGDA2HS inferLetF #-}
+
+checkLetF : {{fl : Fuel}} → ∀ Γ (@0 x : Name)
+            (u : Term α)
+            (v : Term (α ▸ x))
+            (ty : Type α)
+            → TCM (Γ ⊢ TLet x u v ∶ ty)
+checkLetF {{fl}} ctx x u v ty = do
+  tu , dtu ← inferTypeF {{fl}} ctx u
+  _ ← checkTypeF {{fl}} ctx (unType tu) (sortType (typeSort tu))
+  let r = singScope ctx
+      wty = weakenType (subBindDrop subRefl) ty
+  dtv ← checkTypeF {{fl}} (CtxLet ctx x u tu) v wty
+  checkCoerce ctx (TLet x u v) (substTop r u wty , TyLet dtu dtv) ty
+{-# COMPILE AGDA2HS checkLetF #-}
+
+checkTypeF {{None}} _ _ _ = tcError "typechecker out of fuel"
+checkTypeF {{More {{fl}}}} ctx (TVar x) ty = do
   tvar ← inferVar ctx x
   checkCoerce ctx (TVar x) tvar ty
-checkType ctx (TDef d) ty = do
+checkTypeF {{More {{fl}}}} ctx (TDef d) ty = do
   tdef ← inferDef ctx d
   checkCoerce ctx (TDef d) tdef ty
-checkType ctx (TData d ps is) ty = do
-  tdef ← inferData ctx d ps is
+checkTypeF {{More {{fl}}}} ctx (TData d ps is) ty = do
+  tdef ← inferDataF {{fl}} ctx d ps is
   checkCoerce ctx (TData d ps is) tdef ty
-checkType ctx (TCon c x) ty = checkCon ctx c x ty
-checkType ctx (TLam x te) ty = checkLambda ctx x te ty
-checkType ctx (TApp u e) ty = do
-  tapp ← inferApp ctx u e
+checkTypeF {{More {{fl}}}} ctx (TRec rn pars) ty = do
+  trec ← inferRecF {{fl}} ctx rn pars
+  checkCoerce ctx (TRec rn pars) trec ty
+checkTypeF {{More {{fl}}}} ctx (TDataCon c x) ty = checkDataConF {{fl}} ctx c x ty
+checkTypeF {{More {{fl}}}} ctx (TRecCon rec x) ty = checkRecConF {{fl}} ctx rec x ty
+checkTypeF {{More {{fl}}}} ctx (TLam x te) ty = checkLambdaF {{fl}} ctx x te ty
+checkTypeF {{More {{fl}}}} ctx (TApp u e) ty = do
+  tapp ← inferAppF {{fl}} ctx u e
   checkCoerce ctx (TApp u e) tapp ty
-checkType ctx (TCase d r u bs rt) ty = do
-  tapp ← inferCase ctx d r u bs rt
+checkTypeF {{More {{fl}}}} ctx (TCase d r u bs rt) ty = do
+  tapp ← inferCaseF {{fl}} ctx d r u bs rt
   checkCoerce ctx (TCase d r u bs rt) tapp ty
-checkType ctx (TProj u f) ty = tcError "not implemented: projections"
-checkType ctx (TPi x tu tv) ty = do
-  tpi ← inferPi ctx x tu tv
-  checkCoerce ctx (TPi x tu tv) tpi ty
-checkType ctx (TSort s) ty = do
-  tts ← inferTySort ctx s
+checkTypeF {{More {{fl}}}} ctx (TProj rt projFunc) ty = do
+  tproj ← inferProjF {{fl}} ctx rt projFunc
+  checkCoerce ctx (TProj rt projFunc) tproj ty
+checkTypeF {{More {{fl}}}} ctx (TPi q x tu tv) ty = do
+  tpi ← inferPiF {{fl}} ctx q x tu tv
+  checkCoerce ctx (TPi q x tu tv) tpi ty
+checkTypeF {{More {{fl}}}} ctx (TSort s) ty = do
+  tts ← inferTySortF {{fl}} ctx s
   checkCoerce ctx (TSort s) tts ty
-checkType ctx (TLet x u v) ty = checkLet ctx x u v ty
-checkType ctx (TAnn u t) ty = do
-  ct ← TyAnn <$> checkType ctx u t
+checkTypeF {{More {{fl}}}} ctx TLevel ty = do
+  tl ← inferLevel ctx
+  checkCoerce ctx TLevel tl ty
+checkTypeF {{More {{fl}}}} ctx TLZero ty = do
+  tz ← inferLZero ctx
+  checkCoerce ctx TLZero tz ty
+checkTypeF {{More {{fl}}}} ctx (TLSuc u) ty = do
+  ts ← inferLSucF {{fl}} ctx u
+  checkCoerce ctx (TLSuc u) ts ty
+checkTypeF {{More {{fl}}}} ctx (TLMax u v) ty = do
+  tm ← inferLMaxF {{fl}} ctx u v
+  checkCoerce ctx (TLMax u v) tm ty
+checkTypeF {{More {{fl}}}} ctx (TPrimTy pt) ty = do
+  tp ← inferPrimTy ctx pt
+  checkCoerce ctx (TPrimTy pt) tp ty
+checkTypeF {{More {{fl}}}} ctx (TLit lit) ty = do
+  tl ← inferLit ctx lit
+  checkCoerce ctx (TLit lit) tl ty
+checkTypeF {{More {{fl}}}} ctx (TLet x u v) ty = checkLetF {{fl}} ctx x u v ty
+checkTypeF {{More {{fl}}}} ctx (TAnn u t) ty = do
+  wt ← checkTypeF {{fl}} ctx (unType t) (sortType (typeSort t))
+  ct ← TyAnn wt <$> checkTypeF {{fl}} ctx u t
   checkCoerce ctx (TAnn u t) (t , ct) ty
+{-# COMPILE AGDA2HS checkTypeF #-}
 
+inferTypeF {{None}} _ _ = tcError "typechecker out of fuel"
+inferTypeF {{More {{fl}}}} ctx (TVar x) = inferVar ctx x
+inferTypeF {{More {{fl}}}} ctx (TDef d) = inferDef ctx d
+inferTypeF {{More {{fl}}}} ctx (TData d ps is) = inferDataF {{fl}} ctx d ps is
+inferTypeF {{More {{fl}}}} ctx (TRec rn pars) = inferRecF {{fl}} ctx rn pars
+inferTypeF {{More {{fl}}}} ctx (TDataCon c x) = tcError "non inferrable: can't infer the type of a data constructor"
+inferTypeF {{More {{fl}}}} ctx (TRecCon recname argsTermS) = tcError "non inferrable: can't infer type of record constructor"
+inferTypeF {{More {{fl}}}} ctx (TLam x te) = tcError "non inferrable: can't infer the type of a lambda"
+inferTypeF {{More {{fl}}}} ctx (TApp u e) = inferAppF {{fl}} ctx u e
+inferTypeF {{More {{fl}}}} ctx (TCase d r u bs rt) = inferCaseF {{fl}} ctx d r u bs rt
+inferTypeF {{More {{fl}}}} ctx (TProj rt projFunc) = inferProjF {{fl}} ctx rt projFunc
+inferTypeF {{More {{fl}}}} ctx (TPi q x a b) = inferPiF {{fl}} ctx q x a b
+inferTypeF {{More {{fl}}}} ctx (TSort s) = inferTySortF {{fl}} ctx s
+inferTypeF {{More {{fl}}}} ctx TLevel = inferLevel ctx
+inferTypeF {{More {{fl}}}} ctx TLZero = inferLZero ctx
+inferTypeF {{More {{fl}}}} ctx (TLSuc u) = inferLSucF {{fl}} ctx u
+inferTypeF {{More {{fl}}}} ctx (TLMax u v) = inferLMaxF {{fl}} ctx u v
+inferTypeF {{More {{fl}}}} ctx (TPrimTy pt) = inferPrimTy ctx pt
+inferTypeF {{More {{fl}}}} ctx (TLit lit) = inferLit ctx lit
+inferTypeF {{More {{fl}}}} ctx (TLet x u v) = inferLetF {{fl}} ctx x u v
+inferTypeF {{More {{fl}}}} ctx (TAnn u t) = do
+  wt ← checkTypeF {{fl}} ctx (unType t) (sortType (typeSort t))
+  (_,_) t <$> (TyAnn wt <$> checkTypeF {{fl}} ctx u t)
+{-# COMPILE AGDA2HS inferTypeF #-}
+
+-- | Public top-level entry points (pulling `Fuel` from `TCEnv`).
+-- The fuel-indexed workers handle individual premises. Public entry
+-- points also establish formation of the requested or inferred type.
+checkRegular : ∀ (Γ : Context α) u (ty : Type α) → TCM ((Γ ⊢ u ∶ ty) × WfType Γ ty)
+checkRegular ctx u ty = do
+  I {{fl}} ← tcmFuel
+  wf ← checkTypeF {{fl}} ctx (unType ty) (sortType (typeSort ty))
+  d ← checkTypeF {{fl}} ctx u ty
+  return (d , wf)
+{-# COMPILE AGDA2HS checkRegular #-}
+
+checkType : ∀ (Γ : Context α) u (ty : Type α) → TCM (Γ ⊢ u ∶ ty)
+checkType ctx u ty = fst <$> checkRegular ctx u ty
 {-# COMPILE AGDA2HS checkType #-}
 
-inferType ctx (TVar x) = inferVar ctx x
-inferType ctx (TDef d) = inferDef ctx d
-inferType ctx (TData d ps is) = inferData ctx d ps is
-inferType ctx (TCon c x) = tcError "non inferrable: can't infer the type of a constructor"
-inferType ctx (TLam x te) = tcError "non inferrable: can't infer the type of a lambda"
-inferType ctx (TApp u e) = inferApp ctx u e
-inferType ctx (TCase d r u bs rt) = inferCase ctx d r u bs rt
-inferType ctx (TProj u f) = tcError "not implemented: projections"
-inferType ctx (TPi x a b) = inferPi ctx x a b
-inferType ctx (TSort s) = inferTySort ctx s
-inferType ctx (TLet x te te₁) = tcError "non inferrable: can't infer the type of a let"
-inferType ctx (TAnn u t) = (_,_) t <$> (TyAnn <$> checkType ctx u t)
+inferRegular : ∀ (Γ : Context α) u → TCM (Σ[ t ∈ Type α ] ((Γ ⊢ u ∶ t) × WfType Γ t))
+inferRegular ctx u = do
+  I {{fl}} ← tcmFuel
+  ty , d ← inferTypeF {{fl}} ctx u
+  wf ← checkTypeF {{fl}} ctx (unType ty) (sortType (typeSort ty))
+  return (ty , d , wf)
+{-# COMPILE AGDA2HS inferRegular #-}
 
+inferType : ∀ (Γ : Context α) u → TCM (Σ[ t ∈ Type α ] Γ ⊢ u ∶ t)
+inferType ctx u = do
+  ty , d , _ ← inferRegular ctx u
+  return (ty , d)
 {-# COMPILE AGDA2HS inferType #-}
 
-inferSort ctx t = do
-  let r = singScope ctx
-  st , dt ← inferType ctx t
-  s ⟨ rp ⟩ ← reduceToSort r (unType st) "couldn't reduce a term to a sort"
-  let cp = CRedL rp CRefl
-  return $ s , TyConv dt cp
+checkTermS : ∀ {@0 α rβ} (Γ : Context α) (t : Telescope α rβ) (s : TermS α rβ) → TCM (Γ ⊢ˢ s ∶ t)
+checkTermS ctx t s = do
+  I {{fl}} ← tcmFuel
+  checkTermSF {{fl}} ctx t s
+{-# COMPILE AGDA2HS checkTermS #-}
 
+inferSort : (Γ : Context α) (t : Term α) → TCM (Σ[ s ∈ Sort α ] Γ ⊢ t ∶ sortType s)
+inferSort ctx t = do
+  El su st , dt ← inferType ctx t
+  s ⟨ rp ⟩ ← reduceToSort ctx st "couldn't reduce a term to a sort"
+  cs ← convSorts ctx su (sucSort s)
+  let cp = CType cs (CTRedL rp CTRefl)
+  return $ s , TyConv dt cp
 {-# COMPILE AGDA2HS inferSort #-}
