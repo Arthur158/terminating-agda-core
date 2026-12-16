@@ -222,7 +222,13 @@ For a covered lambda, `apply-body` extends the closing substitution with the sup
 
 [SpineReplay](../src/Agda/Core/Metatheory/SpineReplay.agda) proves that evaluation is equivalent in both directions across a selected branch, beta step, let or annotation under the same remaining applications. [SpineFrames](../src/Agda/Core/Metatheory/SpineFrames.agda) follows a supplied route through a `TCSpine` certificate. Each pending argument carries its coverage, closing environment and size row. A lambda consumes one argument. Selecting an arm preserves the pending list. When the checker falls back to checking the head with unknown guard, the evaluation statement retains the remaining arguments.
 
-[SpineAudit](../src/Agda/Core/Metatheory/SpineAudit.agda) uses the production call checker for two distinct arguments, a variable and an annotated scrutinee, reversed-order rejection and the fallback guard. The general theorem still requires local support, scrutinee evaluation, lookup and field descent evidence. It does not construct routes for arbitrary programs.
+[EvaluationFuel](../src/Agda/Core/Metatheory/EvaluationFuel.agda) assigns each finite closed evaluation derivation a fuel bound. At or above that bound, evaluation returns the same result and proof. This also proves uniqueness of the dependent pair by running two derivations at a common bound.
+
+[SpineRoutes](../src/Agda/Core/Metatheory/SpineRoutes.agda) follows the coverage tree and selects branches by evaluating only their scrutinees. For every supplied plan, `AutomaticRecovery.complete-exit` recovers the same exit at any fuel at least the maximum scrutinee cost on its path. This bound depends on an existing plan. Constructing the local support, rank and strict field descent evidence for arbitrary checked programs remains open.
+
+[SpineEdges](../src/Agda/Core/Metatheory/SpineEdges.agda) connects a direct residual call to the stored graph and proves evaluation equivalence. The destination must match the entire closed application, including any pending suffix. The proof uses destination ranks for the covered prefix, guard satisfaction and local argument support.
+
+[SpineAudit](../src/Agda/Core/Metatheory/SpineAudit.agda) checks argument order, variable and annotated scrutinees and fallback. [SpineEdgeAudit](../src/Agda/Core/Metatheory/SpineEdgeAudit.agda) checks a raw signature whose call receives its only argument from outside a case. One fuel step is insufficient and two suffice. Dropping or changing that argument contradicts the destination equality.
 
 ### From direct call certificates to descent
 
@@ -467,7 +473,7 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `BodyReplay.agda` | 133 | Guard endpoint reuse and structural replay of closed branch bodies |
 | `TraceFactor.agda` | 227 | Exact instance characterization, residual uniqueness and local reconstruction |
 | `UnificationReplay.agda` | 105 | Guard generation and verification of unifier substitutions |
-| `CheckedReduction.agda` | 553 | Dependent beta and let contraction, evaluation and validation |
+| `CheckedReduction.agda` | 557 | Dependent beta and let contraction, evaluation and validation |
 | `ProofObservationAudit.agda` | 109 | Certificate coverage and proof irrelevance regressions |
 | `ReductionExamples.agda` | 118 | Five closed subject reduction proofs |
 | `RuntimeIR.agda` | 170 | STG-style lazy thunk & closure Runtime IR (`RTerm`, `RVal`, `REnv`, `lowerToR`) |
@@ -527,7 +533,11 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `InvocationAudit.agda` | 69 | State recovery, selector preservation and equivalence of branching transitions |
 | `SpineReplay.agda` | 131 | Evaluation equivalence under pending applications |
 | `SpineFrames.agda` | 240 | Coverage, substitution and row alignment through application spines |
-| `SpineAudit.agda` | 113 | Checked branch, argument order and fallback regressions |
+| `EvaluationFuel.agda` | 79 | Exact recovery and uniqueness of finite closed evaluations |
+| `SpineRoutes.agda` | 279 | Derive routes from coverage and recover each supplied plan at sufficient fuel |
+| `SpineEdges.agda` | 91 | Match residual direct calls with their full pending suffix |
+| `SpineEdgeAudit.agda` | 132 | Checked raw signature, fuel failure and exact destination regressions |
+| `SpineAudit.agda` | 115 | Checked branch, argument order and fallback regressions |
 | `ClosedTraceAudit.agda` | 82 | Accessibility and exact execution by recursion on closed observation targets |
 | `SignatureTerminationAudit.agda` | 195 | Branching example using the graph stored in the full certificate |
 | `BranchingRankAudit.agda` | 437 | Unbounded branching, measured execution and exact level computation |
