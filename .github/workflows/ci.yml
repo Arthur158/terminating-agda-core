@@ -81,6 +81,8 @@ jobs:
             agda -i src src/Agda/Core/Metatheory/ClosedTraceAudit.agda
             agda -i src src/Agda/Core/Metatheory/SpineAudit.agda
             agda -i src src/Agda/Core/Metatheory/SpineEdgeAudit.agda
+            agda -i src src/Agda/Core/Metatheory/ConstructorRankAudit.agda
+            agda -i src src/Agda/Core/Metatheory/FiniteCallAudit.agda
             agda -i src src/Agda/Core/Metatheory/CheckerCoverageAudit.agda
             agda -i src src/Agda/Core/Metatheory/IntrinsicContraction.agda
             agda -i src src/Agda/Core/Metatheory/IntrinsicInversion.agda

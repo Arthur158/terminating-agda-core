@@ -230,6 +230,16 @@ For a covered lambda, `apply-body` extends the closing substitution with the sup
 
 [SpineAudit](../src/Agda/Core/Metatheory/SpineAudit.agda) checks argument order, variable and annotated scrutinees and fallback. [SpineEdgeAudit](../src/Agda/Core/Metatheory/SpineEdgeAudit.agda) checks a raw signature whose call receives its only argument from outside a case. One fuel step is insufficient and two suffice. Dropping or changing that argument contradicts the destination equality.
 
+### Finite constructor data
+
+[ConstructorRanks](../src/Agda/Core/Metatheory/ConstructorRanks.agda) defines finite data by evaluation to a constructor whose fields are themselves finite data. Nullary constructors have height zero. Other constructors have height one plus the maximum field height. Determinism gives unique heights, and an exposed constructor cannot evaluate as a lambda. Together these prove strict descent for every field observation, including the obligation quantified over application spines. Pattern reconstruction transports field heights. The frame carries the lower bound for nullary constructors through variable and computed matches.
+
+The proof-level search `scan` builds a witness and recovers any existing finite-data derivation at sufficient fuel. `At.certify` calculates the tracked argument heights and proves the corresponding production matrix for a supplied frame and guard. [FiniteInputs](../src/Agda/Core/Metatheory/FiniteInputs.agda) gives an independent source of finiteness. With finite variable bindings, variables, constructors, annotations, lets and immediate lambda applications in the fragment yield finite data by structural induction. `Call.eventual` obtains a destination vector and a bound above which certification succeeds for the tracked prefix.
+
+[ConstructorRankAudit](../src/Agda/Core/Metatheory/ConstructorRankAudit.agda) reconstructs heights 0, 1, 2 and 3 from nested matches on 2 and verifies the matrix with an extra missing argument. It exercises automatic branch replay, insufficient fuel and a function-valued field. [FiniteCalls](../src/Agda/Core/Metatheory/FiniteCalls.agda) derives argument support for a direct closed site from its frame. [FiniteCallAudit](../src/Agda/Core/Metatheory/FiniteCallAudit.agda) proves accessibility for actual targets of the finite arm of the checked branching example for all depths and selectors.
+
+A successful raw check alone does not provide finite data. The structural fragment excludes global calls. The finite interpretation excludes function-valued fields such as `lim grow`, which still require the well-founded interpretation above. Search failure is inconclusive.
+
 ### From direct call certificates to descent
 
 [MeasuredArguments](../src/Agda/Core/Metatheory/MeasuredArguments.agda) interprets the size environment under a closing substitution. An observation gives the size of a term with a particular list of arguments. A function field can have a different size at each application. For example, `grow n` has size n and each such result is below the root. The proof never needs a single finite bound for all the results of `grow`.
@@ -511,6 +521,11 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `SizeDomain.agda` | 98 | Well-founded size domains, natural numbers and path orders |
 | `MeasuredCalls.agda` | 95 | Accessibility for individual calls and fixed-length paths |
 | `MatrixAudit.agda` | 69 | Alternating weak and strict calls using the natural-number instance |
+| `ConstructorRanks.agda` | 322 | Finite constructor heights, strict field descent and matrix certification |
+| `FiniteInputs.agda` | 121 | Structural finiteness and eventual matrix certification for a call-free fragment |
+| `ConstructorRankAudit.agda` | 136 | Nested reconstruction, automated case replay and fragment boundaries |
+| `FiniteCalls.agda` | 49 | Derive direct call support from a finite-data frame |
+| `FiniteCallAudit.agda` | 76 | Accessibility for finite targets of the stored branching example |
 | `MeasuredArguments.agda` | 270 | Interpretation of argument rows and direct function call certificates |
 | `ArgumentAudit.agda` | 138 | Nested constructor reconstruction, let bindings, multiple fields and missing arguments |
 | `PatternReplay.agda` | 173 | Exact lookup, substitution, weakening and semantic replay of pattern equations |
