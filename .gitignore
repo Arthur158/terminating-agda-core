@@ -8,8 +8,11 @@ MAlonzo
 *.agda#
 .#*.agda
 *~
+lib
 dist-newstyle
 result
 .direnv
-.stack-work
 src/**/*.hs
+
+latex/**
+src/Agda/overleaf_export/**

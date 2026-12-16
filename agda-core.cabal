@@ -9,26 +9,43 @@ build-type:    Simple
 
 library
     exposed-modules:
-        Agda.Core.Syntax.Term
-        Agda.Core.Syntax.Weakening
-        Agda.Core.Syntax.Strengthening
-        Agda.Core.Syntax.VarInTerm
-        Agda.Core.Syntax.Substitute
-        Agda.Core.Syntax.Signature
-        Agda.Core.Syntax.Context
+        -- this should stay in sync with the modules defined in src/Agda/Core.agda
+        Agda.Core.Checkers.Converter
+        Agda.Core.Checkers.Erasure
+        Agda.Core.Checkers.OptimizeErased
+        Agda.Core.Checkers.Positivity
+        Agda.Core.Checkers.ScopeCheck
+        Agda.Core.Checkers.Termination
+        Agda.Core.Checkers.TypeCheck
+        Agda.Core.Checkers.Unifier
+        Agda.Core.Checkers.WellFormed
         Agda.Core.GlobalScope
-        Agda.Core.TCM.TCM
-        Agda.Core.TCM.Instances
+        Agda.Core.Name
+        Agda.Core.Prelude
+        Agda.Core.Raw
         Agda.Core.Reduce
         Agda.Core.Rules.Conversion
-        Agda.Core.Checkers.Converter
+        Agda.Core.Rules.Erasure
+        Agda.Core.Rules.Positivity
+        Agda.Core.Rules.Termination
         Agda.Core.Rules.Typing
-        Agda.Core.Checkers.TypeCheck
-        Agda.Core.Checkers.Terminate
-        Agda.Core.Prelude
-        Agda.Core.Name
+        Agda.Core.Rules.Unification
+        Agda.Core.Rules.WellFormed
+        Agda.Core.Syntax.Context
+        Agda.Core.Syntax.Erased
+        Agda.Core.Syntax.RuntimeIR
+        Agda.Core.Syntax.CoreHaskell
+        Agda.Core.Syntax.Term
+        Agda.Core.Syntax.Signature
+        Agda.Core.Syntax.Strengthening
+        Agda.Core.Syntax.Substitute
+        Agda.Core.Syntax.VarInTerm
+        Agda.Core.Syntax.Weakening
+        Agda.Core.TCM.Instances
+        Agda.Core.TCM.TCM
         Scope.All
         Scope.Core
+        Scope.Cut
         Scope.Diff
         Scope.In
         Scope.Reverse
@@ -55,6 +72,11 @@ executable agda-core
     hs-source-dirs:     app
     other-modules:
         Agda.Core.ToCore
+        Agda.Core.ToRaw
+        Agda.Core.Verify
+        Agda.Core.EmitAgda
+        Agda.Core.EmitCore
+        Agda.Core.EmitHaskell
         Agda.Core.PrettyPrint
         Agda.Core.UtilsH
         Paths_agda_core
@@ -71,8 +93,6 @@ executable agda-core
         ViewPatterns
 
     ghc-options:
-        -g
-        -fprof-auto
         -Wall
         -fno-warn-unused-matches
         -fno-warn-unused-imports
@@ -92,43 +112,23 @@ executable agda-core
         transformers             >= 0.6         && < 0.7,
         text                     >= 2.1.2       && < 2.2,
         unordered-containers     >= 0.2.19      && < 0.3,
--- executable termination
---     main-is:            MainTermination.hs
---     hs-source-dirs:     app
---     other-modules:
---         Agda.Core.ToCore
---         Agda.Core.PrettyPrint
---         Agda.Core.UtilsH
---         Paths_agda_core
---
---     autogen-modules:    Paths_agda_core
---     default-language:   GHC2021
---     default-extensions:
---         BlockArguments
---         DerivingStrategies
---         LambdaCase
---         MultiWayIf
---         OverloadedStrings
---         RecordWildCards
---         ViewPatterns
---
---     ghc-options:
---         -Wall
---         -fno-warn-unused-matches
---         -fno-warn-unused-imports
---         -fno-warn-unused-local-binds
---
---     build-depends:
---         Agda                     >= 2.8.0       && < 2.9.0,
---         agda-core                >= 0.1         && < 0.2,
---         ansi-terminal            >= 1.1.3       && < 1.2,
---         base                     >= 4.17        && < 4.22,
---         bytestring               >= 0.11.5      && < 0.13,
---         containers               >= 0.6         && < 0.9,
---         deepseq                  >= 1.4.4       && < 1.6,
---         directory                >= 1.2.6.2     && < 1.4,
---         filepath                 >= 1.4.1.0     && < 1.6,
---         mtl                      >= 2.2.2       && < 2.4,
---         transformers             >= 0.6         && < 0.7,
---         text                     >= 2.1.2       && < 2.2,
---         unordered-containers     >= 0.2.19      && < 0.3,
+
+test-suite agda-core-tests
+    type:               exitcode-stdio-1.0
+    main-is:            Main.hs
+    hs-source-dirs:     test-hs app
+    other-modules:
+        Agda.Core.Verify
+    default-language:   GHC2021
+    default-extensions:
+        BlockArguments
+        LambdaCase
+        OverloadedStrings
+    ghc-options:
+        -Wall
+        -fno-warn-unused-matches
+        -fno-warn-unused-imports
+        -fno-warn-unused-local-binds
+    build-depends:
+        agda-core                >= 0.1         && < 0.2,
+        base                     >= 4.17        && < 4.22,
