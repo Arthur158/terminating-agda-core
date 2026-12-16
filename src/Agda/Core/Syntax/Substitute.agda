@@ -14,8 +14,8 @@ private variable
   @0 α β γ  : Scope Name
   @0 rγ     : RScope Name
   @0 d      : NameData
-  @0 c      : NameCon d
-  @0 cs     : RScope (NameCon d)
+  @0 c      : NameDataCon d
+  @0 cs     : RScope (NameDataCon d)
   t        : @0 Scope Name → Set
 
 data Subst : (@0 α β : Scope Name) → Set where
@@ -101,7 +101,9 @@ substTermS   : α ⇒ β → TermS α rγ → TermS β rγ
 substTerm f (TVar (⟨ x ⟩ k))  = lookupSubst f x k
 substTerm f (TDef d)          = TDef d
 substTerm f (TData d ps is)   = TData d (substTermS f ps) (substTermS f is)
-substTerm f (TCon c vs)       = TCon c (substTermS f vs)
+substTerm f (TRec rn pars)    = TRec rn (substTermS f pars)
+substTerm f (TDataCon c vs)       = TDataCon c (substTermS f vs)
+substTerm f (TRecCon r vs)        = TRecCon r (substTermS f vs)
 substTerm f (TLam x v)        = TLam x (substTerm (liftBindSubst f) v)
 substTerm f (TApp u v)        = TApp (substTerm f u) (substTerm f v)
 substTerm f (TProj u p)       = TProj (substTerm f u) p
@@ -110,19 +112,31 @@ substTerm f (TCase {x = x} d r u bs m) =
     (substTerm f u)
     (substBranches f bs)
     (substType (liftBindSubst (substExtScopeKeep r f)) m)
-substTerm f (TPi x a b)       = TPi x (substType f a) (substType (liftBindSubst f) b)
+substTerm f (TPi q x a b)     = TPi q x (substType f a) (substType (liftBindSubst f) b)
 substTerm f (TSort s)         = TSort (substSort f s)
+substTerm f TLevel            = TLevel
+substTerm f TLZero            = TLZero
+substTerm f (TLSuc l)         = TLSuc (substTerm f l)
+substTerm f (TLMax l1 l2)     = TLMax (substTerm f l1) (substTerm f l2)
+substTerm f (TPrimTy pt)      = TPrimTy pt
+substTerm f (TLit lit)        = TLit lit
 substTerm f (TLet x u v)      = TLet x (substTerm f u) (substTerm (liftBindSubst f) v)
 substTerm f (TAnn u t)        = TAnn (substTerm f u) (substType f t)
 
 substTermS f ⌈⌉ = ⌈⌉
 substTermS f (_ ↦ x ◂ e) = TSCons (substTerm f x) (substTermS f e)
 
-substSort f (STyp x) = STyp x
+substSort f (STyp l)     = STyp (substTerm f l)
+substSort f (SProp l)    = SProp (substTerm f l)
+substSort f (SSSet l)    = SSSet (substTerm f l)
+substSort f (SInf n)     = SInf n
+substSort f (SPropInf n) = SPropInf n
+substSort f (SSSetInf n) = SSSetInf n
 
 substType f (El st t) = El (substSort f st) (substTerm f t)
 
 substBranch f (BBranch rc r u) = BBranch rc r (substTerm (substExtScopeKeep r f) u)
+substBranch f (BAbsurd rc r)   = BAbsurd rc r
 
 substBranches f BsNil = BsNil
 substBranches f (BsCons b bs) = BsCons (substBranch f b) (substBranches f bs)
@@ -162,7 +176,7 @@ instance
 
 substTelescope : (α ⇒ β) → Telescope α rγ → Telescope β rγ
 substTelescope f EmptyTel = EmptyTel
-substTelescope f (ExtendTel x a tel) = ExtendTel x (substType f a) (substTelescope (liftBindSubst f) tel)
+substTelescope f (ExtendTel q x a tel) = ExtendTel q x (substType f a) (substTelescope (liftBindSubst f) tel)
 {-# COMPILE AGDA2HS substTelescope #-}
 
 instance
@@ -178,3 +192,15 @@ composeSubst : α ⇒ β → β ⇒ γ → α ⇒ γ
 composeSubst ⌈⌉ _ = ⌈⌉
 composeSubst (s1 ▹ x ↦ u) s2 = composeSubst s1 s2 ▹ x ↦ subst s2 u
 {-# COMPILE AGDA2HS composeSubst #-}
+
+renameTop : {@0 y : Name} → Singleton α → Term (α ▸ x) → Term (α ▸ y)
+renameTop = subst ∘ liftBindSubst ∘ idSubst
+{-# COMPILE AGDA2HS renameTop #-}
+
+renameTopSort : {@0 y : Name} → Singleton α → Sort (α ▸ x) → Sort (α ▸ y)
+renameTopSort = subst ∘ liftBindSubst ∘ idSubst
+{-# COMPILE AGDA2HS renameTopSort #-}
+
+renameTopType : {@0 y : Name} → Singleton α → Type (α ▸ x) → Type (α ▸ y)
+renameTopType = subst ∘ liftBindSubst ∘ idSubst
+{-# COMPILE AGDA2HS renameTopType #-}

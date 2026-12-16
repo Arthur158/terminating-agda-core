@@ -35,29 +35,45 @@ ifEqualNamesIn : ∀ {@0 α} (x y : NameIn α)
 ifEqualNamesIn x y = ifDec (decNamesIn x y)
 {-# COMPILE AGDA2HS ifEqualNamesIn inline #-}
 
+ifEqualNamesInR : ∀ {@0 rα} (x y : NameInR rα)
+               → (@0 {{x ≡ y}} → b) → (@0 {{x ≡ y → ⊥}} → b) → b
+ifEqualNamesInR x y = ifDec (decNamesInR x y)
+{-# COMPILE AGDA2HS ifEqualNamesInR inline #-}
+
 nameInEmptyCase : NameIn mempty → a
 nameInEmptyCase x = inEmptyCase (proj₂ x)
 {-# COMPILE AGDA2HS nameInEmptyCase inline #-}
+
+nameInRemptyCase : NameInR mempty → a
+nameInRemptyCase x = inRemptyCase (proj₂ x)
+{-# COMPILE AGDA2HS nameInRemptyCase inline #-}
 
 nameInBindCase : ∀ {@0 y α} (x : NameIn (α ▸ y)) → (proj₁ x ∈ α → a) → (@0 proj₁ x ≡ y → a) → a
 nameInBindCase x = inBindCase (proj₂ x)
 {-# COMPILE AGDA2HS nameInBindCase inline #-}
 
+nameInRBindCase : ∀ {@0 rβ y} (x : NameInR (y ◂ rβ)) → (rβ ∋ (proj₁ x) → a) → (@0 proj₁ x ≡ y → a) → a
+nameInRBindCase x = inRbindCase (proj₂ x)
+{-# COMPILE AGDA2HS nameInRBindCase inline #-}
+
 opaque
   unfolding RScope
+  mapRScope : {s t : Set} → (s → t) → RScope s → RScope t
+  mapRScope f [] = []
+  mapRScope f (Erased x ∷ s) = Erased (f x) ∷ mapRScope f s
+  {-# COMPILE AGDA2HS mapRScope #-}
+
   rScopeToRScopeNameInR : (rα : RScope Name) → RScope (NameInR rα)
   rScopeToRScopeNameInR [] = []
-  rScopeToRScopeNameInR (Erased x ∷ s)  = Erased (⟨ x ⟩ inRHere) ∷ map (λ where (Erased (⟨ _ ⟩ t)) → Erased (⟨ _ ⟩ (inRThere t))) (rScopeToRScopeNameInR s)
+  rScopeToRScopeNameInR (Erased x ∷ s)  = Erased (⟨ x ⟩ inRHere) ∷ mapRScope (λ where (⟨ _ ⟩ t) → ⟨ _ ⟩ (inRThere t)) (rScopeToRScopeNameInR s)
 {-# COMPILE AGDA2HS rScopeToRScopeNameInR #-}
- 
+
 private variable
   @0 α : Scope Name
 
 indexToNat : Index → Nat
-indexToNat Zero = 0
-indexToNat (Suc n) = 1 + (indexToNat n)
-{-# COMPILE AGDA2HS indexToNat #-}
-
+indexToNat Zero = zero
+indexToNat (Suc n) = suc (indexToNat n)
 
 natToIndex : Nat → Index
 natToIndex zero = Zero
@@ -66,8 +82,6 @@ natToIndex (suc n) = Suc (natToIndex n)
 instance
   iEqForIndex : Eq Index
   iEqForIndex ._==_  = λ n m → (indexToNat n) == (indexToNat m)
-  {-# COMPILE AGDA2HS iEqForIndex #-}
-
 
 instance
   iOrdFromLessThanIndex : OrdFromLessThan Index
@@ -114,8 +128,88 @@ instance
     }
 
 -------------------------------------------------------------------------------
+-- Primitive constant types and literals (Agda built-in Char, String, Word64, Float)
+-------------------------------------------------------------------------------
+
+data PrimType : Set where
+  PTChar   : PrimType
+  PTString : PrimType
+  PTWord64 : PrimType
+  PTFloat  : PrimType
+{-# COMPILE AGDA2HS PrimType deriving (Show, Eq) #-}
+
+data Literal : Set where
+  LChar   : Char   → Literal
+  LString : String → Literal
+  LWord64 : Nat    → Literal
+  LFloat  : String → Literal
+{-# COMPILE AGDA2HS Literal deriving (Show, Eq) #-}
+
+litType : Literal → PrimType
+litType (LChar   _) = PTChar
+litType (LString _) = PTString
+litType (LWord64 _) = PTWord64
+litType (LFloat  _) = PTFloat
+{-# COMPILE AGDA2HS litType #-}
+
+eqPrimType : PrimType → PrimType → Bool
+eqPrimType PTChar   PTChar   = True
+eqPrimType PTString PTString = True
+eqPrimType PTWord64 PTWord64 = True
+eqPrimType PTFloat  PTFloat  = True
+eqPrimType _        _        = False
+{-# COMPILE AGDA2HS eqPrimType #-}
+
+eqLit : Literal → Literal → Bool
+eqLit (LChar   c1) (LChar   c2) = c1 == c2
+eqLit (LString s1) (LString s2) = s1 == s2
+eqLit (LWord64 w1) (LWord64 w2) = w1 == w2
+eqLit (LFloat  f1) (LFloat  f2) = f1 == f2
+eqLit _            _            = False
+{-# COMPILE AGDA2HS eqLit #-}
+
+-- Unified topological rank assignment for mutual strict positivity across
+-- all datatypes, records, and function definitions in a signature
+-- (parameterless so it needs no Signature instance).
+record PosRanks : Set where
+  no-eta-equality; pattern
+  constructor MkPosRanks
+  field
+    dataRanks : List Nat
+    recRanks  : List Nat
+    defRanks  : List Nat
+open PosRanks public
+{-# COMPILE AGDA2HS PosRanks deriving Show #-}
+
+lookupIdxNat : List Nat → Index → Nat
+lookupIdxNat []       _       = 0
+lookupIdxNat (r ∷ _)  Zero    = r
+lookupIdxNat (_ ∷ rs) (Suc i) = lookupIdxNat rs i
+{-# COMPILE AGDA2HS lookupIdxNat #-}
+
+-- Runtime erasure quantity (Agda QTT `--erasure`: `@0` erased vs `@ω` relevant)
+data Qty : Set where
+  Q0     : Qty
+  QOmega : Qty
+{-# COMPILE AGDA2HS Qty deriving (Show, Eq) #-}
+
+eqQty : Qty → Qty → Bool
+eqQty Q0     Q0     = True
+eqQty QOmega QOmega = True
+eqQty _      _      = False
+{-# COMPILE AGDA2HS eqQty #-}
+
+decQty : (q1 q2 : Qty) → Dec (q1 ≡ q2)
+decQty Q0     Q0     = True  ⟨ refl ⟩
+decQty QOmega QOmega = True  ⟨ refl ⟩
+decQty Q0     QOmega = False ⟨ (λ ()) ⟩
+decQty QOmega Q0     = False ⟨ (λ ()) ⟩
+{-# COMPILE AGDA2HS decQty #-}
+
+-------------------------------------------------------------------------------
 pattern Vsuc n p = ⟨ _ ⟩ (Suc n ⟨ IsSuc p ⟩)
 pattern V2suc n p = ⟨ _ ⟩ (Suc (Suc n) ⟨ IsSuc (IsSuc p) ⟩)
 pattern Vzero = ⟨ _ ⟩ Zero ⟨ IsZero refl ⟩
+pattern VZero x = ⟨ x ⟩ Zero ⟨ IsZero refl ⟩
 pattern Vone = ⟨ _ ⟩ (Suc Zero) ⟨ IsSuc (IsZero refl) ⟩
 -------------------------------------------------------------------------------
