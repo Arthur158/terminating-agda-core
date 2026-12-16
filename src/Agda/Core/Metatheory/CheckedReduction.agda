@@ -476,6 +476,10 @@ module Replay (wf : (f : NameIn defScope) → WfDef f) where
     preserve ev t
   preserve ev (TyConv t cv) = (λ h → TyConv h cv) <$> preserve ev t
 
+-- Package the lookup with its equation so proofs can rewrite both at once.
+@0 lookup-result : ∀ {A : Set} (m : Maybe A) → Σ[ n ∈ Maybe A ] m ≡ n
+lookup-result m = m , refl
+
 -- Derive the source trace independently of typing. Fuel bounds the
 -- search only, not the preservation theorem below.
 @0 evaluate : Fuel → (u : Term mempty) → Maybe (Σ[ v ∈ Term mempty ] EvalC u v)
@@ -494,9 +498,9 @@ evaluate (More {{fl}}) TLZero = Just (_ , EvCLZero)
 evaluate (More {{fl}}) (TLSuc _) = Just (_ , EvCLSuc)
 evaluate (More {{fl}}) (TLMax _ _) = Just (_ , EvCLMax)
 evaluate (More {{fl}}) (TPrimTy _) = Just (_ , EvCPrimTy)
-evaluate (More {{fl}}) (TDef f) with getBody sig f in eq
-... | Nothing = Just (_ , EvCDefNone eq)
-... | Just b = do
+evaluate (More {{fl}}) (TDef f) with lookup-result (getBody sig f)
+... | Nothing , eq = Just (_ , EvCDefNone eq)
+... | Just b , eq = do
   v , ev ← evaluate fl b
   Just (v , EvCDefSome eq ev)
 evaluate (More {{fl}}) (TAnn u _) = do
@@ -520,9 +524,9 @@ evaluate (More {{fl}}) (TProj {rn = rn} u f) with evaluate fl u
 evaluate (More {{fl}}) (TCase d _ u bs _) with evaluate fl u
 ... | Just (TDataCon {d = e} c us , h) with decNamesIn d e
 ...   | False ⟨ _ ⟩ = Nothing
-...   | True ⟨ refl ⟩ with lookupBranch bs c in eq
-...     | Nothing = Nothing
-...     | Just (rf , b) = do
+...   | True ⟨ refl ⟩ with lookup-result (lookupBranch bs c)
+...     | Nothing , eq = Nothing
+...     | Just (rf , b) , eq = do
   v , ev ← evaluate fl (substTerm (extSubst SNil us) b)
   Just (v , EvCCaseBranch h eq ev)
 evaluate (More {{fl}}) (TCase _ _ _ _ _) | _ = Nothing
