@@ -33,10 +33,14 @@ instance
   globals = record
     { defScope = mempty
     ; dataScope = datas
+    ; recScope = mempty
     ; dataParScope = λ _ → mempty
     ; dataIxScope = λ _ → mempty
     ; dataConstructors = λ _ → boolConsSC
-    ; fieldScope = λ _ → mempty
+    ; dataFieldScope = λ _ → mempty
+    ; recParScope = λ _ → mempty 
+    ; recFieldScope = λ _ → mempty
+    ; recCon = λ _ → mempty
     }
 open module @0 G = Globals globals
 
@@ -50,7 +54,7 @@ boolcons = lookupAllR {p = λ c → c ∈ cons}
                                  (inThere inHere)))
   )
 
-boolsigcons : {@0 d : NameData} (c : NameCon d) → Constructor {d = d} c
+boolsigcons : {@0 d : NameData} (c : NameDataCon d) → DataConstructor {d = d} c
 boolsigcons _  = record { conIndTel = EmptyTel; conIx = TSNil }
 
 
@@ -60,15 +64,12 @@ opaque
   nameBool : NameIn datas
   nameBool = ⟨ "Bool" ⟩ inHere
 
-  -- bool : Datatype nameBool
-  -- bool .dataSort = STyp 0
-  -- bool .dataParTel = EmptyTel
-  -- bool .dataIxTel = EmptyTel
-
 instance
   sig : Signature
-  sig .sigData = λ _ → record { dataSort = STyp 0 ; dataParTel = EmptyTel ; dataIxTel = EmptyTel; dataConstructors = []}
+  sig .sigData = λ _ → record { dataSort = STyp TLZero ; dataParTel = EmptyTel ; dataIxTel = EmptyTel; dataConstructors = []}
   sig .sigDefs = nameInEmptyCase
+  sig .sigDefQty = λ _ → QOmega
+  sig .sigRecs rn = nameInEmptyCase rn
   sig .sigCons d c = boolsigcons {d = d} c
 
 instance
@@ -79,26 +80,26 @@ instance
 opaque
   unfolding ScopeThings nameBool
 
-  nameTrue : NameCon nameBool
+  nameTrue : NameDataCon nameBool
   nameTrue = ⟨ "true" ⟩ inRHere
-  nameFalse : NameCon nameBool
+  nameFalse : NameDataCon nameBool
   nameFalse = ⟨ "false" ⟩ inRThere inRHere
 
   `true : Term α
-  `true = TCon {d = nameBool} nameTrue TSNil
+  `true = TDataCon {d = nameBool} nameTrue TSNil
   `false : Term α
-  `false = TCon {d = nameBool} nameFalse TSNil
+  `false = TDataCon {d = nameBool} nameFalse TSNil
 
 module TestReduce (@0 x y z : Name) where
 
   opaque
-    unfolding ScopeThings `true `false nameTrue nameFalse nameBool AllNameCon rScopeToRScopeNameInR
+    unfolding ScopeThings `true `false caseTermSNil caseTermSCons subToSubst nameTrue nameFalse nameBool AllNameCon rScopeToRScopeNameInR
 
     testTerm₁ : Term α
-    testTerm₁ = TApp (TLam x (TVar (⟨ x ⟩ inHere))) (TSort (STyp 0))
+    testTerm₁ = TApp (TLam x (TVar (⟨ x ⟩ inHere))) (TSort (STyp TLZero))
 
     @0 testProp₁ : Set
-    testProp₁ = reduceClosed (sing sig) testTerm₁ ≡ Just (TSort (STyp 0))
+    testProp₁ = reduceClosed (sing sig) testTerm₁ ≡ Just (TSort (STyp TLZero))
 
     test₁ : testProp₁
     test₁ = refl
@@ -108,7 +109,7 @@ module TestReduce (@0 x y z : Name) where
                                   (BsCons (BBranch (sing nameTrue) (sing _) `false)
                                   (BsCons (BBranch (sing nameFalse) (sing _) `true)
                                    BsNil))
-                                  (El (STyp 0) (TData nameBool TSNil TSNil))
+                                  (El (STyp TLZero) (TData nameBool TSNil TSNil))
 
     @0 testProp₂ : Set
     testProp₂ = reduceClosed (sing sig) testTerm₂ ≡ Just `false
@@ -119,13 +120,13 @@ module TestReduce (@0 x y z : Name) where
 module TestTypechecker (@0 x y z : Name) where
 
   opaque
-    unfolding ScopeThings `true `false
+    unfolding ScopeThings `true `false caseTermSNil caseTermSCons subToSubst
 
     testTerm₁ : Term α
     testTerm₁ = TLam x (TVar (⟨ x ⟩ inHere))
 
     testType₁ : Type α
-    testType₁ = El (STyp 0) (TPi y (El (STyp 0) (TData (⟨ "Bool" ⟩ inHere) TSNil TSNil)) (El (STyp 0) (TData (⟨ "Bool" ⟩ inHere) TSNil TSNil)))
+    testType₁ = El (STyp TLZero) (TPi QOmega y (El (STyp TLZero) (TData (⟨ "Bool" ⟩ inHere) TSNil TSNil)) (El (STyp TLZero) (TData (⟨ "Bool" ⟩ inHere) TSNil TSNil)))
 
     testTC₁ : Either TCError (CtxEmpty ⊢ testTerm₁ ∶ testType₁)
     testTC₁ = runTCM (checkType CtxEmpty testTerm₁ testType₁) (MkTCEnv (sing _) fuel)
@@ -137,14 +138,13 @@ module TestTypechecker (@0 x y z : Name) where
     test₁ = refl
 
 module TestUnifierSwap where
-  open Swap
   opaque private
     basicTerm : Term α
     basicTerm = TLam "x" (TVar < inHere >)
     ℕ : Type α
-    ℕ = El (STyp zero) basicTerm
+    ℕ = El (STyp TLZero) basicTerm
     A : Type α
-    A = El (STyp zero) basicTerm
+    A = El (STyp TLZero) basicTerm
     vec : Type α → Term α → Type α
     vec A _ = A
 
@@ -179,23 +179,23 @@ module TestUnifierSwap where
 
   givenfuel = Suc (Suc (Suc (Suc Zero)))
   opaque
-    unfolding ScopeThings swapHighest vec
+    unfolding ScopeThings swapHighest swapTwoLast vec
 
     @0 testSwapHighestBaseCaseProp : Set
     testSwapHighestBaseCase : testSwapHighestBaseCaseProp
 
-    testSwapHighestBaseCaseProp = (swapHighest {{fl = Zero}} Context-w' w ≡ Just _ )
+    testSwapHighestBaseCaseProp = (swapHighest {{fl = Zero}} Context-w' (proj₂ w) ≡ Just _ )
     testSwapHighestBaseCase = refl
 
     @0 testSwapHighest1Prop : Set
     testSwapHighest1 : testSwapHighest1Prop
 
-    testSwapHighest1Prop = (swapHighest {{fl = Suc Zero}} Context-w' v' ≡ Just _ )
+    testSwapHighest1Prop = (swapHighest {{fl = Suc Zero}} Context-w' (proj₂ v') ≡ Just _ )
     testSwapHighest1 = refl
 
     @0 testSwapHighest2Prop : Set
     testSwapHighest2 : testSwapHighest1Prop
 
-    testSwapHighest2Prop = (swapHighest {{fl = Suc (Suc (Suc (Suc Zero)))}} Context-w' m₀ ≡ Nothing )
+    testSwapHighest2Prop = (swapHighest {{fl = Suc (Suc (Suc (Suc Zero)))}} Context-w' (proj₂ m₀) ≡ Nothing )
     testSwapHighest2 = refl
 
