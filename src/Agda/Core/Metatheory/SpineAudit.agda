@@ -17,6 +17,7 @@ open import Agda.Core.Metatheory.ErasureCorrectness using
   (EvalC; EvCDataCon; EvCAnn; EvCAppBeta; EvCLam; EvalC-det)
 open import Agda.Core.Metatheory.SpineReplay using (backward)
 import Agda.Core.Metatheory.SpineFrames as Frames
+import Agda.Core.Metatheory.SpineRoutes as Routes
 
 module Agda.Core.Metatheory.SpineAudit where
 
@@ -32,6 +33,7 @@ private
   rank t [] b = depth t ≡ b
   rank _ (_ ∷ _) _ = ⊥
 
+module @0 R = Routes natural rank (λ _ → 2) [] 0 one
 module @0 F = Frames natural rank (λ _ → 2) [] 0 one
 
 opaque
@@ -68,9 +70,9 @@ opaque
   plain = example (TVar n)
 
   @0 replay : F.Exit (substTerm θ plain) OLe
-  replay = F.execute {θ = θ} {p = extract (check plain) tt} valid
-    (F.spine (tt , tt , tt) (F.by-var {a = 2} s refl EvCDataCon refl
-      ((λ where [] _ refl → ≤ℕ-refl) , tt) (F.lam (F.lam F.done))))
+  replay = R.replay (extract (check plain) tt) θ valid
+    ((tt , tt , tt) , (R.seen s (TSCons (numeral 1) TSNil) 2 EvCDataCon refl
+        ((λ where [] _ refl → ≤ℕ-refl) , tt) , tt))
 
   @0 result : EvalC (substTerm θ plain) (numeral 2)
   result = backward (F.Exit.equivalent replay) EvCDataCon
@@ -79,10 +81,10 @@ opaque
   annotated = example (TAnn (TVar n) nat)
 
   @0 computed : F.Exit (substTerm θ annotated) OLe
-  computed = F.execute {θ = θ} {p = extract (check annotated) tt} valid
-    (F.spine (tt , tt , tt) (F.by-term {a = 2} s refl (EvCAnn EvCDataCon)
-      (tt , λ where [] _ p → p) refl ((λ where [] _ refl → ≤ℕ-refl) , tt)
-      (F.lam (F.lam F.done))))
+  computed = R.replay (extract (check annotated) tt) θ valid
+    ((tt , tt , tt) , ((tt , λ where [] _ p → p) ,
+        R.seen s (TSCons (numeral 1) TSNil) 2 (EvCAnn EvCDataCon) refl
+          ((λ where [] _ refl → ≤ℕ-refl) , tt) , tt))
 
   @0 computed-result : EvalC (substTerm θ annotated) (numeral 2)
   computed-result = backward (F.Exit.equivalent computed) EvCDataCon
@@ -100,8 +102,8 @@ opaque
   indirect = TApp (TApp identity identity) (TVar y)
 
   @0 dropped : F.Exit (substTerm θ indirect) OLe
-  dropped = F.execute {θ = θ} {p = extract (check indirect) tt} valid
-    (F.spine (tt , tt , tt) (F.lam F.fallback))
+  dropped = R.replay (extract (check indirect) tt) θ valid
+    ((tt , tt , tt) , tt)
 
   @0 reset : F.Exit.guard dropped ≡ OUn
   reset = refl
