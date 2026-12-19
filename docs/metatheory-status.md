@@ -240,6 +240,16 @@ The proof-level search `scan` builds a witness and recovers any existing finite-
 
 A successful raw check alone does not provide finite data. The structural fragment excludes global calls. The finite interpretation excludes function-valued fields such as `lim grow`, which still require the well-founded interpretation above. Search failure is inconclusive.
 
+### Termination of unary recursive definitions
+
+[FiniteCases](../src/Agda/Core/Metatheory/FiniteCases.agda) tracks finite constructor trees from one datatype throughout the input and its fields. For this fragment, every structural case has a body for every constructor. The scoped constructor index supplies membership. Lookup selects the matching body and extends its substitution with finite fields. The recognizer recovers every expression derivation in the fragment. Nested cases can occur in the tracked argument, and matrix certification eventually succeeds given a valid frame, family inputs and the guard comparison.
+
+[UnaryTermination](../src/Agda/Core/Metatheory/UnaryTermination.agda) uses the graph from a successful raw signature check. For a chosen definition and input datatype, `Run.Checked.certify` inspects the actual lambda body. A successful result maps every finite input of that family to an evaluation of the application with recursively finite constructor fields. The input and output datatypes may differ. The result is a proof-level procedure and does not change kernel acceptance.
+
+The body may return a structural expression, construct output data, bind a structural let, strip an annotation, split a variable, or call itself on a structural argument. For each recursive call the recognizer checks the exact matrix against the graph. The proof derives satisfaction from the argument height and current frame, then recurses on graph accessibility. The program supplies neither a simulation theorem nor an evaluation trace. Mutual recursion, general higher-order inputs, arbitrary global calls and absurd branches remain outside this result.
+
+[UnaryTerminationAudit](../src/Agda/Core/Metatheory/UnaryTerminationAudit.agda) certifies the stored `grow` function from the branching signature. For every numeral, a sufficient budget exists for the entire resulting tree. The audit checks two nested predecessor cases at every depth and rejects an unchanged self-call in this graph, a constructor from another family and a branch table with an absurd arm.
+
 ### From direct call certificates to descent
 
 [MeasuredArguments](../src/Agda/Core/Metatheory/MeasuredArguments.agda) interprets the size environment under a closing substitution. An observation gives the size of a term with a particular list of arguments. A function field can have a different size at each application. For example, `grow n` has size n and each such result is below the root. The proof never needs a single finite bound for all the results of `grow`.
@@ -525,6 +535,9 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `FiniteInputs.agda` | 121 | Structural finiteness and eventual matrix certification for a call-free fragment |
 | `ConstructorRankAudit.agda` | 136 | Nested reconstruction, automated case replay and fragment boundaries |
 | `FiniteCalls.agda` | 49 | Derive direct call support from a finite-data frame |
+| `FiniteCases.agda` | 225 | Homogeneous case expressions, branch lookup and finite substitutions |
+| `UnaryTermination.agda` | 197 | Recover finite output trees by recursion on the checked graph |
+| `UnaryTerminationAudit.agda` | 101 | Automatic certification of grow, nested matches and rejection tests |
 | `FiniteCallAudit.agda` | 76 | Accessibility for finite targets of the stored branching example |
 | `MeasuredArguments.agda` | 270 | Interpretation of argument rows and direct function call certificates |
 | `ArgumentAudit.agda` | 138 | Nested constructor reconstruction, let bindings, multiple fields and missing arguments |
