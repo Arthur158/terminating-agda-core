@@ -91,6 +91,7 @@ jobs:
             agda -i src src/Agda/Core/Metatheory/InlineCaseAudit.agda
             agda -i src src/Agda/Core/Metatheory/NestedCallAudit.agda
             agda -i src src/Agda/Core/Metatheory/LetCallAudit.agda
+            agda -i src src/Agda/Core/Metatheory/CallRunAudit.agda
             agda -i src src/Agda/Core/Metatheory/IndexedResultAudit.agda
             agda -i src src/Agda/Core/Metatheory/AcceptanceAudit.agda
             agda -i src src/Agda/Core/Metatheory/CheckerCoverageAudit.agda

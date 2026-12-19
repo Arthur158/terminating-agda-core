@@ -38,7 +38,11 @@ private
        (MkRawConEntry "off" [] [] ∷ MkRawConEntry "on" [] [] ∷ []) ∷
      MkRawDataEntry "N" set0 [] []
        (MkRawConEntry "z" [] [] ∷ MkRawConEntry "s" ((QOmega , nat) ∷ []) [] ∷ []) ∷ []) []
-  rs = program 0 0
+
+rs : RawSignature
+rs = program 0 0
+
+private
   open SC.Scoped rs
   instance
     @0 ig : Globals
