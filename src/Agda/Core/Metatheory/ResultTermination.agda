@@ -9,9 +9,9 @@ open import Agda.Core.Checkers.ScopeCheck as SC
 open import Agda.Core.Reduce using (lookupBranch)
 open import Agda.Core.Metatheory.SizeDomain using (Access; enter)
 open import Agda.Core.Metatheory.OptimizePassesCorrectness using (z≤n)
-open import Agda.Core.Metatheory.ErasureCorrectness using (EvalC; EvCDataCon)
+open import Agda.Core.Metatheory.ErasureCorrectness using (EvalC; EvCDataCon; EvCLet)
 open import Agda.Core.Metatheory.SpineReplay using
-  (apps; rebuild; original; under; beta; annotation; local-let; open-case)
+  (both; apps; rebuild; original; under; beta; annotation; local-let; open-case)
 open import Agda.Core.Metatheory.CoreSubjectReduction using (substTerm-SNil-id)
 open import Agda.Core.Metatheory.CoreMetatheory using (maxNat; SatOrd)
 open import Agda.Core.Metatheory.ErasedCorrectness using (⊥-elim)
@@ -58,6 +58,18 @@ module Whole {{@0 sig : Signature}} (fl : Fuel) (s : SC.Scoped.WfFullSignature r
 
   @0 family : NameIn defScope → Maybe NameData
   family f = codomain (fst (sigDefs sig f)) (arity f)
+
+  -- Guess only the expected head. The recursive inspection below must
+  -- still certify the entire term, including all its calls and branches.
+  @0 hint : D.Env α → Term α → Maybe NameData
+  hint δ (TVar i) = D.lookupTag δ i
+  hint δ (TDataCon {d = d} _ _) = Just d
+  hint δ (TAnn e _) = hint δ e
+  hint δ (TLet x e b) = hint (D.add {x = x} (hint δ e) δ) b
+  hint δ (TCase _ _ _ _ m) = D.tag m
+  hint δ e with unAppSpine e
+  ... | TDef h , _ = family h
+  ... | _ = D.infer δ e >>= fst
 
   @0 Output : NameIn defScope → List (Term mempty) → Set
   Output f ts = D.Value (family f) (apps (TDef f) ts)
@@ -161,10 +173,12 @@ module Whole {{@0 sig : Signature}} (fl : Fuel) (s : SC.Scoped.WfFullSignature r
           p ← inspect k site δ env ps a e
           Just (λ v rec θ F ρ → D.rewind annotation (p v rec θ F ρ))
         inspect (More {{k}}) site δ env ps a (TLet x e b) = do
-          t , p ← D.infer δ e
+          d ← hint δ e
+          let t = Just d
+          p ← inspect k argument δ env ps t e
           q ← inspect k site (D.add t δ) (SEExtend (termSizeRow ar env ps e) env)
             (weakenPatEqs (subBindDrop subRefl) ps) a b
-          Just (λ v rec θ F ρ → let u = p θ ρ in D.rewind (local-let θ e b)
+          Just (λ v rec θ F ρ → let u = p v rec θ F ρ in D.rewind (local-let θ e b)
             (q v rec (θ ▹ x ↦ substTerm θ e) (H.At.let-body ar env ps θ v F e (D.finite (snd u)))
               (D.extend {θ = θ} {x = x} ρ u)))
         inspect (More {{k}}) site δ env ps a (TCase {x = x} d r (TVar i) bs m) = do
@@ -300,6 +314,11 @@ module Whole {{@0 sig : Signature}} (fl : Fuel) (s : SC.Scoped.WfFullSignature r
         Just (transport (λ b → D.Value b (TDataCon {d = d} c ts)) eq
           (n , D.node EvCDataCon kids))
       closed all (More {{k}}) a (TAnn t A) = D.rewind annotation <$> closed all k a t
+      closed all (More {{k}}) a (TLet x e b) = do
+        d ← hint D.none e
+        _ ← closed all k (Just d) e
+        p ← closed all k a (substTerm (SNil ▹ x ↦ e) b)
+        Just (D.rewind (both (λ where (EvCLet q) → q) EvCLet) p)
       closed all (More {{k}}) a t with unAppSpine t | rebuild t []
       ... | TDef f , ts | eq = do
         hit ← D.same (family f) a
