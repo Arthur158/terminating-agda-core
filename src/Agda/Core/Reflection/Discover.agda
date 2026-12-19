@@ -135,9 +135,19 @@ private
   eachDecl f [] = Right []
   eachDecl f (x ∷ xs) = _∷_ <$> f x <*> eachDecl f xs
 
+  -- This fragment has two sort levels. Set itself lives in Set₁.
+  isSet : R.Term → Bool
+  isSet (R.agda-sort (R.lit zero)) = True
+  isSet _ = False
+
+  piSort : RawSort → RawSort → RawSort
+  piSort (RSTyp RLZero) (RSTyp RLZero) = RSTyp RLZero
+  piSort _ _ = RSTyp (RLSuc RLZero)
+
   -- True marks an in-scope type parameter. Later fields and Pi binders
   -- shift its index but cannot themselves serve as type parameters.
   small : QuoteEnv → (Nat → Nat) → List Bool → R.Term → Either String RawType
+  small _ _ _ (R.agda-sort (R.lit zero)) = Right (REl (RSTyp (RLSuc RLZero)) (RSort (RSTyp RLZero)))
   small env pc scope (R.var i []) with nthMaybe i scope
   ... | Just True = Right (REl (RSTyp RLZero) (RVar i))
   ... | _ = Left "expected a type parameter"
@@ -148,8 +158,8 @@ private
   ...   | _ | _ = Left ("expected a datatype or plain record, found " ++ label d)
   small env pc scope (R.pi a@(R.arg (R.arg-info R.visible (R.modality R.relevant _)) t) (R.abs _ b)) = do
     dom ← small env pc scope t
-    cod ← small env pc (False ∷ scope) b
-    Right (REl (RSTyp RLZero) (RPi (argQty a) dom cod))
+    cod ← small env pc (isSet t ∷ scope) b
+    Right (REl (piSort (rawTypeSort dom) (rawTypeSort cod)) (RPi (argQty a) dom cod))
   small _ _ _ _ = Left "expected a simple type over datatypes in Set"
 
   indices : QuoteEnv → (Nat → Nat) → List Bool → R.Term → Either String (List (Qty × RawType))
