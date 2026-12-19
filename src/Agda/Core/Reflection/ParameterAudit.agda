@@ -153,9 +153,9 @@ data Indexed (A : Set) : Bit → Set where
 indexed-example : Indexed Bit high
 indexed-example = single low
 
--- An index after the parameter prefix must not become another parameter.
-no-indices : discovered 64 indexed-example ≡ False
-no-indices = refl
+-- The index following the parameter prefix is now supported.
+has-index : discovered 64 indexed-example ≡ True
+has-index = refl
 
 requoted : Program
 requoted = quoteProgram 64 sizeCopy

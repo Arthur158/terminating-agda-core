@@ -46,18 +46,20 @@ private
     field
       dataName : R.Name
       parameters : List (Qty × RawType)
+      indexType : R.Term
       cons : List Con
   open DataDecl
 
   -- A datatype can have parameters and indices. Only the exact declared
   -- parameter prefix is accepted here, and all its domains must be Set.
-  parameterTel : Nat → R.Term → Either String (List (Qty × RawType))
-  parameterTel zero (R.agda-sort (R.lit zero)) = Right []
+  parameterTel : Nat → R.Term → Either String (List (Qty × RawType) × R.Term)
+  parameterTel zero t = Right ([] , t)
   parameterTel (suc k)
     (R.pi a@(R.arg (R.arg-info R.visible (R.modality R.relevant _)) (R.agda-sort (R.lit zero)))
-      (R.abs _ b)) =
-    ((argQty a , REl (RSTyp (RLSuc RLZero)) (RSort (RSTyp RLZero))) ∷_) <$> parameterTel k b
-  parameterTel _ _ = Left "expected visible Set parameters and an unindexed datatype in Set"
+      (R.abs _ b)) = do
+    (pars , tail) ← parameterTel k b
+    Right (((argQty a , REl (RSTyp (RLSuc RLZero)) (RSort (RSTyp RLZero))) ∷ pars) , tail)
+  parameterTel _ _ = Left "expected visible Set parameters"
 
   record RecDecl : Set where
     constructor rec-decl
@@ -109,8 +111,9 @@ private
       (R.data-type npars cs) → R.bindTC (R.getType n) λ t →
         case parameterTel npars t of λ where
           (Left msg) → stop n msg
-          (Right pars) → R.bindTC (conTypes cs) λ ts →
-            walk k (state marked fs (data-decl n pars ts ∷ ds) rs) (conRefs ts ++ rest)
+          (Right (pars , ix)) → R.bindTC (conTypes cs) λ ts →
+            walk k (state marked fs (data-decl n pars ix ts ∷ ds) rs)
+              (collectTermRefs ix ++ conRefs ts ++ rest)
       (R.record-type c ps) → R.bindTC (R.getType n) λ where
         (R.agda-sort (R.lit zero)) → R.bindTC (R.getType c) λ t →
           walk k (state marked fs ds (rec-decl n c t (map unArg ps) ∷ rs))
@@ -133,45 +136,47 @@ private
 
   -- True marks an in-scope type parameter. Later fields and Pi binders
   -- shift its index but cannot themselves serve as type parameters.
-  mutual
-    small : QuoteEnv → List Bool → R.Term → Either String RawType
-    small env scope (R.var i []) with nthMaybe i scope
-    ... | Just True = Right (REl (RSTyp RLZero) (RVar i))
-    ... | _ = Left "expected a type parameter"
-    small env scope (R.def d args) with lookupQName d (qeDatas env)
-    ... | Just i = do
-      ps ← typeArgs env scope args
-      Right (REl (RSTyp RLZero) (RData i ps []))
-    ... | Nothing with lookupQName d (qeRecs env) | args
-    ...   | Just i | [] = Right (REl (RSTyp RLZero) (RRec i []))
-    ...   | _ | _ = Left ("expected a datatype or plain record, found " ++ label d)
-    small env scope (R.pi a@(R.arg (R.arg-info R.visible (R.modality R.relevant _)) t) (R.abs _ b)) = do
-      dom ← small env scope t
-      cod ← small env (False ∷ scope) b
-      Right (REl (RSTyp RLZero) (RPi (argQty a) dom cod))
-    small _ _ _ = Left "expected a simple type over datatypes in Set"
+  small : QuoteEnv → (Nat → Nat) → List Bool → R.Term → Either String RawType
+  small env pc scope (R.var i []) with nthMaybe i scope
+  ... | Just True = Right (REl (RSTyp RLZero) (RVar i))
+  ... | _ = Left "expected a type parameter"
+  small env pc scope t@(R.def d args) with lookupQName d (qeDatas env)
+  ... | Just i = REl (RSTyp RLZero) <$> Quotation.reflectTerm pc env t
+  ... | Nothing with lookupQName d (qeRecs env) | args
+  ...   | Just i | [] = Right (REl (RSTyp RLZero) (RRec i []))
+  ...   | _ | _ = Left ("expected a datatype or plain record, found " ++ label d)
+  small env pc scope (R.pi a@(R.arg (R.arg-info R.visible (R.modality R.relevant _)) t) (R.abs _ b)) = do
+    dom ← small env pc scope t
+    cod ← small env pc (False ∷ scope) b
+    Right (REl (RSTyp RLZero) (RPi (argQty a) dom cod))
+  small _ _ _ _ = Left "expected a simple type over datatypes in Set"
 
-    typeArgs : QuoteEnv → List Bool → List (R.Arg R.Term) → Either String (List RawTerm)
-    typeArgs _ _ [] = Right []
-    typeArgs env scope (R.arg (R.arg-info R.visible (R.modality R.relevant _)) t ∷ ts) =
-      _∷_ <$> (rawUnType <$> small env scope t) <*> typeArgs env scope ts
-    typeArgs _ _ _ = Left "expected visible datatype arguments"
+  indices : QuoteEnv → (Nat → Nat) → List Bool → R.Term → Either String (List (Qty × RawType))
+  indices _ _ _ (R.agda-sort (R.lit zero)) = Right []
+  indices env pc scope (R.pi a@(R.arg (R.arg-info R.visible (R.modality R.relevant _)) t) (R.abs _ b)) = do
+    dom ← small env pc scope t
+    rest ← indices env pc (False ∷ scope) b
+    Right ((argQty a , dom) ∷ rest)
+  indices _ _ _ _ = Left "expected visible indices ending in Set"
 
-  uniform : Nat → Nat → List (R.Arg R.Term) → Bool
-  uniform zero _ [] = True
+  uniform : Nat → Nat → List (R.Arg R.Term) → Either String (List (R.Arg R.Term))
+  uniform zero _ args = Right args
   uniform (suc k) depth (R.arg _ (R.var i []) ∷ rest) =
-    (i == (depth + k)) && uniform k depth rest
-  uniform _ _ _ = False
+    if i == (depth + k) then uniform k depth rest else Left "nonuniform datatype parameter"
+  uniform _ _ _ = Left "invalid constructor parameter"
 
-  fields : QuoteEnv → R.Name → Nat → Nat → List Bool → R.Term → Either String (List (Qty × RawType))
-  fields env d n depth scope (R.def h args) =
-    if R.primQNameEquality h d && uniform n depth args then Right []
-      else Left ("nonuniform constructor target for " ++ label d)
-  fields env d n depth scope (R.pi a@(R.arg (R.arg-info R.visible (R.modality R.relevant _)) t) (R.abs _ b)) = do
-    ty ← small env scope t
-    rest ← fields env d n (suc depth) (False ∷ scope) b
-    Right ((argQty a , ty) ∷ rest)
-  fields _ _ _ _ _ _ = Left "expected a constructor ending in its unindexed datatype"
+  fields : QuoteEnv → (Nat → Nat) → R.Name → Nat → Nat → List Bool → R.Term →
+    Either String (List (Qty × RawType) × List RawTerm)
+  fields env pc d n depth scope (R.def h args) = do
+    if R.primQNameEquality h d then Right tt else Left ("wrong constructor target for " ++ label d)
+    rest ← uniform n depth args
+    ix ← Quotation.reflectArgs pc env rest
+    Right ([] , ix)
+  fields env pc d n depth scope (R.pi a@(R.arg (R.arg-info R.visible (R.modality R.relevant _)) t) (R.abs _ b)) = do
+    ty ← small env pc scope t
+    (rest , ix) ← fields env pc d n (suc depth) (False ∷ scope) b
+    Right (((argQty a , ty) ∷ rest) , ix)
+  fields _ _ _ _ _ _ _ = Left "expected a constructor ending in its datatype"
 
   stripPars : List (Qty × RawType) → R.Term → Either String R.Term
   stripPars [] t = Right t
@@ -180,16 +185,17 @@ private
       (R.abs _ b)) = stripPars ps b
   stripPars _ _ = Left "invalid constructor parameter prefix"
 
-  datatype : QuoteEnv → DataDecl → Either String RawDataEntry
-  datatype env (data-decl d pars cs) = do
+  datatype : QuoteEnv → (Nat → Nat) → DataDecl → Either String RawDataEntry
+  datatype env pc (data-decl d pars telescope cs) = do
+    ix ← indices env pc (map (λ _ → True) pars) telescope
     constructors ← eachDecl constructorEntry cs
-    Right (MkRawDataEntry (label d) (RSTyp RLZero) pars [] constructors)
+    Right (MkRawDataEntry (label d) (RSTyp RLZero) pars ix constructors)
     where
       constructorEntry : Con → Either String RawConEntry
       constructorEntry (c , t) = do
         b ← stripPars pars t
-        fs ← fields env d (count pars) 0 (map (λ _ → True) pars) b
-        Right (MkRawConEntry (label c) fs [])
+        (fs , resultIx) ← fields env pc d (count pars) 0 (map (λ _ → True) pars) b
+        Right (MkRawConEntry (label c) fs resultIx)
 
   paramCount : List RawDataEntry → Nat → Nat
   paramCount ds d with nthMaybe d ds
@@ -222,14 +228,14 @@ private
   acyclic _ [] = True
   acyclic ds rs =
     let es = map (λ r → typeName r , fieldRefs (constructorType r)) rs ++
-             map (λ d → dataName d , concatMap (λ c → fieldRefs (snd c)) (cons d)) ds
+             map (λ d → dataName d , (fieldRefs (indexType d) ++ concatMap (λ c → fieldRefs (snd c)) (cons d))) ds
     in all (λ r → not (reaches (predecessors (count es) es (typeName r ∷ []))
                               (fieldRefs (constructorType r)))) rs
 
-  rawRecord : QuoteEnv → RecDecl → Either String RawRecEntry
-  rawRecord env r = do
-    fs ← fields env (typeName r) 0 0 [] (constructorType r)
-    if count fs == count (projections r)
+  rawRecord : QuoteEnv → (Nat → Nat) → RecDecl → Either String RawRecEntry
+  rawRecord env pc r = do
+    (fs , ix) ← fields env pc (typeName r) 0 0 [] (constructorType r)
+    if (count ix == 0) && (count fs == count (projections r))
       then Right (MkRawRecEntry (label (typeName r)) (RSTyp RLZero) False False [] fs)
       else Left ("record field count mismatch at " ++ label (typeName r))
 
@@ -325,7 +331,7 @@ private
 
   translate : QuoteEnv → List RecDecl → List RawDataEntry → List (List R.Name) → Fun → Either String RawDefEntry
   translate env rs ds cs (fn n t clauses) = do
-    a ← atName n (small env [] t)
+    a ← atName n (small env (paramCount ds) [] t)
     b ← atName n (body env rs ds cs a clauses)
     Right (MkRawDefEntry (label n) QOmega a (RFunctionDef b))
 
@@ -349,8 +355,11 @@ private
         env = WithRecordConstructors (number 0 ns) (number 0 types) (conSlots 0 cs)
           (number 0 recs) (conSlots 0 projs) (number 0 constructors)
     if any (R.primQNameEquality root) ns then Right tt else Left "choose a function that applies the projection"
-    dataEntries ← eachDecl (datatype env) ds
-    recordEntries ← eachDecl (rawRecord env) rs
+    let pc = λ i → case nthMaybe i ds of λ where
+          Nothing → zero
+          (Just decl) → count (parameters decl)
+    dataEntries ← eachDecl (datatype env pc) ds
+    recordEntries ← eachDecl (rawRecord env pc) rs
     definitions ← eachDecl (translate env rs dataEntries cs) fs
     assemble dataEntries recordEntries env (WithRecordNames ns types cs recs constructors projs) definitions
 

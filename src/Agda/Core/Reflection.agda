@@ -90,7 +90,18 @@ projectionInput : RawTerm → RawTerm
 projectionInput t@(RRecCon r _) = RAnn t (REl (RSTyp RLZero) (RRec r []))
 projectionInput t = t
 
-module Quotation (parameterCount : Nat → Nat) where
+-- A discovered application has a known parameter prefix. Keep the
+-- remaining terms as indices even when some indices are variables.
+splitData : Nat → Nat → List RawTerm → Either String RawTerm
+splitData d n = go n []
+  where
+    go : Nat → List RawTerm → List RawTerm → Either String RawTerm
+    go zero ps is = Right (RData d (reverse ps) is)
+    go (suc k) ps (a ∷ args) = go k (a ∷ ps) args
+    go (suc _) _ [] = Left "missing datatype parameter"
+
+module QuoteWith (parameterCount : Nat → Nat)
+    (application : Nat → List RawTerm → Either String RawTerm) where
   -- | Mutual structural quotation of reflected Agda terms, argument lists, and sorts
   --   into Agda Core's `RawTerm` / `RawSort` / `RawType` representation.
   reflectTerm : QuoteEnv → R.Term → Either String RawTerm
@@ -140,7 +151,7 @@ module Quotation (parameterCount : Nat → Nat) where
         case lookupQName f (qeDatas env) of λ where
           (Just dtIdx) → do
             rargs ← reflectArgs env args
-            Right (RData dtIdx rargs [])
+            application dtIdx rargs
           Nothing →
             case lookupQName f (qeRecs env) of λ where
               (Just rIdx) → do
@@ -170,7 +181,8 @@ module Quotation (parameterCount : Nat → Nat) where
   reflectTerm _ R.unknown       = Left "MetaAgda.reflectTerm: unknown term"
 
 -- Legacy manual environments have no datatype parameter table.
-open Quotation (λ _ → zero) public
+open QuoteWith (λ _ → zero) (λ i ts → Right (RData i ts [])) public
+module Quotation (counts : Nat → Nat) = QuoteWith counts (λ i → splitData i (counts i))
 
 reflectType : QuoteEnv → RawSort → R.Term → Either String RawType
 reflectType env s t = REl s <$> reflectTerm env t
@@ -415,9 +427,12 @@ unquoteRawTerm env (RDef i) =
   case nthMaybe i (ueDefs env) of λ where
     (Just nm) → Right (R.def nm [])
     Nothing   → Left "MetaAgda.unquoteRawTerm: unknown def index"
-unquoteRawTerm env (RData d ps _) =
+unquoteRawTerm env (RData d ps is) =
   case nthMaybe d (ueDatas env) of λ where
-    (Just nm) → R.def nm <$> unquoteRawArgs env ps
+    (Just nm) → do
+      params ← unquoteRawArgs env ps
+      indices ← unquoteRawArgs env is
+      Right (R.def nm (params ++ indices))
     Nothing   → Left "MetaAgda.unquoteRawTerm: unknown data index"
 unquoteRawTerm env (RDataCon d c args) =
   case nthMaybe d (ueCons env) of λ where

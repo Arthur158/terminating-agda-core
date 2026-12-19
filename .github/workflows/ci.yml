@@ -113,6 +113,7 @@ jobs:
             agda -i src src/Agda/Core/Reflection/InstallAudit.agda
             agda -i src src/Agda/Core/Reflection/RecordAudit.agda
             agda -i src src/Agda/Core/Reflection/ParameterAudit.agda
+            agda -i src src/Agda/Core/Reflection/IndexAudit.agda
           '
 
   end-to-end-verification:
