@@ -256,9 +256,19 @@ The body may return a structural expression, construct output data, bind a struc
 
 ### Termination of binary recursive definitions
 
-[BinaryTermination](../src/Agda/Core/Metatheory/BinaryTermination.agda) shares the structural traversal with the unary proof. Its `Group.Checked.certify` inspects an explicit group of two-lambda definitions. Each recursive call supplies two structural arguments from one family. The proof tracks the scoped name and both input heights, checks the full matrix in application order, and reconstructs both beta steps. Successful certification gives finite evaluation including output fields for every pair of finite inputs. The group must have uniform arity. Mixed arities, arbitrary argument counts and higher-order inputs remain open.
+[BinaryTermination](../src/Agda/Core/Metatheory/BinaryTermination.agda) shares the structural traversal with the unary proof. Its `Group.Checked.certify` inspects an explicit group of two-lambda definitions. Each recursive call supplies two structural arguments from one family. The proof tracks the scoped name and both input heights, checks the full matrix in application order, and reconstructs both beta steps. Successful certification gives finite evaluation including output fields for every pair of finite inputs. This specialized interface requires two arguments throughout the group.
 
 [BinaryTerminationAudit](../src/Agda/Core/Metatheory/BinaryTerminationAudit.agda) proves totality of `keep x (s y) = keep x y` and `turn x (s y) = turn y x`, each returning x at zero. The first call decreases only the second argument. The second call has no strict diagonal, but composing its matrix with itself produces two strict parameter entries on the diagonal in the checked graph. The raw checker rejects `turn x (s y) = turn (s y) x`.
+
+### Termination across different arities
+
+[SpineTermination](../src/Agda/Core/Metatheory/SpineTermination.agda) reads the number of leading lambdas from each stored body. `Group.Checked.certify` accepts an explicit group. `Whole.certify` enumerates the termination table from a successful raw signature check and proves that every scoped definition occurs. If certification succeeds, every definition on exactly its required number of finite family inputs evaluates to data with recursively finite fields. `Whole.invoke` recognizes closed arguments and checks the length. A missing body fails inspection.
+
+The state contains a scoped name and a vector of heights. The guard occupies column zero. `Aligned` relates the unconsumed arguments to the remaining columns as `Step.apply` extends the substitution one binder at a time. At each recursive call the proof derives the callee vector from the actual argument expressions and checks the rectangular matrix against the graph. The proof allows zero arguments and gives no fixed upper bound on arity.
+
+[SpineTerminationAudit](../src/Agda/Core/Metatheory/SpineTerminationAudit.agda) certifies an entire four-definition signature. A unary function calls a binary function that calls back on a predecessor and uses a nullary base. A ternary function rotates its arguments with a decrease visible on the diagonal only after three steps. Pure rotation fails raw checking. Omitting the base fails group certification. Short and long argument lists fail invocation.
+
+This remains a separate proof-level check. It requires a single input datatype throughout the group, structural argument expressions and fully applied global calls. It does not cover every accepted signature, arbitrary higher-order inputs or strong normalization.
 
 ### From direct call certificates to descent
 
@@ -546,8 +556,10 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `ConstructorRankAudit.agda` | 136 | Nested reconstruction, automated case replay and fragment boundaries |
 | `FiniteCalls.agda` | 49 | Derive direct call support from a finite-data frame |
 | `FiniteCases.agda` | 225 | Homogeneous case expressions, branch lookup and finite substitutions |
-| `UnaryTermination.agda` | 287 | Shared body traversal and unary group certification |
+| `UnaryTermination.agda` | 288 | Shared body traversal and unary group certification |
 | `BinaryTermination.agda` | 162 | Binary group certification using both argument heights |
+| `SpineTermination.agda` | 260 | Mixed arities and automatic coverage of the scoped definition table |
+| `SpineTerminationAudit.agda` | 178 | Rectangular calls, zero arguments, three-step descent and saturation |
 | `BinaryTerminationAudit.agda` | 142 | Second-argument descent, permutation and rejection of the pure swap |
 | `MutualTerminationAudit.agda` | 139 | Weak forward call, strict return and rejection of the unchanged cycle |
 | `UnaryTerminationAudit.agda` | 101 | Automatic certification of grow, nested matches and rejection tests |
