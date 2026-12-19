@@ -53,6 +53,7 @@ jobs:
             src/Agda/Core/Rules/DeclarativeUnification.agda \
             src/Agda/Core/Syntax/RuntimeIR.agda \
             src/Agda/Core/Syntax/CoreHaskell.agda \
+            src/Agda/Core/Reflection/ \
             src/Agda/Core/Reflection.agda | grep -v "^\([^:]*:[0-9]*:\s*--\)"
       - name: Typecheck Metatheory, Confluence, RuntimeIR, and MetaAgda Reflection
         run: |
@@ -108,6 +109,7 @@ jobs:
             agda -i src src/Agda/Core/Metatheory/RuntimeIRCorrectness.agda
             agda -i src src/Agda/Core/Metatheory/CoreHaskellCorrectness.agda
             agda -i src src/Agda/Core/Reflection.agda
+            agda -i src src/Agda/Core/Reflection/CheckedAudit.agda
           '
 
   end-to-end-verification:
