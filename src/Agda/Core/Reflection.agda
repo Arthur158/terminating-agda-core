@@ -90,75 +90,87 @@ projectionInput : RawTerm → RawTerm
 projectionInput t@(RRecCon r _) = RAnn t (REl (RSTyp RLZero) (RRec r []))
 projectionInput t = t
 
--- | Mutual structural quotation of reflected Agda terms, argument lists, and sorts
---   into Agda Core's `RawTerm` / `RawSort` / `RawType` representation.
-reflectTerm : QuoteEnv → R.Term → Either String RawTerm
-reflectArgs : QuoteEnv → List (R.Arg R.Term) → Either String (List RawTerm)
-reflectSort : QuoteEnv → R.Sort → Either String RawSort
+module Quotation (parameterCount : Nat → Nat) where
+  -- | Mutual structural quotation of reflected Agda terms, argument lists, and sorts
+  --   into Agda Core's `RawTerm` / `RawSort` / `RawType` representation.
+  reflectTerm : QuoteEnv → R.Term → Either String RawTerm
+  reflectArgs : QuoteEnv → List (R.Arg R.Term) → Either String (List RawTerm)
+  reflectFields : Nat → QuoteEnv → List (R.Arg R.Term) → Either String (List RawTerm)
+  reflectSort : QuoteEnv → R.Sort → Either String RawSort
 
-foldRawApps : RawTerm → List RawTerm → RawTerm
-foldRawApps f []       = f
-foldRawApps f (a ∷ as) = foldRawApps (RApp f a) as
+  foldRawApps : RawTerm → List RawTerm → RawTerm
+  foldRawApps f []       = f
+  foldRawApps f (a ∷ as) = foldRawApps (RApp f a) as
 
-reflectSort _   (R.lit n)     = Right (RSTyp (quoteLevelLit n))
-reflectSort _   (R.propLit n) = Right (RSProp (quoteLevelLit n))
-reflectSort _   (R.inf n)     = Right (RSInf n)
-reflectSort env (R.set t)     = RSTyp  <$> reflectTerm env t
-reflectSort env (R.prop t)    = RSProp <$> reflectTerm env t
-reflectSort _   R.unknown     = Left "MetaAgda.reflectSort: unknown sort"
+  reflectSort _   (R.lit n)     = Right (RSTyp (quoteLevelLit n))
+  reflectSort _   (R.propLit n) = Right (RSProp (quoteLevelLit n))
+  reflectSort _   (R.inf n)     = Right (RSInf n)
+  reflectSort env (R.set t)     = RSTyp  <$> reflectTerm env t
+  reflectSort env (R.prop t)    = RSProp <$> reflectTerm env t
+  reflectSort _   R.unknown     = Left "MetaAgda.reflectSort: unknown sort"
 
-reflectArgs _   []               = Right []
-reflectArgs env (R.arg _ a ∷ as) = _∷_ <$> reflectTerm env a <*> reflectArgs env as
+  reflectArgs _   []               = Right []
+  reflectArgs env (R.arg _ a ∷ as) = _∷_ <$> reflectTerm env a <*> reflectArgs env as
 
-reflectTerm env (R.var x args) = do
-  rargs ← reflectArgs env args
-  Right (foldRawApps (RVar x) rargs)
-reflectTerm env (R.con c args) =
-  case lookupQName c (qeCons env) of λ where
-    (Just (dIdx , cIdx)) → do
-      rargs ← reflectArgs env args
-      Right (RDataCon dIdx cIdx rargs)
-    Nothing →
-      case lookupQName c (qeRecCons env) of λ where
-        (Just i) → RRecCon i <$> reflectArgs env args
-        Nothing → Left ("MetaAgda.reflectTerm: unknown constructor " ++ primStringToList (R.primShowQName c))
-reflectTerm env (R.def f args) =
-  case lookupQName f (qeDefs env) of λ where
-    (Just dIdx) → do
-      rargs ← reflectArgs env args
-      Right (foldRawApps (RDef dIdx) rargs)
-    Nothing →
-      case lookupQName f (qeDatas env) of λ where
-        (Just dtIdx) → do
-          rargs ← reflectArgs env args
-          Right (RData dtIdx rargs [])
-        Nothing →
-          case lookupQName f (qeRecs env) of λ where
-            (Just rIdx) → do
-              rargs ← reflectArgs env args
-              Right (RRec rIdx rargs)
-            Nothing →
-              case lookupQName f (qeProjs env) of λ where
-                (Just (rIdx , fIdx)) → do
-                  rargs ← reflectArgs env args
-                  case rargs of λ where
-                    (scrut ∷ rest) → Right (foldRawApps (RProj rIdx (projectionInput scrut) fIdx) rest)
-                    []             → Left "MetaAgda.reflectTerm: unapplied record projection"
-                Nothing →
-                  Left ("MetaAgda.reflectTerm: unknown definition " ++ primStringToList (R.primShowQName f))
-reflectTerm env (R.lam _ (R.abs _ body)) =
-  RLam <$> reflectTerm env body
-reflectTerm env (R.pi (R.arg (R.arg-info _ (R.modality _ q)) a) (R.abs _ b)) = do
-  ra ← reflectTerm env a
-  rb ← reflectTerm env b
-  Right (RPi (quoteQty q) (REl (RSTyp RLZero) ra) (REl (RSTyp RLZero) rb))
-reflectTerm env (R.agda-sort s) =
-  RSort <$> reflectSort env s
-reflectTerm _ (R.lit l) =
-  RLit <$> quoteLit l
-reflectTerm _ (R.pat-lam _ _) = Left "MetaAgda.reflectTerm: pat-lam requires elaboration to RCase"
-reflectTerm _ (R.meta _ _)    = Left "MetaAgda.reflectTerm: unsolved metavariable"
-reflectTerm _ R.unknown       = Left "MetaAgda.reflectTerm: unknown term"
+  -- Constructor terms include a hidden erased prefix. Patterns do not.
+  -- Consume exactly the declared prefix before translating visible fields.
+  reflectFields zero env args = reflectArgs env args
+  reflectFields (suc k) env (R.arg (R.arg-info R.hidden (R.modality R.relevant R.quantity-0)) R.unknown ∷ rest) =
+    reflectFields k env rest
+  reflectFields (suc _) _ _ = Left "expected a hidden erased datatype parameter placeholder"
+
+  reflectTerm env (R.var x args) = do
+    rargs ← reflectArgs env args
+    Right (foldRawApps (RVar x) rargs)
+  reflectTerm env (R.con c args) =
+    case lookupQName c (qeCons env) of λ where
+      (Just (dIdx , cIdx)) → do
+        rargs ← reflectFields (parameterCount dIdx) env args
+        Right (RDataCon dIdx cIdx rargs)
+      Nothing →
+        case lookupQName c (qeRecCons env) of λ where
+          (Just i) → RRecCon i <$> reflectArgs env args
+          Nothing → Left ("MetaAgda.reflectTerm: unknown constructor " ++ primStringToList (R.primShowQName c))
+  reflectTerm env (R.def f args) =
+    case lookupQName f (qeDefs env) of λ where
+      (Just dIdx) → do
+        rargs ← reflectArgs env args
+        Right (foldRawApps (RDef dIdx) rargs)
+      Nothing →
+        case lookupQName f (qeDatas env) of λ where
+          (Just dtIdx) → do
+            rargs ← reflectArgs env args
+            Right (RData dtIdx rargs [])
+          Nothing →
+            case lookupQName f (qeRecs env) of λ where
+              (Just rIdx) → do
+                rargs ← reflectArgs env args
+                Right (RRec rIdx rargs)
+              Nothing →
+                case lookupQName f (qeProjs env) of λ where
+                  (Just (rIdx , fIdx)) → do
+                    rargs ← reflectArgs env args
+                    case rargs of λ where
+                      (scrut ∷ rest) → Right (foldRawApps (RProj rIdx (projectionInput scrut) fIdx) rest)
+                      []             → Left "MetaAgda.reflectTerm: unapplied record projection"
+                  Nothing →
+                    Left ("MetaAgda.reflectTerm: unknown definition " ++ primStringToList (R.primShowQName f))
+  reflectTerm env (R.lam _ (R.abs _ body)) =
+    RLam <$> reflectTerm env body
+  reflectTerm env (R.pi (R.arg (R.arg-info _ (R.modality _ q)) a) (R.abs _ b)) = do
+    ra ← reflectTerm env a
+    rb ← reflectTerm env b
+    Right (RPi (quoteQty q) (REl (RSTyp RLZero) ra) (REl (RSTyp RLZero) rb))
+  reflectTerm env (R.agda-sort s) =
+    RSort <$> reflectSort env s
+  reflectTerm _ (R.lit l) =
+    RLit <$> quoteLit l
+  reflectTerm _ (R.pat-lam _ _) = Left "MetaAgda.reflectTerm: pat-lam requires elaboration to RCase"
+  reflectTerm _ (R.meta _ _)    = Left "MetaAgda.reflectTerm: unsolved metavariable"
+  reflectTerm _ R.unknown       = Left "MetaAgda.reflectTerm: unknown term"
+
+-- Legacy manual environments have no datatype parameter table.
+open Quotation (λ _ → zero) public
 
 reflectType : QuoteEnv → RawSort → R.Term → Either String RawType
 reflectType env s t = REl s <$> reflectTerm env t
