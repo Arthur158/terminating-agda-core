@@ -100,6 +100,7 @@ jobs:
             agda -i src src/Agda/Core/Metatheory/IntrinsicLetAudit.agda
             agda -i src src/Agda/Core/Metatheory/IntrinsicSpineAudit.agda
             agda -i src src/Agda/Core/Metatheory/IntrinsicApplicationAudit.agda
+            agda -i src src/Agda/Core/Metatheory/ResumedConversionAudit.agda
             agda -i src src/Agda/Core/Metatheory/IntrinsicInversion.agda
             agda -i src src/Agda/Core/Metatheory/ReductionSubst.agda
             agda -i src src/Agda/Core/Metatheory/ConfluenceBridge.agda
