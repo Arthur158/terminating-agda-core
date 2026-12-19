@@ -248,11 +248,17 @@ A successful raw check alone does not provide finite data. The structural fragme
 
 [UnaryTermination](../src/Agda/Core/Metatheory/UnaryTermination.agda) uses the graph from a successful raw signature check. For an explicit list of unary definitions sharing one input datatype, `Group.Checked.certify` inspects every stored lambda body against the whole list. Success gives finite evaluation, including all output constructor fields, for every listed function on every finite input tree of that family. The output family may differ. `invoke` checks entry membership and recognizes a closed structural argument. `Run.Checked.certify` specializes the theorem to a singleton. This proof-level procedure leaves kernel acceptance unchanged.
 
-The body may return a structural expression, construct output data, bind a structural let, strip an annotation, split a variable, or call a listed function on a structural argument. Each call needs the exact caller, callee and matrix in the checked graph. The argument height and current frame establish matrix satisfaction. Recursion uses graph accessibility at the pair of scoped name and height, so a call can preserve height when the cycle decreases. Multiple arguments, higher-order inputs, calls outside the group and absurd branches remain outside this result.
+The body may return a structural expression, construct output data, bind a structural let, strip an annotation, split a variable, or call a listed function on a structural argument. Each call needs the exact caller, callee and matrix in the checked graph. The argument height and current frame establish matrix satisfaction. Recursion uses graph accessibility at the pair of scoped name and height, so a call can preserve height when the cycle decreases. Higher-order inputs, calls outside the group and absurd branches remain outside this result.
 
 [UnaryTerminationAudit](../src/Agda/Core/Metatheory/UnaryTerminationAudit.agda) certifies the stored `grow` function from the branching signature. For every numeral, a sufficient budget exists for the entire resulting tree. The audit checks two nested predecessor cases at every depth and rejects an unchanged self-call in this graph, a constructor from another family and a branch table with an absurd arm.
 
 [MutualTerminationAudit](../src/Agda/Core/Metatheory/MutualTerminationAudit.agda) certifies `copy n = visit n` and `visit (s n) = s (copy n)` with a zero base case. Both entry points terminate on every numeral. Either ordering of the group works. Omitting `visit` fails certification. Passing the entire successor back to `copy` instead of its field fails the raw termination check.
+
+### Termination of binary recursive definitions
+
+[BinaryTermination](../src/Agda/Core/Metatheory/BinaryTermination.agda) shares the structural traversal with the unary proof. Its `Group.Checked.certify` inspects an explicit group of two-lambda definitions. Each recursive call supplies two structural arguments from one family. The proof tracks the scoped name and both input heights, checks the full matrix in application order, and reconstructs both beta steps. Successful certification gives finite evaluation including output fields for every pair of finite inputs. The group must have uniform arity. Mixed arities, arbitrary argument counts and higher-order inputs remain open.
+
+[BinaryTerminationAudit](../src/Agda/Core/Metatheory/BinaryTerminationAudit.agda) proves totality of `keep x (s y) = keep x y` and `turn x (s y) = turn y x`, each returning x at zero. The first call decreases only the second argument. The second call has no strict diagonal, but composing its matrix with itself produces two strict parameter entries on the diagonal in the checked graph. The raw checker rejects `turn x (s y) = turn (s y) x`.
 
 ### From direct call certificates to descent
 
@@ -540,7 +546,9 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `ConstructorRankAudit.agda` | 136 | Nested reconstruction, automated case replay and fragment boundaries |
 | `FiniteCalls.agda` | 49 | Derive direct call support from a finite-data frame |
 | `FiniteCases.agda` | 225 | Homogeneous case expressions, branch lookup and finite substitutions |
-| `UnaryTermination.agda` | 259 | Certify groups of unary definitions by graph accessibility |
+| `UnaryTermination.agda` | 287 | Shared body traversal and unary group certification |
+| `BinaryTermination.agda` | 162 | Binary group certification using both argument heights |
+| `BinaryTerminationAudit.agda` | 142 | Second-argument descent, permutation and rejection of the pure swap |
 | `MutualTerminationAudit.agda` | 139 | Weak forward call, strict return and rejection of the unchanged cycle |
 | `UnaryTerminationAudit.agda` | 101 | Automatic certification of grow, nested matches and rejection tests |
 | `FiniteCallAudit.agda` | 76 | Accessibility for finite targets of the stored branching example |
