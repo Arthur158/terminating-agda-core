@@ -278,11 +278,13 @@ This remains a separate proof-level check. It requires a single input datatype t
 
 ### Different datatypes in the same call
 
-[FamilyShapes](../src/Agda/Core/Metatheory/FamilyShapes.agda) reads the head datatype of each visible function domain and constructor field from the scoped signature. A finite tree records the expected datatype at the root and recursively follows the constructor telescope. Each branch extends the environment with the field datatypes in telescope order. This checks constructor shape only. Parameters, indices and conversion are outside this check.
+[FamilyShapes](../src/Agda/Core/Metatheory/FamilyShapes.agda) uses `TypedSubstitution.run` to expose function types, parameter datatypes, constructor fields and case motives. Search uses depth 16 per head. The proof `tag-sound` gives a uniform evaluation to the reported datatype under every closing substitution. An unresolved head or exhausted budget can prevent certification. A finite tree records the expected datatype at the root and recursively follows the constructor telescope. Each branch extends the environment with the field datatypes in telescope order. This checks constructor shape only. Parameters, indices and conversion are outside this check.
 
-[MixedTermination](../src/Agda/Core/Metatheory/MixedTermination.agda) carries these expectations alongside the height vector. `Whole.certify` inspects every definition and `Whole.invoke` checks a closed argument list. A successful certificate gives finite evaluation including output fields for every fully applied call on matching finite inputs. The checker requires directly visible datatype heads for the arguments, structural argument expressions and variable case splits with a body for each arm. The earlier homogeneous path also supports inline case expressions in arguments. Higher-order arguments and general acceptance remain open.
+[MixedTermination](../src/Agda/Core/Metatheory/MixedTermination.agda) carries these expectations alongside the height vector. `Whole.certify` inspects every definition and `Whole.invoke` checks a closed argument list. A successful certificate gives finite evaluation including output fields for every fully applied call on matching finite inputs. Structural arguments may include nested cases. Each arm must have a body and produce the motive’s datatype. For a split in a recursive body, only a bare variable supplies a reconstruction equation. Other structural expressions supply their size row and finite constructor fields. Higher-order arguments and general acceptance remain open.
 
 [MixedTerminationAudit](../src/Agda/Core/Metatheory/MixedTerminationAudit.agda) certifies a traversal for every flag, natural counter and finite list of bits. The recursive call uses the head as the next flag, increases the counter and consumes the tail. The audit rejects swapped arguments, a natural in the list head, a bit in the tail and swapped variables at the recursive argument check.
+
+[InlineCaseAudit](../src/Agda/Core/Metatheory/InlineCaseAudit.agda) certifies a recursive call with an inline bit flip and a decreasing natural counter. The parameter type reduces by a let and the split uses an annotated counter. The audit checks a beta-reduced type and nested cases, rejects a bad scrutinee and a wrong result in a skipped arm, and leaves a type blocked on a variable unresolved.
 
 ### From direct call certificates to descent
 
@@ -572,9 +574,10 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `FiniteCases.agda` | 225 | Homogeneous case expressions, branch lookup and finite substitutions |
 | `UnaryTermination.agda` | 288 | Shared body traversal and unary group certification |
 | `BinaryTermination.agda` | 162 | Binary group certification using both argument heights |
-| `FamilyShapes.agda` | 150 | Datatype heads for function parameters and constructor telescopes |
-| `MixedTermination.agda` | 366 | Finite evaluation on heterogeneous argument lists |
-| `MixedTerminationAudit.agda` | 154 | Flag, growing counter, list descent and mismatched input rejection |
+| `FamilyShapes.agda` | 211 | Uniform datatype heads and inline case expressions |
+| `MixedTermination.agda` | 383 | Heterogeneous arguments and structural case splits |
+| `MixedTerminationAudit.agda` | 155 | Flag, growing counter, list descent and mismatched input rejection |
+| `InlineCaseAudit.agda` | 139 | Computed heads, nested cases and an inline recursive argument |
 | `SpineTermination.agda` | 260 | Mixed arities and automatic coverage of the scoped definition table |
 | `SpineTerminationAudit.agda` | 178 | Rectangular calls, zero arguments, three-step descent and saturation |
 | `BinaryTerminationAudit.agda` | 142 | Second-argument descent, permutation and rejection of the pure swap |
