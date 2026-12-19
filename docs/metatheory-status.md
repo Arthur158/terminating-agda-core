@@ -11,6 +11,8 @@ Every theorem status below distinguishes rigorously between:
 
 Small tooling tasks with independent checks are listed in [the delegation queue](delegable-tasks.md).
 
+See the [progress tracker](progress.md) for estimates by research area and changes since the previous proof batch.
+
 ## 1. Theorem Dependency Inventory
 
 | Property | Status | Module & Key Theorem | Remaining Dependencies |

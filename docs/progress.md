@@ -1,0 +1,31 @@
+# Agda Core progress tracker
+
+Baseline on 2026-12-19 at `73511b7` on `proofs/termination-spines`. The [theorem inventory](metatheory-status.md) records exact assumptions and counterexamples. These percentages estimate how much of each stated goal is covered. They are judgments with substantial uncertainty, especially for open research problems. They do not measure hours spent, remaining effort or parity with another system.
+
+## Current estimates
+
+| Area | Estimate | Evidence and remaining scope |
+|---|---:|---|
+| Syntax, weakening and substitution algebra | 95% | General structural laws are established. Keep coverage aligned with the full language. |
+| Reduction and confluence | 95% | Parallel reduction is confluent and connected to operational evaluation. Extend the bridges across all intended open judgments. |
+| Universes | 80% | Numeric conversion is covered. General symbolic levels and their constraints remain. |
+| Typing foundations | 55% | Public outputs have formation evidence. Generalize recursive validity, dependent substitution, preservation and principality for the repaired judgments. |
+| Conversion and unification | 60% | Stable comparisons and exact trace factorization work. Generalize typed transport, branch replay and conversion completeness. |
+| Verified type checker | 65% | Derivation production and fragment completeness work. Cover the full intended declarative system. |
+| Size-change graph mathematics | 95% | Graph accessibility is proved given a simulation. Maintain full coverage of the production graph invariants. |
+| Semantic termination of recursive programs | 35% | Automatic unary certification works on finite family inputs. Extend to mutual, multi-argument and higher-order programs and discharge the extra recognition step. |
+| Guarded productivity | 10% | Matrices track guards. Prove that every finite observation of accepted corecursive data terminates. |
+| Strong normalization | 10% | Finite evaluations and structural fragments are available. Prove every allowed reduction sequence of a well-typed term terminates in the intended calculus. |
+| Canonicity and consistency | 15% | Canonical-form lemmas cover selected heads. Establish general closed canonicity and exclude closed inhabitants of the empty type under explicit signature assumptions. |
+| Verified erasure and compilation | 75% | Conservative translation covers all accepted signatures through Core-Haskell. Generalize correctness of the optimizing path. |
+| Reflection and MetaAgda | 35% | Quotation and pass examples exist. Expand environment operations, declaration support and verified transformations. |
+
+## Reporting rules
+
+After each batch, update the estimates and append a dated entry with the revision, affected areas, old and new scores, signed percentage-point changes, supporting theorem or test and remaining limitations. Report the same changes to the user. Preserve earlier entries and explain any revised scope or correction. Use zero for unchanged coverage, including maintenance or a new example of an existing guarantee. Record decreases when evidence invalidates a claim.
+
+Count a general theorem only with usable premises. A fragment earns partial credit. Reserve 100% for verified coverage of the stated goal. Overlapping areas should not be added or averaged. In particular, proving one terminating execution does not establish strong normalization.
+
+## History
+
+- 2026-12-19 · `73511b7` · Baseline above, including the [unary termination audit](../src/Agda/Core/Metatheory/UnaryTerminationAudit.agda). No earlier comparable measurement.
