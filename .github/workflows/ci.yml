@@ -110,6 +110,7 @@ jobs:
             agda -i src src/Agda/Core/Metatheory/CoreHaskellCorrectness.agda
             agda -i src src/Agda/Core/Reflection.agda
             agda -i src src/Agda/Core/Reflection/CheckedAudit.agda
+            agda -i src src/Agda/Core/Reflection/DiscoverAudit.agda
             agda -i src src/Agda/Core/Reflection/InstallAudit.agda
             agda -i src src/Agda/Core/Reflection/RecordAudit.agda
             agda -i src src/Agda/Core/Reflection/ParameterAudit.agda
@@ -117,6 +118,7 @@ jobs:
             agda -i src src/Agda/Core/Reflection/GroupAudit.agda
             agda -i src src/Agda/Core/Reflection/PolyAudit.agda
             agda -i src src/Agda/Core/Reflection/IndexAudit.agda
+            agda -i src src/Agda/Core/Reflection/PatternAudit.agda
           '
 
   end-to-end-verification:

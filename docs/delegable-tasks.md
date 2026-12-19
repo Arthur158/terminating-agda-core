@@ -68,6 +68,12 @@ Write only `tools/check_reflection_links.py` and `tools/test_check_reflection_li
 
 Run `python3 tools/test_check_reflection_links.py` and `python3 tools/check_reflection_links.py .`. The latter should succeed on this checkout. Report discrepancies without editing the guide.
 
+## D06 · Check reflection audit paths in CI
+
+Allowed additions are `tools/check_reflection_ci.py` and `tools/test_check_reflection_ci.py`. Compare the set of `src/Agda/Core/Reflection/*Audit.agda` files with explicit `agda -i src` commands in `.github/workflows/ci.yml`. Match the full path. A metatheory audit can have the same basename. Report missing, duplicate and stale reflection checks, exiting nonzero on any discrepancy. Ignore comments. Include fixtures for each failure, a same-basename collision and a clean run.
+
+Run `python3 tools/test_check_reflection_ci.py` and `python3 tools/check_reflection_ci.py .`. Report failures without editing CI.
+
 ## Review before merging
 
 Check that the diff contains only the two allowed additions, including any untracked files. Repeat the fixture tests. An inventory or a passing import check cannot establish that theorem premises are satisfiable. Keep changes to theorem statements, proof assumptions, conversion rules, termination measures, extraction and acceptance criteria out of this queue.
