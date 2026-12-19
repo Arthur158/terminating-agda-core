@@ -22,6 +22,7 @@ Agda Core is an independently verifiable dependently typed kernel, optimizing co
 - **Proof status**. In Agda, [compileFull](src/Agda/Core/Metatheory/TotalCompiler.agda) preserves Core observations through Core-Haskell for every accepted signature. It retains all arguments and fields. The optimizing CLI still needs separate erasure evidence. [Proof status and audit](docs/metatheory-status.md) explain the checked subject reduction path and the repair of the Boolean index cast and the remaining open problems.
 - **Documentation**:
   - [Metatheory & Assumption Status](docs/metatheory-status.md)
+  - [Checking transformed definitions with MetaAgda](docs/checked-reflection.md)
   - [External Corpus Compatibility Matrix, Differential Testing & Benchmarks](docs/compatibility-matrix.md)
   - [Technical Reports (01–20)](docs/reports/README.md)
 

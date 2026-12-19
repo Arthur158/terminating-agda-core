@@ -20,15 +20,15 @@ Read [ResultTermination](../src/Agda/Core/Metatheory/ResultTermination.agda) fro
 |---|---|---|
 | Enumerate declarations and identify their bodies | [ScopeCheck](../src/Agda/Core/Checkers/ScopeCheck.agda) stores definition and termination tables in `WfFullSignature`. `W.enumerate` covers the names. | An axiom has no stored body. Restrict or interpret axioms. |
 | Accessible call graph | The termination certificate stores closure, the cycle test and coverage. [CertificateWidths](../src/Agda/Core/Metatheory/CertificateWidths.agda) recovers widths from the successful raw run. | Keep that run equality or carry widths explicitly. Graph accessibility still requires a simulation of calls. |
-| Correct edge and arity | [CheckedCalls](../src/Agda/Core/Metatheory/CheckedCalls.agda) recovers membership from a successful ordinary function-head check and transports it to the callee's stored arity. | Extract each such run from the enclosing checker. An arbitrary `TCApp` covers two subterms separately. The new lemma does not assume it contains a whole-spine edge. |
+| Correct edge and arity | [CheckedCalls](../src/Agda/Core/Metatheory/CheckedCalls.agda) recovers membership from a successful ordinary function-head check and transports it to the callee's stored arity. | [CallRuns](../src/Agda/Core/Metatheory/CallRuns.agda) extracts runs through leading lambdas, variable cases, ordinary branches and lets. Generalize to the remaining syntax. An arbitrary `TCApp` covers two subterms separately. The new lemma does not assume it contains a whole-spine edge. |
 | Semantic decrease | `FromCheck.plan` uses `invoke-edge` with the recovered edge, the runtime frame and the inductive hypothesis. | Supply `Args` for every substitution satisfying the frame. This includes exact saturation and finite data in the correct slots. |
 | Input, field and result families | [FamilyShapes](../src/Agda/Core/Metatheory/FamilyShapes.agda) uses bounded exposure and a uniform datatype head. | Ordinary typing allows function and level values, and families that depend on inputs. Provide interpretations for those values and prove substitution stability. |
 | Case evaluation | Existing plans handle finite scrutinees and ordinary branches. | Use typed reachability to exclude absurd arms and track the instantiated motive. |
 | Index agreement | [IndexedResults](../src/Agda/Core/Metatheory/IndexedResults.agda) combines tree evidence with successful preservation replay. | Prove preservation for the intended fragment. A matching datatype name alone does not establish indices. |
 
-## Next proof
+## Current extraction boundary
 
-Start with the call coverage pass on the original body. Recover successful checks of the named heads from traversal, retaining the actual guard, size environment and pattern equations. Test a direct call and a nested argument separately. Inlining can change the visible calls, so never transfer edges to a substituted term without checking the correspondence.
+[CallRunAudit](../src/Agda/Core/Metatheory/CallRunAudit.agda) extracts both recursive checks of walk from raw acceptance. The bound call uses the unknown guard, and the let body keeps its incoming guard. Both retain the predecessor evidence, including the shift under the let binder. The two plans still require realized arguments. The dispatcher bridge currently handles visible binary calls. Inlining can change the visible calls, so never transfer edges to a substituted term without checking the correspondence.
 
 The broader goal of strong normalization quantifies over reduction sequences. A finite result under this evaluator alone cannot establish that goal.
 

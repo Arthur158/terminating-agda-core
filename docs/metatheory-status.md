@@ -298,7 +298,7 @@ The stronger certificate is optional. It checks datatype heads and field shapes.
 
 ### Ordinary acceptance and result certification
 
-The [premise map](termination-acceptance.md) separates graph facts from value assumptions. A successful head check gives the edge needed by a semantic call plan once arguments are realized. The whole-signature proof still needs to recover those local runs. Closed let replay recovers one class of missed definitions. The acceptance audit rules out unrestricted constructor-tree output and unrestricted evaluation with axioms.
+The [premise map](termination-acceptance.md) separates graph facts from value assumptions. A successful head check gives the edge needed by a semantic call plan once arguments are realized. Raw acceptance now yields local runs on selected traversal paths, including both recursive sites of walk. Closed let replay recovers one class of missed definitions. The acceptance audit rules out unrestricted constructor-tree output and unrestricted evaluation with axioms.
 
 ### Recursive lets and dependent results
 
@@ -562,6 +562,10 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `CoreHaskellCorrectness.agda` | 423 | Unconditional scope-erasure round-trip, big-step simulation (`lowerToH-sim`), deep observable preservation (`lowerToH-preserves-obs`, `eTerm-to-core-haskell-preserves-obs`) |
 | `Normalization.agda` | 331 | Unconditional Tait reducibility normalization, adequacy & consistency for STLC + Gödel System T (`Bool`, `Nat`, `RedNat-elim`) + `⊥` |
 | `Reflection.agda` | 663 | Bidirectional MetaAgda (`quoteToRawMacro`, `unquoteFromRawMacro`, `simplifyAndUnquoteMacro`, `quoteDefinitionTC`, `quoteDefMacro`, `compileToCoreHaskell`, `runVerifiedPass`) |
+| `Reflection/Checked.agda` | 110 | [Checked revisions](checked-reflection.md), dependency registration and unquotation |
+| `Reflection/Queries.agda` | 83 | Closed inference, checking and conversion under a checked signature |
+| `Reflection/Compare.agda` | 21 | Compare the exact revision bodies in the source signature |
+| `Reflection/CheckedAudit.agda` | 140 | Live round trip, type and conversion tests, invalid source and recursive rejection |
 | `DeclarativeConversion.agda` | 267 | Declarative simultaneous parallel reduction (`ParRed`/`ParRed*`) & RST+η+`Prop` declarative conversion (`DConv*`) |
 | `DeclarativeUnification.agda` | 83 | Substitution-invariant declarative index constraints (`DeclEqTel`) & head conflicts (`DeclConflict`) |
 | `ParallelReduction.agda` | 936 | Unconditional `parRed-weaken`, `parRed-subst`, Takahashi `completeDev`, `parRed-triangle`, `parRed-diamond`, **Church-Rosser `parRed*-confluence`**, `declConflict-subst`, `declTermConflict-not-joinable` |
@@ -605,7 +609,9 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `CheckedCalls.agda` | 80 | Ordinary head check to graph membership and semantic call plan |
 | `LetReplay.agda` | 73 | Bounded substitution for nullary definitions with leading lets |
 | `AcceptanceAudit.agda` | 155 | Accepted level, stuck axiom application and automatic closed let recovery |
-| `LetCallAudit.agda` | 171 | Recursive let bindings, repeated use and independent descent |
+| `CallRuns.agda` | 178 | Extract checker runs from raw acceptance through definition tables, lambdas, branches and lets |
+| `CallRunAudit.agda` | 82 | Inner and outer recursive plans from the original walk check given realized arguments |
+| `LetCallAudit.agda` | 175 | Recursive let bindings, repeated use and independent descent |
 | `IndexedResults.agda` | 87 | Recover typed fields and index conversion paths from preserved evaluations |
 | `IndexedResultAudit.agda` | 159 | Dependent packing for every typed finite natural and wrong-index rejection |
 | `NestedCallAudit.agda` | 169 | Nested recursion, output mismatches and separate descent tests |
