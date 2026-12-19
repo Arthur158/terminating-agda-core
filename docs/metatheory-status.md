@@ -11,7 +11,7 @@ Every theorem status below distinguishes rigorously between:
 
 Small tooling tasks with independent checks are listed in [the delegation queue](delegable-tasks.md).
 
-For local Linux proof checks, run [scripts/agda-limited](../scripts/agda-limited) in place of `agda`. It serializes checks using the same wrapper file, runs one GHC capability and caps the heap at 4 GiB and the process address space at 8 GiB. It requires `flock` and `prlimit` from util-linux. Direct Agda commands, editor processes and other checkouts have independent memory budgets.
+For local Linux proof checks, run [scripts/agda-limited](../scripts/agda-limited) in place of `agda`. It serializes checks using the same wrapper file, runs one GHC capability and caps the heap at 5 GiB and the process address space at 8 GiB. It requires `flock` and `prlimit` from util-linux. Direct Agda commands, editor processes and other checkouts have independent memory budgets.
 
 ```sh
 scripts/agda-limited -i src src/Agda/Core/Metatheory/MixedTerminationAudit.agda
