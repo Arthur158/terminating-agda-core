@@ -294,7 +294,17 @@ For a nested call, `In.invoke-edge` checks the callee’s result family against 
 
 [NestedCallAudit](../src/Agda/Core/Metatheory/NestedCallAudit.agda) proves finite natural output for every pair of numerals in `nest x zero = x` and `nest x (s n) = nest (s (nest x n)) n`. The two relevant matrices occur in the accepted graph. Independently retaining the whole successor in either call fails raw termination checking. With the same frame and edge, asking for a bit instead of a natural fails result recognition. The audit also rejects an undersaturated inner call.
 
-The stronger certificate is optional. It checks datatype heads and field shapes. It does not establish equality of dependent indices or full subject reduction. Recognition uses the raw check budget for syntax depth and depth 16 for uniform head search. These bounds do not limit the inputs quantified over by the theorem. Higher-order calls and arbitrary recursive expressions in let bindings remain outside the fragment.
+The stronger certificate is optional. It checks datatype heads and field shapes. It does not establish equality of dependent indices or full subject reduction. Recognition uses the raw check budget for syntax depth and depth 16 for uniform head search. These bounds do not limit the inputs quantified over by the theorem. Higher-order calls remain outside the fragment.
+
+### Recursive lets and dependent results
+
+[LetCallAudit](../src/Agda/Core/Metatheory/LetCallAudit.agda) certifies `walk x (s n) = let y = walk x n in walk (s y) n` for all numeral pairs. The head proposed by `hint` must pass full inspection of the bound expression with the unknown guard. The body keeps the enclosing guard. The bound value supplies both a finite height and a family witness. The audit checks both edges, removes each decrease independently and tests repeated use of a closed let variable.
+
+[IndexedResults](../src/Agda/Core/Metatheory/IndexedResults.agda) relates the finite tree to the type of the original closed call. `At.connect` combines preservation with a reduction of the result type to a datatype. Evaluation determinism identifies the constructor and fields with those in the finite tree. `ReachableIndices.Family.recover` gives typed fields and a path of typed conversions from the constructor indices to the requested indices. This path need not be syntactic equality.
+
+`At.replay` uses the evaluation trace in a transparent finite tree. `At.check` and `infer` support opaque trees through bounded evaluation and typed replay. These procedures may fail. The general termination certificate alone does not establish type preservation for every call.
+
+[IndexedResultAudit](../src/Agda/Core/Metatheory/IndexedResultAudit.agda) proves the indexed result for `pack n = box n` at `Box n` for every closed, typed, finite natural input. It exercises inference, explicit checking and direct replay at one, and rejects `pack 1` at `Box 0`.
 
 ### From direct call certificates to descent to descent
 
@@ -587,7 +597,10 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `FamilyShapes.agda` | 211 | Uniform datatype heads and inline case expressions |
 | `MixedTermination.agda` | 383 | Heterogeneous arguments and structural case splits |
 | `MixedTerminationAudit.agda` | 155 | Flag, growing counter, list descent and mismatched input rejection |
-| `ResultTermination.agda` | 328 | Declared result families and nested calls with independent graph edges |
+| `ResultTermination.agda` | 347 | Declared result families, nested calls and recursive let bindings |
+| `LetCallAudit.agda` | 146 | Recursive let bindings, repeated use and independent descent |
+| `IndexedResults.agda` | 87 | Recover typed fields and index conversion paths from preserved evaluations |
+| `IndexedResultAudit.agda` | 159 | Dependent packing for every typed finite natural and wrong-index rejection |
 | `NestedCallAudit.agda` | 169 | Nested recursion, output mismatches and separate descent tests |
 | `InlineCaseAudit.agda` | 139 | Computed heads, nested cases and an inline recursive argument |
 | `SpineTermination.agda` | 260 | Mixed arities and automatic coverage of the scoped definition table |
