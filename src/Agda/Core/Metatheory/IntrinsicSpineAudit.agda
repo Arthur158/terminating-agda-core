@@ -5,6 +5,8 @@ open import Agda.Core.Raw
 open import Agda.Core.Syntax
 open import Agda.Core.Rules.Typing
 open import Agda.Core.Rules.Conversion using (CType; CTypeRefl)
+open import Agda.Core.Metatheory.CoreSubjectReduction using (HKLevel; HKSort; ReducesToHead; ReducesToHead-unique; ReducesTo-refl-Level; ReducesTo-refl-Sort)
+import Agda.Core.Metatheory.EquationConversion as C
 open import Agda.Core.Rules.Intrinsic
 open import Agda.Core.Checkers.ScopeCheck as SC
 open import Agda.Core.Checkers.TypeCheck using (checkType)
@@ -152,10 +154,18 @@ opaque
   @0 unchecked : CtxEmpty ⊢ TRecCon phantom no-fields ∶ recordConstructorType (sigRecs sig phantom) bad-param
   unchecked = TyRecCon {rn = phantom} {pars = bad-param} TyNil
 
+  @0 zero-head : ∀ {a} n (d : CtxEmpty ⊢ TLZero ∶ a) → S.Supports n d →
+    ReducesToHead CtxEmpty (unType a) HKLevel
+  zero-head zero _ ()
+  zero-head (suc n) TyLZero _ = ReducesTo-refl-Level
+  zero-head (suc n) (TyConv d CTypeRefl) h = zero-head n d h
+  zero-head (suc n) (TyConv d (CType _ ct)) (h , (_ , k) , _) =
+    C.head-safe ct k HKLevel (zero-head n d h)
+
   @0 no-sort : ∀ n (d : CtxEmpty ⊢ TLZero ∶ sortType levelSort) → S.Supports n d → ⊥
-  no-sort zero _ ()
-  no-sort (suc n) (TyConv d CTypeRefl) h = no-sort n d h
-  no-sort (suc n) (TyConv _ (CType _ _)) ()
+  no-sort n d h with ReducesToHead-unique {H₁ = HKLevel} {H₂ = HKSort}
+    (zero-head n d h) (levelSort , ReducesTo-refl-Sort)
+  ... | ()
 
   @0 hidden-rejected : ∀ n → S.Supports n unchecked → ⊥
   hidden-rejected zero ()
