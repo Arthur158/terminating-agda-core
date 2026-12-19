@@ -48,3 +48,39 @@ install p rev fresh = R.bindTC R.getContext λ where
     RAxiomDef → abort (report axiom)
     (RFunctionDef t) → generate p t fresh
   _ → abort "install requires a closed declaration context"
+
+open import Agda.Core.Reflection.Batch
+
+private
+  declareGroup : List R.Name → List R.Name → List R.Name → R.TC ⊤
+  declareGroup allNames [] [] = R.returnTC tt
+  declareGroup allNames (old ∷ os) (new ∷ ns) =
+    if any (R.primQNameEquality new) ns then abort "duplicate output name"
+    else R.bindTC (R.getType old) λ ty →
+      if any (λ ref → any (R.primQNameEquality ref) allNames) (collectTermRefs ty)
+      then abort "group type depends on a function being replaced"
+      else R.bindTC (R.declareDef
+        (R.arg (R.arg-info R.visible (R.modality R.relevant R.quantity-ω)) new) ty)
+        λ _ → declareGroup allNames os ns
+  declareGroup _ _ _ = abort "expected one fresh name per function"
+
+  defineGroup : QuoteEnv → UnquoteEnv → List R.Name → List R.Name → List RawDefEntry → R.TC ⊤
+  defineGroup env inv [] [] [] = R.returnTC tt
+  defineGroup env inv (old ∷ os) (new ∷ ns) (d ∷ ds) =
+    case rawDefBody d of λ where
+      RAxiomDef → abort (report axiom)
+      (RFunctionDef t) → R.bindTC (R.getDefinition old) λ where
+        (R.function cs) → case clauses env inv cs t of λ where
+          (Left msg) → abort msg
+          (Right body) → R.bindTC (R.defineFun new body) λ _ → defineGroup env inv os ns ds
+        _ → abort "expected a function"
+  defineGroup _ _ _ _ _ = abort "inconsistent function slots"
+
+-- Declare the whole block first. Redirect all calls, including back edges.
+installAll : (p : Program) → ∀ {fl f} → Batch p fl f → List R.Name → R.TC ⊤
+installAll p {f = f} _ fresh = R.bindTC R.getContext λ where
+  [] → let old = ueDefs (backward p)
+           inv = record (backward p) { ueDefs = fresh }
+       in R.bindTC (declareGroup old old fresh) λ _ →
+         defineGroup (forward p) inv old fresh (rawDefs (transform f (whole p)))
+  _ → abort "installAll requires a closed declaration context"
