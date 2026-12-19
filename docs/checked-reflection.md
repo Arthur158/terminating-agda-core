@@ -34,6 +34,35 @@ The audit checks the new code by quoting it again. It also checks field order us
 scripts/agda-limited -i src src/Agda/Core/Reflection/InstallAudit.agda
 ```
 
+## Parameterized datatypes
+
+[ParameterAudit](../src/Agda/Core/Reflection/ParameterAudit.agda) discovers and installs functions over concrete instances of datatypes with visible type parameters in Set. For example, these clauses are written in reverse constructor order.
+
+```agda
+data Option (A : Set) : Set where
+  absent : Option A
+  present : A → Option A
+
+toggle : Option Bit → Option Bit
+toggle (present x) = absent
+toggle absent = present high
+
+options : Program
+options = quoteProgram 64 toggle
+```
+
+Discovery reads the parameter count from the datatype declaration. It checks the domains and the corresponding hidden prefix of each constructor type. The constructor result must apply the original datatype to those same parameters in order. When a field is added, it shifts the indices of earlier binders. The audit checks the resulting field types of a two-parameter pair and evaluates a swap between different types.
+
+In constructor expressions the current Agda representation supplies hidden erased placeholders. Quotation consumes precisely the declared number of these placeholders. A visible argument, concrete syntax in a placeholder slot or an unknown payload is rejected. Constructor patterns already contain just the fields. Core receives the parameters through the datatype application, so the nullary constructor `absent` still has zero fields.
+
+Use `reflectIn options t` for another reflected term in this program. It reads the parameter counts from the discovered declarations. The manual `reflectTerm` entry point retains its original zero-parameter behavior. The lower-level `Quotation.reflectTerm` accepts a caller-supplied count function.
+
+This fragment supports closed specializations such as `Chain Bit → Steps`. Functions quantifying over a type, universe parameters, dependent parameters, indexed datatypes and parameterized records remain outside automatic discovery. A declaration with an index after the parameter prefix fails discovery. Run the tests with
+
+```sh
+scripts/agda-limited -i src src/Agda/Core/Reflection/ParameterAudit.agda
+```
+
 ## Records and projections
 
 [RecordAudit](../src/Agda/Core/Reflection/RecordAudit.agda) checks these two definitions against the same expected Core body.
@@ -96,6 +125,6 @@ For independent queries, instantiate [Queries](../src/Agda/Core/Reflection/Queri
 
 ## Current scope
 
-Automatic discovery handles ordinary functions over closed simple types with visible relevant arguments and unparameterized, unindexed datatypes in Set. It supports a single clause without patterns, a single variable argument and one flat constructor split with one clause per constructor. It matches clauses by constructor name and checks field counts and variable order. Nested patterns, multiple scrutinees, postulates and recursive records are outside this path. Installation also requires bodies supported by the unquoter. A transformed case that needs the extra Core scrutinee binder cannot in general reuse the original native telescope.
+Automatic discovery handles ordinary functions over closed simple types with visible relevant arguments and unindexed datatypes in Set with zero or more visible Set parameters. It supports a single clause without patterns, a single variable argument and one flat constructor split with one clause per constructor. It matches clauses by constructor name and checks field counts and variable order. Nested patterns, multiple scrutinees, postulates and recursive records are outside this path. Installation also requires bodies supported by the unquoter. A transformed case that needs the extra Core scrutinee binder cannot in general reuse the original native telescope.
 
 The manual library API remains available for explicitly mapped environments. Queries take closed terms. Neither API proves the reflection bridge faithful in general. An accepted revision establishes Core checks on both signatures. Use a separate comparison or a stronger proof when semantic preservation matters.
