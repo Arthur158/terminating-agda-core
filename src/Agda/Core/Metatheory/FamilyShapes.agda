@@ -3,7 +3,12 @@
 open import Agda.Core.Prelude
 open import Agda.Core.Name
 open import Agda.Core.Syntax
-open import Agda.Core.Metatheory.SpineReplay using (Same; backward; beta; annotation; local-let)
+open import Agda.Core.Metatheory.SpineReplay using (Same; backward; beta; annotation; local-let; open-case)
+open import Agda.Core.Reduce using (lookupBranch)
+open import Agda.Core.Metatheory.ErasedCorrectness using (⊥-elim)
+import Agda.Core.Metatheory.FiniteCases as FC
+import Agda.Core.Metatheory.TypedSubstitution as TS
+open import Agda.Core.Metatheory.AuditSupport using (fuel)
 open import Agda.Core.Metatheory.CoreSyntaxAlgebra using (lookupSubst-cons-there-c)
 open import Agda.Core.Metatheory.CoreMetatheory using (maxNat)
 open import Agda.Core.Metatheory.ErasureCorrectness using (EvalC; EvCDataCon)
@@ -22,16 +27,36 @@ private variable
   n : Nat
   a : Maybe NameData
 
--- Read only visible datatype heads. This is a shape check, not a
--- conversion test or a claim that the parameters and indices agree.
+-- Search depth limits recognition only. A successful result carries
+-- the same weak head under every closing substitution.
+@0 expose : (t : Term α) → Maybe (Σ[ w ∈ Term α ] TS.Uniform t w)
+expose = TS.run (fuel 16)
+
+@0 Head : Type α → NameData → Set
+Head {α = α} A d = Σ[ ps ∈ TermS α (dataParScope d) ] Σ[ ix ∈ TermS α (dataIxScope d) ]
+  TS.Uniform (unType A) (TData d ps ix)
+
+@0 view : (A : Type α) → Maybe (Σ[ d ∈ NameData ] Head A d)
+view (El _ t) with expose t
+... | Just (TData d ps ix , p) = Just (d , ps , ix , p)
+... | _ = Nothing
+
 @0 tag : Type α → Maybe NameData
-tag (El _ (TData d _ _)) = Just d
-tag _ = Nothing
+tag A = fst <$> view A
+
+@0 tag-sound : ∀ {d} (A : Type α) → tag A ≡ Just d → Head A d
+tag-sound A eq with view A | eq
+... | Just (d , p) | refl = p
+... | Nothing | ()
 
 @0 domain : Type α → Index → Maybe NameData
-domain (El _ (TPi _ _ A B)) Zero = tag A
-domain (El _ (TPi _ _ A B)) (Suc i) = domain B i
-domain _ _ = Nothing
+domain (El _ t) i with expose t
+... | Just (TPi _ _ A B , _) = select i A B
+  where
+    select : ∀ {@0 α x} → Index → Type α → Type (α ▸ x) → Maybe NameData
+    select Zero A B = tag A
+    select (Suc j) A B = domain B j
+... | _ = Nothing
 
 @0 slot : NameIn defScope → Index → Maybe NameData
 slot f = domain (fst (sigDefs sig f))
@@ -116,6 +141,29 @@ expect a (b , p) with same b a
 ... | Just refl = Just p
 ... | Nothing = Nothing
 
+-- Each arm must have the motive's head family after introducing the
+-- actual constructor fields. Lookup and evaluation use the same body.
+@0 Arms : ∀ {d} {cs : RScope (NameDataCon d)} → Env α → Maybe NameData → Branches α d cs → Set
+Arms {d = d} {cs} δ a bs = ∀ (c : NameDataCon d) → FC.Member c cs →
+  Σ[ rf ∈ Singleton (dataFieldScope c) ] Σ[ b ∈ Term (_ ◂▸ dataFieldScope c) ]
+    (lookupBranch bs c ≡ Just (rf , b)) × Expr (push δ (fields c)) a b
+
+@0 prepend-arm : ∀ {d} {cs : RScope (NameDataCon d)} {δ : Env α} {a}
+  (h : NameDataCon d) (r : Singleton (dataFieldScope h)) (b : Term (α ◂▸ dataFieldScope h))
+  (bs : Branches α d cs) → Expr (push δ (fields h)) a b → Arms δ a bs →
+  Arms δ a (BsCons (BBranch (sing h) r b) bs)
+prepend-arm h r b bs p rest c member with decNamesInR h c
+... | True ⟨ refl ⟩ = r , b , refl , p
+... | False ⟨ neq ⟩ = rest c (FC.Family.skip _ neq member)
+
+@0 match : ∀ {d x r} {δ : Env α} (e : Term α) (bs : Branches α d (AllNameCon d))
+  (m : Type (α ◂▸ dataIxScope d ▸ x)) → Expr δ (Just d) e → Arms δ (tag m) bs →
+  Expr δ (tag m) (TCase {x = x} d r e bs m)
+match {x = x} {r} e bs m p arms θ ρ with p θ ρ
+... | n , node {c = c} {ts} ev kids with arms c (FC.present c)
+... | rf , b , hit , q = rewind (open-case {x = x} {r = r} {m = m} {bs = bs} θ e c ev hit)
+  (q (extSubst θ ts) (enter {θ = θ} (fields c) ts ρ kids))
+
 opaque
   unfolding RScope
   mutual
@@ -137,7 +185,20 @@ opaque
       h , q ← infer (add {x = x} a δ) b
       Just (h , λ θ ρ → rewind (beta θ b (substTerm θ e))
         (q (θ ▹ x ↦ substTerm θ e) (extend {θ = θ} {x = x} ρ (p θ ρ))))
+    infer δ (TCase {x = x} d r e bs m) = do
+      p ← infer δ e >>= expect {δ = δ} {e = e} (Just d)
+      arms ← check-arms δ (tag m) bs
+      Just (tag m , match {x = x} {r = r} {δ = δ} e bs m p arms)
     infer _ _ = Nothing
+
+    @0 check-arms : ∀ {d} {cs : RScope (NameDataCon d)} (δ : Env α) (a : Maybe NameData)
+      (bs : Branches α d cs) → Maybe (Arms δ a bs)
+    check-arms δ a BsNil = Just (λ c i → ⊥-elim (FC.Family.absent _ i))
+    check-arms δ a (BsCons (BAbsurd _ _) _) = Nothing
+    check-arms δ a (BsCons (BBranch (sing h) r b) bs) = do
+      let δ′ = push δ (fields h)
+      p ← infer δ′ b >>= expect {δ = δ′} {e = b} a
+      prepend-arm {δ = δ} {a = a} h r b bs p <$> check-arms δ a bs
 
     @0 check-fields : (δ : Env α) (tel : Telescope γ β) (es : TermS α β) → Maybe (Fields δ tel es)
     check-fields δ EmptyTel TSNil = Just (λ θ ρ → zero , nil)

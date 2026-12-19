@@ -13,6 +13,7 @@ open import Agda.Core.Metatheory.CheckerCompleteness using (_≤F_)
 import Agda.Core.Metatheory.ConstructorRanks as H
 import Agda.Core.Metatheory.FiniteInputs as FI
 import Agda.Core.Metatheory.MixedTermination as U
+import Agda.Core.Metatheory.TypedSubstitution as TS
 
 module Agda.Core.Metatheory.MixedTerminationAudit where
 
@@ -85,7 +86,7 @@ module @0 D = C.B.D
 
 opaque
   unfolding ScopeThings RScope ScopeCheckThings SC.listToRScope sig checked walk B N L off on z s empty′ more
-    extScope extendSizeEnvR lookupSizeEnv rScopeVars D.lookupTag D.push D.infer D.inspect D.check-fields
+    extScope extendSizeEnvR lookupSizeEnv rScopeVars D.lookupTag D.push D.infer D.inspect D.check-fields D.check-arms TS.run
 
   @0 certified : C.Total
   certified = extract (maybe (Left "mixed group not recognized") Right C.certify) tt
