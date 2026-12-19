@@ -152,9 +152,17 @@ The extracted workers now check data and record parameters, both parts of an exp
 
 [IntrinsicConstructors](../src/Agda/Core/Metatheory/IntrinsicConstructors.agda) reconstructs the type of a constructor application. Parameters instantiate the declaration context, fields instantiate its extension, and the index proof is transported through both. The weakened index telescope loses exactly the field extension. Both records and datatypes require a stable declaration sort. Indexed constructors also require typed, stable index expressions in the original declaration context. These premises are shared across uses. The result type’s formation is derived.
 
-[StructuralSubstitution](../src/Agda/Core/Metatheory/StructuralSubstitution.agda) recursively derives intrinsic stability from a raw typing derivation and `Supports`. It covers variables, levels, universes, primitives, literals, annotations, reflexive casts, data and record types and constructors. The depth counts typing nodes, and implicit parameters must supply a smaller supported typing derivation. The predicate excludes global definitions, lambdas, Pi types, applications, lets, case splits, projections and non-reflexive conversion rules. The separate let-law and contraction theorems remain available. No theorem here asserts that every checker result satisfies `Supports`.
+[StructuralSubstitution](../src/Agda/Core/Metatheory/StructuralSubstitution.agda) recursively derives intrinsic stability from a raw typing derivation and `Supports`. It covers variables, levels, universes, primitives, literals, annotations, data and record types and constructors, definitions with formation evidence, dependent applications and supported casts. The depth counts typing nodes, including hidden parameter derivations. Lambda and Pi introduction, lets, case splits and projections remain outside this predicate. The separate let-law and contraction theorems remain available. No theorem here asserts that every checker result satisfies `Supports`.
 
 [IntrinsicSpineAudit](../src/Agda/Core/Metatheory/IntrinsicSpineAudit.agda) checks a signature with `k (x y : A) : D A x`. After specializing A to Level, arbitrary intrinsically typed x and y in any target context yield a result at index x. The checker accepts the expected index, rejects a different one and accepts the corresponding swapped example. A nullary record with a malformed hidden type parameter has a raw derivation but cannot satisfy `Supports` at any depth.
+
+### Operational conversion under substitution
+
+[EquationConversion](../src/Agda/Core/Metatheory/EquationConversion.agda) transports supported level, sort, type, type head, term and spine comparisons. The substitution must respect local definitions by inlining them or retaining their equations. This requirement survives lifting under an ordinary binder. The conversion proof alone needs no image typing. Each reduction must reach a substitution-stable weak head, and neutral comparisons require identical endpoints. Determinism gives head preservation in open contexts for supported type head comparisons. This proves transport of derivations. Whether the conversion algorithm rediscovers them remains open.
+
+[IntrinsicApplication](../src/Agda/Core/Metatheory/IntrinsicApplication.agda) extends the typed environment with the argument to derive formation of the instantiated codomain. Structural substitution requires supported formation under the binder, which still excludes a bare type variable. For a cast it requires supported target formation and conversion evidence.
+
+[IntrinsicApplicationAudit](../src/Agda/Core/Metatheory/IntrinsicApplicationAudit.agda) checks application of a variable of type (l : Level) → Set l to the successor of zero, an annotated type cast and a two-sided comparison after inlining a let. It also proves that reduction to a stuck variable falls outside the current sufficient conditions.
 
 ### Checker completeness and recursive certificates
 
@@ -701,8 +709,11 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `IntrinsicLets.agda` | 227 | Equation-respecting environments, composition, contraction and type aliases |
 | `IntrinsicSpines.agda` | 83 | Dependent argument transport and simultaneous instantiation |
 | `IntrinsicConstructors.agda` | 163 | Data and record formation from declaration evidence |
-| `StructuralSubstitution.agda` | 125 | Mutual derivation of stability for terms and arguments |
-| `IntrinsicSpineAudit.agda` | 162 | Indexed constructor, record and malformed hidden parameter |
+| `EquationConversion.agda` | 250 | Operational conversion under let equations |
+| `IntrinsicApplication.agda` | 96 | Formation of dependent application results |
+| `IntrinsicApplicationAudit.agda` | 83 | Dependent application and cast boundaries |
+| `StructuralSubstitution.agda` | 191 | Mutual derivation of stability for terms and arguments |
+| `IntrinsicSpineAudit.agda` | 172 | Indexed constructor, record and malformed hidden parameter |
 | `IntrinsicLetAudit.agda` | 136 | Retained and inlined aliases, incompatible same-universe replacement and open annotation |
 | `IntrinsicContraction.agda` | 66 | Closed beta and let contraction with dependent examples |
 | `IntrinsicReduction.agda` | 87 | Certification of all definition entries and preservation on validated traces |
