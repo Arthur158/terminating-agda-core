@@ -54,6 +54,25 @@ private variable
             {- Part 1: Environment Substitution Relation (`EnvSubstRel`) -}
 ---------------------------------------------------------------------------------------------------
 
+-- Inline the equation or keep a variable whose definition is its image.
+@0 Link : Context β → (@0 w : Name) → Term β → Term β → Set
+Link {β} Δ w u v = Either (u ≡ v)
+  (Σ[ j ∈ (w ∈ β) ] (u ≡ TVar (⟨ w ⟩ j)) × (lookupLet Δ j ≡ Just v))
+
+@0 Law : (σ : α ⇒ β) → Context α → Context β → Set
+Law {α} σ Γ Δ = ∀ {@0 w} (k : w ∈ α) (v : Term α) → lookupLet Γ k ≡ Just v →
+  Link Δ w (lookupSubst σ w k) (substTerm σ v)
+
+@0 from-context : ∀ {σ : α ⇒ β} {Γ Δ} → CtxSubst σ Γ Δ → Law σ Γ Δ
+from-context {Δ = Δ} cs k v eq with substLet cs (ctxWk-refl Δ) k v eq
+... | Left p = Left (trans (sym (weakenTerm-id _)) (trans p (weakenTerm-id _)))
+... | Right (j , p , q) = Right (j , trans (sym (weakenTerm-id _)) p , trans q (cong Just (weakenTerm-id _)))
+
+record Equations (σ : α ⇒ β) (Γ : Context α) (Δ : Context β) : Set where
+  constructor equations
+  field
+    @0 holds : Law σ Γ Δ
+
 data EnvSubstRel {α β : Scope Name} (σ : α ⇒ β)
   : {@0 γ₁ γ₂ : Scope Name} → Environment α γ₁ → Environment β γ₂ → (γ₁ ⇒ γ₂) → Set where
   ESRNil  : EnvSubstRel σ EnvNil EnvNil σ
@@ -467,15 +486,15 @@ opaque
             extendEnvironment extendEnvironmentAux
 
   -- | Theorem 3.1 (UNCONDITIONAL, 0 assumptions, 0 postulates):
-  --   Every Krivine `step` in `Γ` is simulated by 0 or 1 `step` in `Δ` under ANY repaired `CtxSubst σ Γ Δ`!
-  @0 step-subst
+  --   Every Krivine `step` in `Γ` is simulated by 0 or 1 `step` in `Δ` under any `Equations σ Γ Δ`!
+  @0 step-equations
     : ∀ {σ : α ⇒ β} {Γ : Context α} {Δ : Context β} {rsig : Singleton sig}
         {s₁ s₁' : State α} {s₂ : State β}
-    → CtxSubst σ Γ Δ
+    → Equations σ Γ Δ
     → StateSubstRel σ s₁ s₂
     → step Γ rsig s₁ ≡ Just s₁'
     → StepSubstOutcome σ Δ rsig s₁' s₂
-  step-subst {σ = σ} {Γ = Γ} {Δ = Δ} {rsig = rsig} cs (MkStateSubst {e₁ = e₁} {e₂ = e₂} {τ = τ} {v = TVar (⟨ w ⟩ k)} {st = st} esr) eqStep
+  step-equations {σ = σ} {Γ = Γ} {Δ = Δ} {rsig = rsig} cs (MkStateSubst {e₁ = e₁} {e₂ = e₂} {τ = τ} {v = TVar (⟨ w ⟩ k)} {st = st} esr) eqStep
     with lookupEnvironment e₁ k in eqEnv
   ... | Right v' with just-inj eqStep
   ...   | refl =
@@ -484,81 +503,74 @@ opaque
                 (trans (cong (λ t → step Δ rsig (MkState e₂ t (substStack τ st))) eqSub)
                        (cong (stepVarEnv Δ e₂ (substStack τ st)) eqEnv₂))
                 (MkStateSubst esr)
-  step-subst {σ = σ} {Γ = Γ} {Δ = Δ} {rsig = rsig} cs (MkStateSubst {e₁ = e₁} {e₂ = e₂} {τ = τ} {v = TVar (⟨ w ⟩ k)} {st = st} esr) eqStep
+  step-equations {σ = σ} {Γ = Γ} {Δ = Δ} {rsig = rsig} cs (MkStateSubst {e₁ = e₁} {e₂ = e₂} {τ = τ} {v = TVar (⟨ w ⟩ k)} {st = st} esr) eqStep
     | Left k₀ with lookupLet Γ k₀ in eqLet
   ... | Nothing with eqStep
   ...   | ()
-  step-subst {σ = σ} {Γ = Γ} {Δ = Δ} {rsig = rsig} cs (MkStateSubst {e₁ = e₁} {e₂ = e₂} {τ = τ} {v = TVar (⟨ w ⟩ k)} {st = st} esr) eqStep
+  step-equations {σ = σ} {Γ = Γ} {Δ = Δ} {rsig = rsig} cs (MkStateSubst {e₁ = e₁} {e₂ = e₂} {τ = τ} {v = TVar (⟨ w ⟩ k)} {st = st} esr) eqStep
     | Left k₀ | Just body with just-inj eqStep
   ...   | refl =
       let eqSub : lookupSubst τ w k ≡ weakenTerm (envToSub e₂) (lookupSubst σ w k₀)
           eqSub = envSubst-lookup-left esr k k₀ eqEnv
           eqBody : substTerm τ (weakenTerm (envToSub e₁) body) ≡ weakenTerm (envToSub e₂) (substTerm σ body)
           eqBody = envSubst-envToSub esr body
-      in case substLet cs (ctxWk-refl Δ) k₀ body eqLet of λ where
+      in case Equations.holds cs k₀ body eqLet of λ where
            (Left eqInline) →
-             let eqInline' : lookupSubst σ w k₀ ≡ substTerm σ body
-                 eqInline' = trans (sym (weakenTerm-id (lookupSubst σ w k₀)))
-                                   (trans eqInline (weakenTerm-id (substTerm σ body)))
-                 eqFocus : lookupSubst τ w k ≡ substTerm τ (weakenTerm (envToSub e₁) body)
-                 eqFocus = trans eqSub (trans (cong (weakenTerm (envToSub e₂)) eqInline') (sym eqBody))
+             let eqFocus : lookupSubst τ w k ≡ substTerm τ (weakenTerm (envToSub e₁) body)
+                 eqFocus = trans eqSub (trans (cong (weakenTerm (envToSub e₂)) eqInline) (sym eqBody))
              in SSOZero (transport (λ t → StateSubstRel σ (MkState e₁ (weakenTerm (envToSub e₁) body) st) (MkState e₂ t (substStack τ st)))
                                    (sym eqFocus)
                                    (MkStateSubst esr))
            (Right (j , (eqVar , eqLetΔ))) →
-             let eqVar' : lookupSubst σ w k₀ ≡ TVar (⟨ w ⟩ j)
-                 eqVar' = trans (sym (weakenTerm-id (lookupSubst σ w k₀))) eqVar
-                 eqLetΔ' : lookupLet Δ j ≡ Just (substTerm σ body)
-                 eqLetΔ' = trans eqLetΔ (cong Just (weakenTerm-id (substTerm σ body)))
-                 eqFocus : lookupSubst τ w k ≡ TVar (⟨ w ⟩ coerce (envToSub e₂) j)
-                 eqFocus = trans eqSub (cong (weakenTerm (envToSub e₂)) eqVar')
+             let eqFocus : lookupSubst τ w k ≡ TVar (⟨ w ⟩ coerce (envToSub e₂) j)
+                 eqFocus = trans eqSub (cong (weakenTerm (envToSub e₂)) eqVar)
              in SSOOne (MkState e₂ (substTerm τ (weakenTerm (envToSub e₁) body)) (substStack τ st))
                        (trans (cong (λ t → step Δ rsig (MkState e₂ t (substStack τ st))) eqFocus)
                               (trans (cong (stepVarEnv Δ e₂ (substStack τ st)) (lookupEnvironment-envToSub e₂ j))
-                                     (trans (cong (stepVarLet e₂ (substStack τ st)) eqLetΔ')
+                                     (trans (cong (stepVarLet e₂ (substStack τ st)) eqLetΔ)
                                             (cong (λ t → Just (MkState e₂ t (substStack τ st))) (sym eqBody)))))
                        (MkStateSubst esr)
-  step-subst _ (MkStateSubst {v = TApp _ _} esr) refl =
+  step-equations _ (MkStateSubst {v = TApp _ _} esr) refl =
     SSOOne _ refl (MkStateSubst esr)
-  step-subst _ (MkStateSubst {v = TProj _ _} esr) refl =
+  step-equations _ (MkStateSubst {v = TProj _ _} esr) refl =
     SSOOne _ refl (MkStateSubst esr)
-  step-subst _ (MkStateSubst {v = TCase _ _ _ _ _} esr) refl =
+  step-equations _ (MkStateSubst {v = TCase _ _ _ _ _} esr) refl =
     SSOOne _ refl (MkStateSubst esr)
-  step-subst _ (MkStateSubst {e₂ = e₂} {τ = τ} {v = TLam x b} {st = FApp w ∷ st} esr) refl =
+  step-equations _ (MkStateSubst {e₂ = e₂} {τ = τ} {v = TLam x b} {st = FApp w ∷ st} esr) refl =
     SSOOne (MkState (e₂ , x ↦ substTerm τ w) (substTerm (liftBindSubst {x = x} {y = x} τ) b)
                     (substStack (liftBindSubst {x = x} {y = x} τ) (weakenStack (subBindDrop {y = x} subRefl) st)))
            (cong (λ s → Just (MkState (e₂ , x ↦ substTerm τ w) (substTerm (liftBindSubst {x = x} {y = x} τ) b) s))
                  (sym (substStack-weaken-lift {w = x} τ st)))
            (MkStateSubst (ESRCons esr x w))
-  step-subst _ (MkStateSubst {v = TLam _ _} {st = []} _) ()
-  step-subst _ (MkStateSubst {v = TLam _ _} {st = FProj _ ∷ _} _) ()
-  step-subst _ (MkStateSubst {v = TLam _ _} {st = FCase _ _ _ _ ∷ _} _) ()
-  step-subst _ (MkStateSubst {e₂ = e₂} {τ = τ} {v = TLet x u w} {st = st} esr) refl =
+  step-equations _ (MkStateSubst {v = TLam _ _} {st = []} _) ()
+  step-equations _ (MkStateSubst {v = TLam _ _} {st = FProj _ ∷ _} _) ()
+  step-equations _ (MkStateSubst {v = TLam _ _} {st = FCase _ _ _ _ ∷ _} _) ()
+  step-equations _ (MkStateSubst {e₂ = e₂} {τ = τ} {v = TLet x u w} {st = st} esr) refl =
     SSOOne (MkState (e₂ , x ↦ substTerm τ u) (substTerm (liftBindSubst {x = x} {y = x} τ) w)
                     (substStack (liftBindSubst {x = x} {y = x} τ) (weakenStack (subBindDrop {y = x} subRefl) st)))
            (cong (λ s → Just (MkState (e₂ , x ↦ substTerm τ u) (substTerm (liftBindSubst {x = x} {y = x} τ) w) s))
                  (sym (substStack-weaken-lift {w = x} τ st)))
            (MkStateSubst (ESRCons esr x u))
-  step-subst {rsig = sing sig} _ (MkStateSubst {e₂ = e₂} {τ = τ} {v = TDef f} {st = st} esr) eqStep
+  step-equations {rsig = sing sig} _ (MkStateSubst {e₂ = e₂} {τ = τ} {v = TDef f} {st = st} esr) eqStep
     with getBody sig f in eqDef
   ... | Nothing with eqStep
   ...   | ()
-  step-subst {rsig = sing sig} _ (MkStateSubst {e₂ = e₂} {τ = τ} {v = TDef f} {st = st} esr) eqStep
+  step-equations {rsig = sing sig} _ (MkStateSubst {e₂ = e₂} {τ = τ} {v = TDef f} {st = st} esr) eqStep
     | Just body with just-inj eqStep
   ...   | refl =
       SSOOne (MkState e₂ (substTerm τ (weakenTerm subEmpty body)) (substStack τ st))
              (trans (cong (stepDefBody e₂ (substStack τ st)) eqDef)
                     (cong (λ t → Just (MkState e₂ t (substStack τ st))) (sym (substTerm-closed-weaken τ body))))
              (MkStateSubst esr)
-  step-subst _ (MkStateSubst {e₁ = e₁} {e₂ = e₂} {τ = τ} {v = TDataCon {d = d'} c vs} {st = FCase d r bs m ∷ st} esr) eqStep
+  step-equations _ (MkStateSubst {e₁ = e₁} {e₂ = e₂} {τ = τ} {v = TDataCon {d = d'} c vs} {st = FCase d r bs m ∷ st} esr) eqStep
     with decNamesIn d' d in eqDec
   ... | False ⟨ _ ⟩ with eqStep
   ...   | ()
-  step-subst _ (MkStateSubst {e₁ = e₁} {e₂ = e₂} {τ = τ} {v = TDataCon {d = d'} c vs} {st = FCase d r bs m ∷ st} esr) eqStep
+  step-equations _ (MkStateSubst {e₁ = e₁} {e₂ = e₂} {τ = τ} {v = TDataCon {d = d'} c vs} {st = FCase d r bs m ∷ st} esr) eqStep
     | True ⟨ refl ⟩ with lookupBranch bs c in eqBr
   ... | Nothing with eqStep
   ...   | ()
-  step-subst _ (MkStateSubst {e₁ = e₁} {e₂ = e₂} {τ = τ} {v = TDataCon {d = d'} c vs} {st = FCase d r bs m ∷ st} esr) eqStep
+  step-equations _ (MkStateSubst {e₁ = e₁} {e₂ = e₂} {τ = τ} {v = TDataCon {d = d'} c vs} {st = FCase d r bs m ∷ st} esr) eqStep
     | True ⟨ refl ⟩ | Just (rf , body) with just-inj eqStep
   ...   | refl =
       let eqSing₁ : singTermS vs ≡ rf
@@ -577,35 +589,35 @@ opaque
                                  (cong (λ s → Just (MkState (extendEnvironment (substTermS τ vs) e₂) (substTerm (substExtScopeKeep rf τ) body) s))
                                        (sym (substStack-weaken-ext rf τ st))))
       in SSOOne _ eqStepΔ (MkStateSubst esrExt)
-  step-subst _ (MkStateSubst {v = TDataCon _ _} {st = []} _) ()
-  step-subst _ (MkStateSubst {v = TDataCon _ _} {st = FApp _ ∷ _} _) ()
-  step-subst _ (MkStateSubst {v = TDataCon _ _} {st = FProj _ ∷ _} _) ()
-  step-subst _ (MkStateSubst {e₂ = e₂} {τ = τ} {v = TRecCon rn' args} {st = FProj {rn = rn} f ∷ st} esr) eqStep
+  step-equations _ (MkStateSubst {v = TDataCon _ _} {st = []} _) ()
+  step-equations _ (MkStateSubst {v = TDataCon _ _} {st = FApp _ ∷ _} _) ()
+  step-equations _ (MkStateSubst {v = TDataCon _ _} {st = FProj _ ∷ _} _) ()
+  step-equations _ (MkStateSubst {e₂ = e₂} {τ = τ} {v = TRecCon rn' args} {st = FProj {rn = rn} f ∷ st} esr) eqStep
     with decNamesIn rn' rn in eqDec
   ... | False ⟨ _ ⟩ with eqStep
   ...   | ()
-  step-subst _ (MkStateSubst {e₂ = e₂} {τ = τ} {v = TRecCon rn' args} {st = FProj {rn = rn} f ∷ st} esr) eqStep
+  step-equations _ (MkStateSubst {e₂ = e₂} {τ = τ} {v = TRecCon rn' args} {st = FProj {rn = rn} f ∷ st} esr) eqStep
     | True ⟨ refl ⟩ with just-inj eqStep
   ...   | refl =
       SSOOne (MkState e₂ (substTerm τ (lookupNameRinTermS args f)) (substStack τ st))
              (trans (cong (stepProjDec e₂ (substTermS τ args) f (substStack τ st)) eqDec)
                     (cong (λ t → Just (MkState e₂ t (substStack τ st))) (lookupNameRinTermS-subst τ args f)))
              (MkStateSubst esr)
-  step-subst _ (MkStateSubst {v = TRecCon _ _} {st = []} _) ()
-  step-subst _ (MkStateSubst {v = TRecCon _ _} {st = FApp _ ∷ _} _) ()
-  step-subst _ (MkStateSubst {v = TRecCon _ _} {st = FCase _ _ _ _ ∷ _} _) ()
-  step-subst _ (MkStateSubst {v = TAnn _ _} esr) refl =
+  step-equations _ (MkStateSubst {v = TRecCon _ _} {st = []} _) ()
+  step-equations _ (MkStateSubst {v = TRecCon _ _} {st = FApp _ ∷ _} _) ()
+  step-equations _ (MkStateSubst {v = TRecCon _ _} {st = FCase _ _ _ _ ∷ _} _) ()
+  step-equations _ (MkStateSubst {v = TAnn _ _} esr) refl =
     SSOOne _ refl (MkStateSubst esr)
-  step-subst _ (MkStateSubst {v = TData _ _ _} _) ()
-  step-subst _ (MkStateSubst {v = TRec _ _} _) ()
-  step-subst _ (MkStateSubst {v = TPi _ _ _ _} _) ()
-  step-subst _ (MkStateSubst {v = TSort _} _) ()
-  step-subst _ (MkStateSubst {v = TLevel} _) ()
-  step-subst _ (MkStateSubst {v = TLZero} _) ()
-  step-subst _ (MkStateSubst {v = TLSuc _} _) ()
-  step-subst _ (MkStateSubst {v = TLMax _ _} _) ()
-  step-subst _ (MkStateSubst {v = TPrimTy _} _) ()
-  step-subst _ (MkStateSubst {v = TLit _} _) ()
+  step-equations _ (MkStateSubst {v = TData _ _ _} _) ()
+  step-equations _ (MkStateSubst {v = TRec _ _} _) ()
+  step-equations _ (MkStateSubst {v = TPi _ _ _ _} _) ()
+  step-equations _ (MkStateSubst {v = TSort _} _) ()
+  step-equations _ (MkStateSubst {v = TLevel} _) ()
+  step-equations _ (MkStateSubst {v = TLZero} _) ()
+  step-equations _ (MkStateSubst {v = TLSuc _} _) ()
+  step-equations _ (MkStateSubst {v = TLMax _ _} _) ()
+  step-equations _ (MkStateSubst {v = TPrimTy _} _) ()
+  step-equations _ (MkStateSubst {v = TLit _} _) ()
 
   -- | Key Final-State Lemma: if a stuck Krivine state `s₁` unstates to a stable WHNF `w`,
   --   then `stack s₁ ≡ []` AND `focus s₁` is ALREADY a stable WHNF!
@@ -651,23 +663,23 @@ opaque
   stuck-whnf-focus {v₁ = TLit _}        {st₁ = []} _ _ = refl , tt
 
   -- | Theorem 3.2 (UNCONDITIONAL Multi-Step Krivine Simulation for ALL Stable WHNFs!):
-  @0 reduceState-subst-whnf
+  @0 reduceState-equations
     : ∀ {σ : α ⇒ β} {Γ : Context α} {Δ : Context β} {rsig : Singleton sig}
         (fl : Fuel) {s₁ : State α} {s₂ : State β} {w : Term α}
-    → CtxSubst σ Γ Δ
+    → Equations σ Γ Δ
     → StateSubstRel σ s₁ s₂
     → reduceState Γ rsig s₁ {{fl}} ≡ Just w
     → IsStableWHNF w
     → ∃[ fl' ∈ Fuel ] reduceState Δ rsig s₂ {{fl'}} ≡ Just (substTerm σ w)
-  reduceState-subst-whnf None _ _ () _
-  reduceState-subst-whnf {Γ = Γ} {Δ = Δ} {rsig = rsig} (More {{fl}}) {s₁ = s₁} {s₂ = s₂} {w = w} cs rel eqRed hWhnf
+  reduceState-equations None _ _ () _
+  reduceState-equations {Γ = Γ} {Δ = Δ} {rsig = rsig} (More {{fl}}) {s₁ = s₁} {s₂ = s₂} {w = w} cs rel eqRed hWhnf
     with step Γ rsig s₁ in eqSt
-  ... | Just s₁' with step-subst cs rel eqSt
-  ...   | SSOZero rel' = reduceState-subst-whnf fl cs rel' eqRed hWhnf
-  ...   | SSOOne s₂' eqStΔ rel' with reduceState-subst-whnf fl cs rel' eqRed hWhnf
+  ... | Just s₁' with step-equations cs rel eqSt
+  ...   | SSOZero rel' = reduceState-equations fl cs rel' eqRed hWhnf
+  ...   | SSOOne s₂' eqStΔ rel' with reduceState-equations fl cs rel' eqRed hWhnf
   ...     | fl' ⟨ eqRedΔ ⟩ =
       More {{fl'}} ⟨ trans (cong (λ m → reduceStep Δ rsig s₂ m {{fl'}}) eqStΔ) eqRedΔ ⟩
-  reduceState-subst-whnf {σ = σ} {Γ = Γ} {Δ = Δ} {rsig = rsig} (More {{_}}) {s₁ = MkState e₁ v₁ st₁} {s₂ = s₂} {w = w} cs rel@(MkStateSubst {e₂ = e₂} {τ = τ} esr) eqRed hWhnf
+  reduceState-equations {σ = σ} {Γ = Γ} {Δ = Δ} {rsig = rsig} (More {{_}}) {s₁ = MkState e₁ v₁ st₁} {s₂ = s₂} {w = w} cs rel@(MkStateSubst {e₂ = e₂} {τ = τ} esr) eqRed hWhnf
     | Nothing =
       let eqW : unState (singScope Γ) (MkState e₁ v₁ st₁) ≡ w
           eqW = just-inj eqRed
@@ -684,6 +696,26 @@ opaque
           in More {{None}} ⟨ trans (cong (λ m → reduceStep Δ rsig (MkState e₂ (substTerm τ v₁) []) m {{None}}) eqStuckΔ)
                                    (cong Just eqRes) ⟩
 
+  -- Preserve the original typed entry points.
+  @0 step-subst
+    : ∀ {σ : α ⇒ β} {Γ : Context α} {Δ : Context β} {rsig : Singleton sig}
+        {s₁ s₁' : State α} {s₂ : State β}
+    → CtxSubst σ Γ Δ
+    → StateSubstRel σ s₁ s₂
+    → step Γ rsig s₁ ≡ Just s₁'
+    → StepSubstOutcome σ Δ rsig s₁' s₂
+  step-subst cs = step-equations (equations (from-context cs))
+
+  @0 reduceState-subst-whnf
+    : ∀ {σ : α ⇒ β} {Γ : Context α} {Δ : Context β} {rsig : Singleton sig}
+        (fl : Fuel) {s₁ : State α} {s₂ : State β} {w : Term α}
+    → CtxSubst σ Γ Δ
+    → StateSubstRel σ s₁ s₂
+    → reduceState Γ rsig s₁ {{fl}} ≡ Just w
+    → IsStableWHNF w
+    → ∃[ fl' ∈ Fuel ] reduceState Δ rsig s₂ {{fl'}} ≡ Just (substTerm σ w)
+  reduceState-subst-whnf fl cs = reduceState-equations fl (equations (from-context cs))
+
 ---------------------------------------------------------------------------------------------------
    {- Part 4: MASTER THEOREMS — UNCONDITIONAL `ReducesTo` Substitution for ALL Stable WHNFs! -}
 ---------------------------------------------------------------------------------------------------
@@ -692,6 +724,14 @@ opaque
 --   For ANY repaired `CtxSubst σ Γ Δ` and ANY stable WHNF `w` (`TDataCon`, `TSort`, `TLevel`,
 --   `TPi`, `TData`, `TRec`, `TRecCon`, `TLam`, `TLit`, `TPrimTy`):
 --     `ReducesTo Γ u w → ReducesTo Δ (substTerm σ u) (substTerm σ w)`!
+-- Only let equations are used by the machine. No typing or weakening
+-- evidence for substitution images is needed for this simulation.
+@0 ReducesTo-law : ∀ {σ : α ⇒ β} {Γ : Context α} {Δ : Context β} {u w : Term α}
+  → Law σ Γ Δ → ReducesTo Γ u w → IsStableWHNF w
+  → ReducesTo Δ (substTerm σ u) (substTerm σ w)
+ReducesTo-law h (⟨ rsig ⟩ (fl ⟨ eq ⟩)) wh =
+  ⟨ rsig ⟩ (reduceState-equations fl (equations h) (MkStateSubst ESRNil) eq wh)
+
 @0 ReducesTo-subst-whnf
   : ∀ {σ : α ⇒ β} {Γ : Context α} {Δ : Context β} {u w : Term α}
   → CtxSubst σ Γ Δ
