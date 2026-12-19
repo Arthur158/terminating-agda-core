@@ -34,6 +34,34 @@ The audit checks the new code by quoting it again. It also checks field order us
 scripts/agda-limited -i src src/Agda/Core/Reflection/InstallAudit.agda
 ```
 
+## Records and projections
+
+[RecordAudit](../src/Agda/Core/Reflection/RecordAudit.agda) checks these two definitions against the same expected Core body.
+
+```agda
+swap : Pair → Pair
+swap p = pair (Pair.back p) (Pair.front p)
+
+byPattern : Pair → Pair
+byPattern (pair a b) = pair b a
+```
+
+Discovery takes the constructor telescope and ordered field names from Agda. It classifies projections by qualified name before assigning global function slots. This keeps two fields called `front` on different records distinct. The projection of a record literal gets an explicit Core type annotation because the checker needs an expected record type for the constructor.
+
+A single flat record pattern becomes a lambda over the whole record. Field references become projections. Under another lambda, the generated projection refers to the outer record and local variables retain their indices. The audit checks both the generated syntax and live execution of a new declaration. Nested records and chained projections work. Nested patterns and parameterized or dependent records remain outside this fragment. Supply a function applying a projection as the quotation root.
+
+The reflected record description does not tell us the source eta and coinduction flags. Discovery sets both Core flags to false and rejects record cycles, including cycles through datatype fields. This mapping may lose source conversions that require record eta. It gives no productivity guarantee for coinductive programs.
+
+Run the record audit with
+
+```sh
+scripts/agda-limited -i src src/Agda/Core/Reflection/RecordAudit.agda
+```
+
+### Environment compatibility
+
+Existing calls to `MkQuoteEnv` and `MkUnquoteEnv` still build environments with the new tables empty. These names are now functions. Code that pattern matches on the old constructors must use the field projections or switch to `WithRecordConstructors` and `WithRecordNames`. For manual registration, `qeRecCons` maps record constructor names to record indices. The inverse environment carries `ueRecs`, `ueRecCons` and `ueProjs` in the same record order.
+
 ## Supplying a library by hand
 
 1. Start a [Library](../src/Agda/Core/Reflection/Checked.agda) with matching names and raw declarations for the datatypes and constructors. The example uses the Boolean declarations in the existing reflection demo.
@@ -68,6 +96,6 @@ For independent queries, instantiate [Queries](../src/Agda/Core/Reflection/Queri
 
 ## Current scope
 
-Automatic discovery handles ordinary functions over closed simple types with visible relevant arguments and unparameterized, unindexed datatypes in Set. It supports a single clause without patterns, a single variable argument and one flat constructor split with one clause per constructor. It matches clauses by constructor name and checks field counts and variable order. Nested patterns, multiple scrutinees, postulates and records are outside this path. Installation also requires bodies supported by the unquoter. A transformed case that needs the extra Core scrutinee binder cannot in general reuse the original native telescope.
+Automatic discovery handles ordinary functions over closed simple types with visible relevant arguments and unparameterized, unindexed datatypes in Set. It supports a single clause without patterns, a single variable argument and one flat constructor split with one clause per constructor. It matches clauses by constructor name and checks field counts and variable order. Nested patterns, multiple scrutinees, postulates and recursive records are outside this path. Installation also requires bodies supported by the unquoter. A transformed case that needs the extra Core scrutinee binder cannot in general reuse the original native telescope.
 
 The manual library API remains available for explicitly mapped environments. Queries take closed terms. Neither API proves the reflection bridge faithful in general. An accepted revision establishes Core checks on both signatures. Use a separate comparison or a stronger proof when semantic preservation matters.

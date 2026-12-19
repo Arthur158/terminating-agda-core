@@ -561,11 +561,12 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `CoreHaskell.agda` | 193 | Unscoped, flat integer-tag Core-Haskell AST (`HExpr`, `HAlt`, `HSig`, `HEnv`, `HVal`, `lowerToH`, `lowerSigToH`) |
 | `CoreHaskellCorrectness.agda` | 423 | Unconditional scope-erasure round-trip, big-step simulation (`lowerToH-sim`), deep observable preservation (`lowerToH-preserves-obs`, `eTerm-to-core-haskell-preserves-obs`) |
 | `Normalization.agda` | 331 | Unconditional Tait reducibility normalization, adequacy & consistency for STLC + Gödel System T (`Bool`, `Nat`, `RedNat-elim`) + `⊥` |
-| `Reflection.agda` | 663 | Bidirectional MetaAgda (`quoteToRawMacro`, `unquoteFromRawMacro`, `simplifyAndUnquoteMacro`, `quoteDefinitionTC`, `quoteDefMacro`, `compileToCoreHaskell`, `runVerifiedPass`) |
-| `Reflection/Checked.agda` | 110 | [Checked revisions](checked-reflection.md), dependency registration and unquotation |
+| `Reflection.agda` | 694 | Bidirectional MetaAgda (`quoteToRawMacro`, `unquoteFromRawMacro`, `simplifyAndUnquoteMacro`, `quoteDefinitionTC`, `quoteDefMacro`, `compileToCoreHaskell`, `runVerifiedPass`) |
+| `Reflection/Checked.agda` | 109 | [Checked revisions](checked-reflection.md), dependency registration and unquotation |
 | `Reflection/Queries.agda` | 83 | Closed inference, checking and conversion under a checked signature |
 | `Reflection/Compare.agda` | 21 | Compare the exact revision bodies in the source signature |
-| `Reflection/Discover.agda` | 205 | Budgeted discovery, simple datatype quotation and flat constructor patterns |
+| `Reflection/Discover.agda` | 308 | Budgeted discovery, simple datatypes, acyclic records and flat patterns |
+| `Reflection/RecordAudit.agda` | 237 | Record projections, constructor patterns, binder order, installation and rejection tests |
 | `Reflection/DiscoverAudit.agda` | 97 | Shared recursive dependencies, case order, conversion and rejection tests |
 | `Reflection/Install.agda` | 65 | Generate a fresh declaration from a checked revision |
 | `Reflection/InstallAudit.agda` | 89 | Requote generated recursion and check two-field binding order |
