@@ -1,0 +1,159 @@
+{-# OPTIONS --erasure #-}
+
+open import Agda.Core.Prelude
+open import Haskell.Prim.Maybe using (maybe)
+open import Agda.Core.Raw
+open import Agda.Core.Name
+open import Agda.Core.Syntax
+open import Agda.Core.Rules.Termination
+open import Agda.Core.Rules.Typing
+open import Agda.Core.Checkers.ScopeCheck as SC
+open import Agda.Core.TCM.TCM using (runTCM; MkTCEnv)
+open import Agda.Core.Metatheory.AuditSupport using (fuel; extract; ok)
+open import Agda.Core.Metatheory.ErasureCorrectness using (EvCDataCon; EvCData; EvCAppBeta; EvCDefSome; EvCLam)
+import Agda.Core.Metatheory.IndexedResults as IR
+import Agda.Core.Metatheory.TypedSubstitution as TS
+import Agda.Core.Metatheory.CheckedReduction as SR
+open import Agda.Core.Metatheory.ConversionConfluence using (subId-nil; substType-renameTop-closed)
+open import Agda.Core.Metatheory.CoreTypingMetatheory using (weaken-dataConstructorType; weaken-instConIndTel)
+open import Agda.Core.Metatheory.CoreSubjectReduction using (subst-caseReturnType; ctxSubst-cons-extend; substType-SNil-id; ctxSubst-empty)
+
+module Agda.Core.Metatheory.IndexedResultAudit where
+
+-- box : (n : N) → Box n
+-- pack n = box n
+private
+  set0 = RSTyp RLZero
+  nat = REl set0 (RData 0 [] [])
+  ty = REl set0 (RPi QOmega nat (REl set0 (RData 1 [] (RVar 0 ∷ []))))
+  rs = MkRawSignature
+    (MkRawDefEntry "pack" QOmega ty (RFunctionDef (RLam (RDataCon 1 0 (RVar 0 ∷ [])))) ∷ [])
+    (MkRawDataEntry "N" set0 [] []
+      (MkRawConEntry "z" [] [] ∷ MkRawConEntry "s" ((QOmega , nat) ∷ []) [] ∷ []) ∷
+     MkRawDataEntry "Box" set0 [] ((QOmega , nat) ∷ [])
+      (MkRawConEntry "box" ((QOmega , nat) ∷ []) (RVar 0 ∷ []) ∷ []) ∷ []) []
+  open SC.Scoped rs
+  instance
+    @0 ig : Globals
+    ig = buildGlobals rs
+  open module @0 G = Globals ig
+
+opaque
+  unfolding ScopeThings RScope ScopeCheckThings SC.listToRScope
+  instance
+    @0 sig : Signature
+    sig = extract scopeCheckSignature tt
+
+  @0 checked : WfFullSignature sig
+  checked = snd (extract (checkRawSignature (fuel 24)) tt)
+
+  @0 accepted : checkRawSignature (fuel 24) ≡ Right (sig , checked)
+  accepted = refl
+
+  @0 pack : NameIn defScope
+  pack = ⟨ "pack" ⟩ (Zero ⟨ IsZero refl ⟩)
+
+  @0 N Box : NameData
+  N = ⟨ "N" ⟩ (Zero ⟨ IsZero refl ⟩)
+  Box = ⟨ "Box" ⟩ (Suc Zero ⟨ IsSuc (IsZero refl) ⟩)
+
+  @0 box : NameDataCon Box
+  box = ⟨ "box" ⟩ (Zero ⟨ IsZeroR refl ⟩)
+
+  @0 z s : NameDataCon N
+  z = ⟨ "z" ⟩ (Zero ⟨ IsZeroR refl ⟩)
+  s = ⟨ "s" ⟩ (Suc Zero ⟨ IsSucR (IsZeroR refl) ⟩)
+
+module @0 A = IR.Checked rs {{sig}} (fuel 24) checked accepted
+module @0 C = A.C
+module @0 D = C.D
+module @0 I = C.In pack
+module @0 X = A.At Box
+
+opaque
+  unfolding ScopeThings RScope ScopeCheckThings SC.listToRScope sig checked pack Box N z s box
+    extScope extendSizeEnvR lookupSizeEnv rScopeVars D.lookupTag D.push D.infer D.inspect D.check-fields D.check-arms TS.run
+    I.inspect I.children I.arms I.arguments C.closed C.closed-args C.closed-fields
+    A.P.wfFullSig-defs A.P.lookupWfDefTab subId-nil substType-renameTop-closed
+    subst-caseReturnType ctxSubst-cons-extend substType-SNil-id ctxSubst-empty
+    weaken-dataConstructorType weaken-instConIndTel
+
+  @0 certified : C.Total
+  certified = extract (maybe (Left "pack not recognized") Right C.certify) tt
+
+  @0 numeral : Nat → Term mempty
+  numeral zero = TDataCon {d = N} z TSNil
+  numeral (suc n) = TDataCon {d = N} s (TSCons (numeral n) TSNil)
+
+  @0 nat-ok : ∀ n → D.Tree (Just N) (numeral n) n
+  nat-ok zero = D.node EvCDataCon D.nil
+  nat-ok (suc n) = D.node EvCDataCon (D.cons (nat-ok n) D.nil)
+
+  @0 call : Nat → Term mempty
+  call n = TApp (TDef pack) (numeral n)
+
+  @0 finite : ∀ n → D.Value (Just Box) (call n)
+  finite n = certified pack (numeral n ∷ []) (C.B.cons (n , nat-ok n) C.B.nil)
+
+  @0 index : Nat → TermS mempty (dataIxScope Box)
+  index n = TSCons (numeral n) TSNil
+
+  @0 pars : TermS mempty (dataParScope Box)
+  pars = TSNil
+
+  @0 target : Nat → Type mempty
+  target n = El (STyp TLZero) (TData Box pars (index n))
+
+  @0 checked-one : X.Indexed (call 1) (target 1) pars (index 1)
+  checked-one = extract (runTCM (X.check certified (fuel 24) (call 1) (STyp TLZero) pars (index 1))
+    (MkTCEnv (sing sig) (fuel 32))) tt
+
+  @0 inferred-one : A.Inferred (call 1)
+  inferred-one = extract (runTCM (A.infer certified (fuel 24) (call 1))
+    (MkTCEnv (sing sig) (fuel 32))) tt
+
+  @0 wrong-index : ok (runTCM (X.check certified (fuel 24) (call 1) (STyp TLZero) pars (index 0))
+    (MkTCEnv (sing sig) (fuel 32))) → ⊥
+  wrong-index ()
+
+  -- The general bridge can also be used without running validation at
+  -- each numeral. Exhibit the dependent application and its beta trace.
+  @0 natural : Type mempty
+  natural = El (STyp TLZero) (TData N TSNil TSNil)
+
+  @0 number : ∀ n → CtxEmpty ⊢ numeral n ∶ natural
+  number zero = TyDataCon {d = N} {c = z} {pars = TSNil} TyNil
+  number (suc n) = TyDataCon {d = N} {c = s} {pars = TSNil} (TyCons (number n) TyNil)
+
+  @0 at-index : Term mempty → TermS mempty (dataIxScope Box)
+  at-index t = TSCons t TSNil
+
+  @0 box-type : Term mempty → Type mempty
+  box-type t = El (STyp TLZero) (TData Box pars (at-index t))
+
+  @0 packed : Term mempty → Term mempty
+  packed t = TDataCon {d = Box} box (TSCons t TSNil)
+
+  @0 preserved : ∀ t → CtxEmpty ⊢ t ∶ natural →
+    SR.Preserved (TApp (TDef pack) t) (box-type t)
+  preserved t p = SR.certified
+    (TyData {d = Box} TyNil (TyCons p TyNil))
+    (TyApp (TyDef {f = pack}) p)
+    (packed t) (EvCAppBeta (EvCDefSome refl EvCLam) EvCDataCon)
+    (TyDataCon {d = Box} {c = box} {pars = pars} (TyCons p TyNil))
+
+  @0 all-inputs : ∀ t → CtxEmpty ⊢ t ∶ natural → D.Value (Just N) t →
+    X.Indexed (TApp (TDef pack) t) (box-type t) pars (at-index t)
+  all-inputs t p v = X.connect (certified pack (t ∷ []) (C.B.cons v C.B.nil)) (preserved t p) EvCData
+
+  @0 all-indices : ∀ n → X.Indexed (call n) (target n) pars (index n)
+  all-indices n = all-inputs (numeral n) (number n) (n , nat-ok n)
+
+  @0 trace : D.Value (Just Box) (call 1)
+  trace = 2 , D.node (EvCAppBeta (EvCDefSome refl EvCLam) EvCDataCon)
+    (D.cons (nat-ok 1) D.nil)
+
+  @0 replayed-one : X.Indexed (call 1) (target 1) pars (index 1)
+  replayed-one = extract (runTCM
+    (X.replay trace (TyApp (TyDef {f = pack}) (number 1) , TyData {d = Box} TyNil (TyCons (number 1) TyNil)) EvCData)
+    (MkTCEnv (sing sig) (fuel 32))) tt
