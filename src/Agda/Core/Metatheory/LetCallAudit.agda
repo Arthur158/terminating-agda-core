@@ -11,6 +11,7 @@ open import Agda.Core.Metatheory.AuditSupport using (fuel; extract)
 open import Agda.Core.Metatheory.ErasureCorrectness using (EvCDataCon)
 open import Agda.Core.Metatheory.CheckerCompleteness using (_≤F_)
 import Agda.Core.Metatheory.ConstructorRanks as H
+import Agda.Core.Metatheory.CheckedCalls as CC
 import Agda.Core.Metatheory.ResultTermination as U
 import Agda.Core.Metatheory.TypedSubstitution as TS
 
@@ -144,3 +145,27 @@ opaque
   @0 outer-loop : BadOuter.checkRawSignature (fuel 24) ≡
     Left "termination check failed: non-terminating recursive call cycle detected"
   outer-loop = refl
+
+-- Exercise the ordinary head check on walk x n in the predecessor branch.
+-- Only the two variables go through the argument recognizer.
+module @0 Bridge = CC.FromCheck rs {{sig}} (fuel 24) checked accepted walk
+
+opaque
+  unfolding ScopeThings RScope ScopeCheckThings SC.listToRScope sig checked walk N
+    lookupSizeEnv D.lookupTag D.infer D.inspect TS.run I.inspect I.arguments
+  private
+    @0 scope : Scope Name
+    scope = [] ▸ "x" ▸ "n"
+    @0 sizes : SizeEnv scope
+    sizes = SEExtend (OUn ∷ OLt ∷ []) (SEExtend (OLe ∷ OUn ∷ []) SEEmpty)
+    @0 tags : D.Env scope
+    tags = D.add (Just N) (D.add (Just N) D.none)
+    @0 x n : Term scope
+    x = TVar (⟨ "x" ⟩ inThere inHere)
+    n = TVar (⟨ "n" ⟩ inHere)
+
+  @0 checked-inner : I.Plan tags sizes [] (Just N) (TApp (TApp (TDef walk) x) n)
+  checked-inner = Bridge.plan (fuel 12) (fuel 24) M.argument {tags}
+    sizes [] (TApp (TApp (TDef walk) x) n) walk (x ∷ n ∷ []) refl _ refl refl
+    (extract (maybe (Left "variables rejected") Right
+      (I.arguments (fuel 12) tags sizes [] walk Zero I.ar (x ∷ n ∷ []))) tt)
