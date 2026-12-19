@@ -8,7 +8,7 @@ open import Agda.Core.Prelude
 open import Agda.Core.Raw
 open import Agda.Core.Syntax
 open import Agda.Core.Checkers.ScopeCheck as SC
-open import Agda.Core.Reflection using (checkCore; QuoteEnv; MkQuoteEnv; qeDefs; qeDatas; qeCons; qeRecs; qeProjs; lookupQName; quoteDefinitionTC; UnquoteEnv; unquoteRawTerm)
+open import Agda.Core.Reflection using (checkCore; QuoteEnv; qeDefs; lookupQName; quoteDefinitionTC; UnquoteEnv; unquoteRawTerm)
 
 module Agda.Core.Reflection.Checked where
 
@@ -87,8 +87,7 @@ nextSlot (_ ∷ ds) = suc (nextSlot ds)
 
 register : Library → R.Name → RawDefEntry → Library
 register (library ns rs) nm e =
-  library (MkQuoteEnv ((nm , nextSlot (rawDefs rs)) ∷ qeDefs ns)
-    (qeDatas ns) (qeCons ns) (qeRecs ns) (qeProjs ns)) (extendWith rs e)
+  library (record ns { qeDefs = (nm , nextSlot (rawDefs rs)) ∷ qeDefs ns }) (extendWith rs e)
 
 macro
   quoteDependency : Library → R.Name → R.Term → R.TC ⊤

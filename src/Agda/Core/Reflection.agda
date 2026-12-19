@@ -40,14 +40,20 @@ module Agda.Core.Reflection where
 
 -- | Environment mapping reflected Agda `R.Name`s to their indices in a `RawSignature`.
 record QuoteEnv : Set where
-  constructor MkQuoteEnv
+  constructor WithRecordConstructors
   field
     qeDefs  : List (R.Name × Nat)
     qeDatas : List (R.Name × Nat)
     qeCons  : List (R.Name × (Nat × Nat))   -- (dataIdx, conIdx)
     qeRecs  : List (R.Name × Nat)
     qeProjs : List (R.Name × (Nat × Nat))   -- (recIdx, fieldIdx)
+    qeRecCons : List (R.Name × Nat)
 open QuoteEnv public
+
+-- Preserve the existing builder for environments without record constructors.
+MkQuoteEnv : List (R.Name × Nat) → List (R.Name × Nat) → List (R.Name × (Nat × Nat)) →
+  List (R.Name × Nat) → List (R.Name × (Nat × Nat)) → QuoteEnv
+MkQuoteEnv fs ds cs rs ps = WithRecordConstructors fs ds cs rs ps []
 
 emptyQuoteEnv : QuoteEnv
 emptyQuoteEnv = MkQuoteEnv [] [] [] [] []
@@ -78,6 +84,12 @@ quoteLit (R.word64 w) = Right (LWord64 (primWord64ToNat w))
 quoteLit (R.float f)  = Right (LFloat (primStringToList (primShowFloat f)))
 quoteLit _            = Left "MetaAgda.quoteLit: unsupported literal (nat/name/meta)"
 
+-- A literal record has no inferred type in Core. Only the automatically
+-- registered unparameterized constructors need this projection annotation.
+projectionInput : RawTerm → RawTerm
+projectionInput t@(RRecCon r _) = RAnn t (REl (RSTyp RLZero) (RRec r []))
+projectionInput t = t
+
 -- | Mutual structural quotation of reflected Agda terms, argument lists, and sorts
 --   into Agda Core's `RawTerm` / `RawSort` / `RawType` representation.
 reflectTerm : QuoteEnv → R.Term → Either String RawTerm
@@ -107,7 +119,9 @@ reflectTerm env (R.con c args) =
       rargs ← reflectArgs env args
       Right (RDataCon dIdx cIdx rargs)
     Nothing →
-      Left ("MetaAgda.reflectTerm: unknown constructor " ++ primStringToList (R.primShowQName c))
+      case lookupQName c (qeRecCons env) of λ where
+        (Just i) → RRecCon i <$> reflectArgs env args
+        Nothing → Left ("MetaAgda.reflectTerm: unknown constructor " ++ primStringToList (R.primShowQName c))
 reflectTerm env (R.def f args) =
   case lookupQName f (qeDefs env) of λ where
     (Just dIdx) → do
@@ -128,7 +142,7 @@ reflectTerm env (R.def f args) =
                 (Just (rIdx , fIdx)) → do
                   rargs ← reflectArgs env args
                   case rargs of λ where
-                    (scrut ∷ rest) → Right (foldRawApps (RProj rIdx scrut fIdx) rest)
+                    (scrut ∷ rest) → Right (foldRawApps (RProj rIdx (projectionInput scrut) fIdx) rest)
                     []             → Left "MetaAgda.reflectTerm: unapplied record projection"
                 Nothing →
                   Left ("MetaAgda.reflectTerm: unknown definition " ++ primStringToList (R.primShowQName f))
@@ -357,12 +371,18 @@ macro
 
 -- | Reverse environment mapping Raw indices back to Agda `R.Name`s for unquoting.
 record UnquoteEnv : Set where
-  constructor MkUnquoteEnv
+  constructor WithRecordNames
   field
     ueDefs  : List R.Name
     ueDatas : List R.Name
     ueCons  : List (List R.Name)
+    ueRecs : List R.Name
+    ueRecCons : List R.Name
+    ueProjs : List (List R.Name)
 open UnquoteEnv public
+
+MkUnquoteEnv : List R.Name → List R.Name → List (List R.Name) → UnquoteEnv
+MkUnquoteEnv fs ds cs = WithRecordNames fs ds cs [] [] []
 
 nthMaybe : ∀ {A : Set} → Nat → List A → Maybe A
 nthMaybe _       []       = Nothing
@@ -394,6 +414,17 @@ unquoteRawTerm env (RDataCon d c args) =
         (Just nm) → R.con nm <$> unquoteRawArgs env args
         Nothing   → Left "MetaAgda.unquoteRawTerm: unknown con index"
     Nothing → Left "MetaAgda.unquoteRawTerm: unknown data index for con"
+unquoteRawTerm env (RRec i ps) with nthMaybe i (ueRecs env)
+... | Just recName = R.def recName <$> unquoteRawArgs env ps
+... | Nothing = Left "MetaAgda.unquoteRawTerm: unknown record"
+unquoteRawTerm env (RRecCon i args) with nthMaybe i (ueRecCons env)
+... | Just c = R.con c <$> unquoteRawArgs env args
+... | Nothing = Left "MetaAgda.unquoteRawTerm: unknown record constructor"
+unquoteRawTerm env (RProj i t j) with nthMaybe i (ueProjs env) >>= nthMaybe j
+... | Nothing = Left "MetaAgda.unquoteRawTerm: unknown record projection"
+... | Just f = (λ u → R.def f (vArg u ∷ [])) <$> unquoteRawTerm env t
+unquoteRawTerm env (RAnn t@(RRecCon i _) (REl (RSTyp RLZero) (RRec j []))) =
+  if i == j then unquoteRawTerm env t else Left "mismatched record annotation"
 unquoteRawTerm env (RLam body) =
   (λ b → R.lam R.visible (R.abs (primStringFromList "x") b)) <$> unquoteRawTerm env body
 unquoteRawTerm env (RApp f a) = do

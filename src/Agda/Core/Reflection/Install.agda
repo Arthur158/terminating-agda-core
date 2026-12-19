@@ -49,7 +49,7 @@ private
   generate p t fresh with reverse (ueDefs (backward p))
   ... | [] = abort "missing root name"
   ... | original ∷ rest =
-    let inv = MkUnquoteEnv (reverse (fresh ∷ rest)) (ueDatas (backward p)) (ueCons (backward p))
+    let inv = record (backward p) { ueDefs = reverse (fresh ∷ rest) }
     in R.bindTC (R.getDefinition original) λ where
       (R.function cs) → case clauses (forward p) inv cs t of λ where
         (Left msg) → abort msg
