@@ -286,7 +286,17 @@ This remains a separate proof-level check. It requires a single input datatype t
 
 [InlineCaseAudit](../src/Agda/Core/Metatheory/InlineCaseAudit.agda) certifies a recursive call with an inline bit flip and a decreasing natural counter. The parameter type reduces by a let and the split uses an annotated counter. The audit checks a beta-reduced type and nested cases, rejects a bad scrutinee and a wrong result in a skipped arm, and leaves a type blocked on a variable unresolved.
 
-### From direct call certificates to descent
+### Result datatypes and nested calls
+
+[ResultTermination](../src/Agda/Core/Metatheory/ResultTermination.agda) adds a stronger whole-signature certificate. `Whole.family` follows the declared type through as many domains as there are stored lambdas, then requires a uniform result datatype. When `Whole.certify` succeeds, every fully applied definition on matching finite inputs evaluates to a finite constructor tree of that family. Each field follows its constructor telescope. `forget` recovers the earlier finite evaluation guarantee.
+
+For a nested call, `In.invoke-edge` checks the callee’s result family against the expected argument slot. Both calls descend from the current caller. Argument calls use the unknown guard from the collector. The outer call uses its own guard and its matrix is interpreted with the heights of the actual argument results. A large inner result is allowed when another position supplies the required decrease. For externally supplied terms, `Whole.closed` and `Whole.invoke` compose the certified functions directly.
+
+[NestedCallAudit](../src/Agda/Core/Metatheory/NestedCallAudit.agda) proves finite natural output for every pair of numerals in `nest x zero = x` and `nest x (s n) = nest (s (nest x n)) n`. The two relevant matrices occur in the accepted graph. Independently retaining the whole successor in either call fails raw termination checking. With the same frame and edge, asking for a bit instead of a natural fails result recognition. The audit also rejects an undersaturated inner call.
+
+The stronger certificate is optional. It checks datatype heads and field shapes. It does not establish equality of dependent indices or full subject reduction. Recognition uses the raw check budget for syntax depth and depth 16 for uniform head search. These bounds do not limit the inputs quantified over by the theorem. Higher-order calls and arbitrary recursive expressions in let bindings remain outside the fragment.
+
+### From direct call certificates to descent to descent
 
 [MeasuredArguments](../src/Agda/Core/Metatheory/MeasuredArguments.agda) interprets the size environment under a closing substitution. An observation gives the size of a term with a particular list of arguments. A function field can have a different size at each application. For example, `grow n` has size n and each such result is below the root. The proof never needs a single finite bound for all the results of `grow`.
 
@@ -577,6 +587,8 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `FamilyShapes.agda` | 211 | Uniform datatype heads and inline case expressions |
 | `MixedTermination.agda` | 383 | Heterogeneous arguments and structural case splits |
 | `MixedTerminationAudit.agda` | 155 | Flag, growing counter, list descent and mismatched input rejection |
+| `ResultTermination.agda` | 328 | Declared result families and nested calls with independent graph edges |
+| `NestedCallAudit.agda` | 169 | Nested recursion, output mismatches and separate descent tests |
 | `InlineCaseAudit.agda` | 139 | Computed heads, nested cases and an inline recursive argument |
 | `SpineTermination.agda` | 260 | Mixed arities and automatic coverage of the scoped definition table |
 | `SpineTerminationAudit.agda` | 178 | Rectangular calls, zero arguments, three-step descent and saturation |
