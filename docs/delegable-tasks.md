@@ -62,6 +62,12 @@ python3 tools/test_ci_import_paths.py
 python3 tools/ci_import_paths.py .
 ```
 
+## D05 · Check links in the reflection guide
+
+Write only `tools/check_reflection_links.py` and `tools/test_check_reflection_links.py`. Check the repository-relative Markdown links in `docs/checked-reflection.md` against files in the supplied repository. Skip external URLs, fragments and fenced code. Reject paths escaping the root, including symlinks. Report missing or unsafe targets with source line numbers and return a nonzero exit status on errors. Cover valid parent-directory links, missing files, duplicate links, code blocks and a symlink outside the fixture in subprocess tests.
+
+Run `python3 tools/test_check_reflection_links.py` and `python3 tools/check_reflection_links.py .`. The latter should succeed on this checkout. Report discrepancies without editing the guide.
+
 ## Review before merging
 
 Check that the diff contains only the two allowed additions, including any untracked files. Repeat the fixture tests. An inventory or a passing import check cannot establish that theorem premises are satisfiable. Keep changes to theorem statements, proof assumptions, conversion rules, termination measures, extraction and acceptance criteria out of this queue.

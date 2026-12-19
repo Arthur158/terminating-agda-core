@@ -565,6 +565,10 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `Reflection/Checked.agda` | 110 | [Checked revisions](checked-reflection.md), dependency registration and unquotation |
 | `Reflection/Queries.agda` | 83 | Closed inference, checking and conversion under a checked signature |
 | `Reflection/Compare.agda` | 21 | Compare the exact revision bodies in the source signature |
+| `Reflection/Discover.agda` | 205 | Budgeted discovery, simple datatype quotation and flat constructor patterns |
+| `Reflection/DiscoverAudit.agda` | 97 | Shared recursive dependencies, case order, conversion and rejection tests |
+| `Reflection/Install.agda` | 65 | Generate a fresh declaration from a checked revision |
+| `Reflection/InstallAudit.agda` | 89 | Requote generated recursion and check two-field binding order |
 | `Reflection/CheckedAudit.agda` | 140 | Live round trip, type and conversion tests, invalid source and recursive rejection |
 | `DeclarativeConversion.agda` | 267 | Declarative simultaneous parallel reduction (`ParRed`/`ParRed*`) & RST+η+`Prop` declarative conversion (`DConv*`) |
 | `DeclarativeUnification.agda` | 83 | Substitution-invariant declarative index constraints (`DeclEqTel`) & head conflicts (`DeclConflict`) |

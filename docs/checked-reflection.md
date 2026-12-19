@@ -6,7 +6,35 @@ The [executable example](../src/Agda/Core/Reflection/CheckedAudit.agda) reads a 
 scripts/agda-limited -i src src/Agda/Core/Reflection/CheckedAudit.agda
 ```
 
-## From quotation to a checked definition
+## Discovering and installing a function
+
+[DiscoverAudit](../src/Agda/Core/Reflection/DiscoverAudit.agda) starts with a closed function called `answer`. Its body calls a Boolean helper and a recursive parity function. The following excerpt from the [installation test](../src/Agda/Core/Reflection/InstallAudit.agda) shows how to make a recursive copy without specifying a name table.
+
+```agda
+paritySource : Program
+paritySource = quoteProgram 64 parity
+
+opaque
+  unfolding ScopeThings RScope SC.Scoped.ScopeCheckThings SC.listToRScope
+  copy : Revision (dependencies paritySource) budget id (entry paritySource)
+  copy = require (recheck (dependencies paritySource) budget id (entry paritySource)) tt
+
+unquoteDecl parityCopy = install paritySource copy parityCopy
+```
+
+[quoteProgram](../src/Agda/Core/Reflection/Discover.agda) reads a function and walks references in function types, clause bodies and constructor types. It marks visited names before following references and assigns indices after discovery. The target function occupies the final definition slot. Its references to itself therefore retain their meaning when rechecking its replacement. The forward and backward name tables are available on the returned `Program`. Use `whole` for the raw signature including the target.
+
+The discovery budget counts worklist entries, including repeated references. The kernel uses a separate fuel bound, here `budget = metaFuel 80`. Exhausting either bound is inconclusive. The recursive conversion test needed more fuel than rechecking did.
+
+[install](../src/Agda/Core/Reflection/Install.agda) generates one fresh declaration in a closed context. It takes the original Agda type, uses the revised body, redirects direct recursion to the fresh name and leaves dependencies pointing at their original declarations. It reuses existing flat constructor patterns and telescopes when rebuilding a case split. Agda checks the generated definition. The source remains available. This operation does not regenerate mutually recursive groups.
+
+The audit checks the new code by quoting it again. It also checks field order using two different values of the same type. Run both discovery and installation tests together with
+
+```sh
+scripts/agda-limited -i src src/Agda/Core/Reflection/InstallAudit.agda
+```
+
+## Supplying a library by hand
 
 1. Start a [Library](../src/Agda/Core/Reflection/Checked.agda) with matching names and raw declarations for the datatypes and constructors. The example uses the Boolean declarations in the existing reflection demo.
 2. Use `quoteDependency` for each function dependency in dependency order. It reads a named Agda declaration, appends the entry and registers its name at the next global index. Duplicate function registrations fail. This step only quotes.
@@ -40,4 +68,6 @@ For independent queries, instantiate [Queries](../src/Agda/Core/Reflection/Queri
 
 ## Current scope
 
-Queries take closed terms. Dependencies must be supplied in order. The existing quotation bridge supports functions expressed as a single clause with no patterns and assumes small types in several positions. The user supplies matching datatype names and indices. The example unquotes a constructor, so the unquotation environment needs no global function entries. A surviving call needs a matching function entry. General pattern clauses, automatic dependency discovery, verified translation of names and types, and installation of new declarations remain open.
+Automatic discovery handles ordinary functions over closed simple types with visible relevant arguments and unparameterized, unindexed datatypes in Set. It supports a single clause without patterns, a single variable argument and one flat constructor split with one clause per constructor. It matches clauses by constructor name and checks field counts and variable order. Nested patterns, multiple scrutinees, postulates and records are outside this path. Installation also requires bodies supported by the unquoter. A transformed case that needs the extra Core scrutinee binder cannot in general reuse the original native telescope.
+
+The manual library API remains available for explicitly mapped environments. Queries take closed terms. Neither API proves the reflection bridge faithful in general. An accepted revision establishes Core checks on both signatures. Use a separate comparison or a stronger proof when semantic preservation matters.
