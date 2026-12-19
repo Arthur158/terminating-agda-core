@@ -26,13 +26,36 @@ unquoteDecl parityCopy = install paritySource copy parityCopy
 
 The discovery budget counts worklist entries, including repeated references. The kernel uses a separate fuel bound, here `budget = metaFuel 80`. Exhausting either bound is inconclusive. The recursive conversion test needed more fuel than rechecking did.
 
-[install](../src/Agda/Core/Reflection/Install.agda) generates one fresh declaration in a closed context. It takes the original Agda type, uses the revised body, redirects direct recursion to the fresh name and leaves dependencies pointing at their original declarations. It reuses existing flat constructor patterns and telescopes when rebuilding a case split. Agda checks the generated definition. The source remains available. This operation does not regenerate mutually recursive groups.
+[install](../src/Agda/Core/Reflection/Install.agda) generates one fresh declaration in a closed context. It takes the original Agda type, uses the revised body, redirects direct recursion to the fresh name and leaves dependencies pointing at their original declarations. It reuses the source patterns and telescopes when rebuilding a case split. Agda checks the generated definition. The source remains available. This operation does not regenerate mutually recursive groups.
 
 The audit checks the new code by quoting it again. It also checks field order using two different values of the same type. Run both discovery and installation tests together with
 
 ```sh
 scripts/agda-limited -i src src/Agda/Core/Reflection/InstallAudit.agda
 ```
+
+## Indices and dependent matches
+
+[IndexAudit](../src/Agda/Core/Reflection/IndexAudit.agda) distinguishes uniform parameters from indices in constructor results. A constructor for one index fails at an incompatible index. [Patterns](../src/Agda/Core/Reflection/Patterns.agda) splits disjoint constructor rows, reindexes variables under binders and reconstructs native clauses using their original telescopes. Missing constructors give candidate absurd branches. Core checks impossibility. [PatternAudit](../src/Agda/Core/Reflection/PatternAudit.agda) demonstrates a reachable branch that cannot be discarded, forced arguments, nested matches and multiple scrutinees. This supports a subset of dependent pattern matching. It does not implement Agda’s general coverage algorithm.
+
+## Rewriting a group
+
+[Batch](../src/Agda/Core/Reflection/Batch.agda) supplies slot-specific passes, composition and a proof that every pass preserves the ordered declaration interface and leaves axioms fixed. The following example comes from [GroupAudit](../src/Agda/Core/Reflection/GroupAudit.agda).
+
+```agda
+parity = quoteProgram 96 evenBit
+
+opaque
+  unfolding ScopeThings RScope SC.Scoped.ScopeCheckThings SC.listToRScope
+  parity-ok : Batch parity budget (λ _ → id)
+  parity-ok = require (recheckAll parity budget (λ _ → id)) tt
+
+unquoteDecl oddCopy evenCopy = installAll parity parity-ok (oddCopy ∷ evenCopy ∷ [])
+```
+
+Supply one fresh name per function in `ueDefs (backward parity)` order. Installation declares the block before emitting any bodies. The audit requotes the result and checks both call directions. A circular rewrite without descent fails rechecking. The group installer rejects types referring to functions being replaced, since it reuses native declaration types.
+
+[BatchAudit](../src/Agda/Core/Reflection/BatchAudit.agda) changes a helper and observes the effect at the root. Both programs type-check. [Group.compareAll](../src/Agda/Core/Reflection/Compare.agda) rejects the changed value and accepts two constant folds. Its evidence compares each pair at the declared type in the **source** environment. A proof about evaluation across different signatures would need an additional argument.
 
 ## Parameterized datatypes
 
@@ -57,7 +80,7 @@ In constructor expressions the current Agda representation supplies hidden erase
 
 Use `reflectIn options t` for another reflected term in this program. It reads the parameter counts from the discovered declarations. The manual `reflectTerm` entry point retains its original zero-parameter behavior. The lower-level `Quotation.reflectTerm` accepts a caller-supplied count function.
 
-This fragment supports closed specializations such as `Chain Bit → Steps`. Functions quantifying over a type, universe parameters, dependent parameters, indexed datatypes and parameterized records remain outside automatic discovery. A declaration with an index after the parameter prefix fails discovery. Run the tests with
+[PolyAudit](../src/Agda/Core/Reflection/PolyAudit.agda) adds explicit small type arguments. For example, `mapOpt : (A B : Set) → (A → B) → Option A → Option B` survives checking and installation. The installed map equation holds for arbitrary A, B, f and x by reflexivity. General universe polymorphism remains open. Run the tests with
 
 ```sh
 scripts/agda-limited -i src src/Agda/Core/Reflection/ParameterAudit.agda
@@ -77,7 +100,7 @@ byPattern (pair a b) = pair b a
 
 Discovery takes the constructor telescope and ordered field names from Agda. It classifies projections by qualified name before assigning global function slots. This keeps two fields called `front` on different records distinct. The projection of a record literal gets an explicit Core type annotation because the checker needs an expected record type for the constructor.
 
-A single flat record pattern becomes a lambda over the whole record. Field references become projections. Under another lambda, the generated projection refers to the outer record and local variables retain their indices. The audit checks both the generated syntax and live execution of a new declaration. Nested records and chained projections work. Nested patterns and parameterized or dependent records remain outside this fragment. Supply a function applying a projection as the quotation root.
+A single flat record pattern becomes a lambda over the whole record. Field references become projections. Under another lambda, the generated projection refers to the outer record and local variables retain their indices. The audit checks both the generated syntax and live execution of a new declaration. Nested records and chained projections work. Nested record patterns and parameterized or dependent records remain outside this fragment. Supply a function applying a projection as the quotation root.
 
 The reflected record description does not tell us the source eta and coinduction flags. Discovery sets both Core flags to false and rejects record cycles, including cycles through datatype fields. This mapping may lose source conversions that require record eta. It gives no productivity guarantee for coinductive programs.
 
@@ -123,8 +146,16 @@ Rechecking preserves the declared name, quantity and type by construction. The c
 
 For independent queries, instantiate [Queries](../src/Agda/Core/Reflection/Queries.agda) with either checked signature. `infer` returns the inferred type, typing derivation and type formation evidence. `check` checks a supplied type. `convert` validates both operands at the proposed type before comparing them. All three keep the relationship between the raw inputs and their scoped representations. Failure can also mean insufficient fuel.
 
+## Using reflected programs in metatheory
+
+[Evidence](../src/Agda/Core/Reflection/Evidence.agda) takes an `Accepted` value, for example `Batch.after folded`. Its `output` computes the conservative full-arity target from the stored signature. The proof `agrees` links it to `TotalCompiler.compileFull`. Given a Core evaluation observation, `preserves` produces the corresponding target observation. The theorem does not supply termination or guarantee that native quotation preserved meaning.
+
+Use `validate budget i` for additional proof evidence about slot `i`. A successful `Entry` links the scoped definition to that slot, exposes the evaluation and type of its result, and gives subject reduction for that definition under the Core evaluator. It also supplies `TotalCompiler.ValidatedEntry`. This extra validation can be inconclusive even after signature checking succeeds.
+
+[EvidenceAudit](../src/Agda/Core/Reflection/EvidenceAudit.agda) constructs a certificate for a reflected constant. Separately, it checks that the two-fold rewrite emits exactly the low constructor at slot 2 and rejects lookup past the end. The stronger proof for the original helper chain remains open. Attempting to print the unreduced goal exhausted the bounded heap. Keep computational output tests separate from attempts to discharge proof obligations.
+
 ## Current scope
 
-Automatic discovery handles ordinary functions over closed simple types with visible relevant arguments and unindexed datatypes in Set with zero or more visible Set parameters. It supports a single clause without patterns, a single variable argument and one flat constructor split with one clause per constructor. It matches clauses by constructor name and checks field counts and variable order. Nested patterns, multiple scrutinees, postulates and recursive records are outside this path. Installation also requires bodies supported by the unquoter. A transformed case that needs the extra Core scrutinee binder cannot in general reuse the original native telescope.
+Automatic discovery targets visible relevant arguments and small datatypes. Postulates, recursive records, arbitrary universe levels and overlapping clauses are outside the supported path. Installation requires a body the unquoter can reconstruct using the available native binders.
 
 The manual library API remains available for explicitly mapped environments. Queries take closed terms. Neither API proves the reflection bridge faithful in general. An accepted revision establishes Core checks on both signatures. Use a separate comparison or a stronger proof when semantic preservation matters.
