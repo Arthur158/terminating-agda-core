@@ -11,6 +11,12 @@ Every theorem status below distinguishes rigorously between:
 
 Small tooling tasks with independent checks are listed in [the delegation queue](delegable-tasks.md).
 
+For local Linux proof checks, run [scripts/agda-limited](../scripts/agda-limited) in place of `agda`. It serializes checks using the same wrapper file, runs one GHC capability and caps the heap at 4 GiB and the process address space at 8 GiB. It requires `flock` and `prlimit` from util-linux. Direct Agda commands, editor processes and other checkouts have independent memory budgets.
+
+```sh
+scripts/agda-limited -i src src/Agda/Core/Metatheory/MixedTerminationAudit.agda
+```
+
 See the [progress tracker](progress.md) for estimates by research area and changes since the previous proof batch.
 
 ## 1. Theorem Dependency Inventory
@@ -269,6 +275,14 @@ The state contains a scoped name and a vector of heights. The guard occupies col
 [SpineTerminationAudit](../src/Agda/Core/Metatheory/SpineTerminationAudit.agda) certifies an entire four-definition signature. A unary function calls a binary function that calls back on a predecessor and uses a nullary base. A ternary function rotates its arguments with a decrease visible on the diagonal only after three steps. Pure rotation fails raw checking. Omitting the base fails group certification. Short and long argument lists fail invocation.
 
 This remains a separate proof-level check. It requires a single input datatype throughout the group, structural argument expressions and fully applied global calls. It does not cover every accepted signature, arbitrary higher-order inputs or strong normalization.
+
+### Different datatypes in the same call
+
+[FamilyShapes](../src/Agda/Core/Metatheory/FamilyShapes.agda) reads the head datatype of each visible function domain and constructor field from the scoped signature. A finite tree records the expected datatype at the root and recursively follows the constructor telescope. Each branch extends the environment with the field datatypes in telescope order. This checks constructor shape only. Parameters, indices and conversion are outside this check.
+
+[MixedTermination](../src/Agda/Core/Metatheory/MixedTermination.agda) carries these expectations alongside the height vector. `Whole.certify` inspects every definition and `Whole.invoke` checks a closed argument list. A successful certificate gives finite evaluation including output fields for every fully applied call on matching finite inputs. The checker requires directly visible datatype heads for the arguments, structural argument expressions and variable case splits with a body for each arm. The earlier homogeneous path also supports inline case expressions in arguments. Higher-order arguments and general acceptance remain open.
+
+[MixedTerminationAudit](../src/Agda/Core/Metatheory/MixedTerminationAudit.agda) certifies a traversal for every flag, natural counter and finite list of bits. The recursive call uses the head as the next flag, increases the counter and consumes the tail. The audit rejects swapped arguments, a natural in the list head, a bit in the tail and swapped variables at the recursive argument check.
 
 ### From direct call certificates to descent
 
@@ -558,6 +572,9 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `FiniteCases.agda` | 225 | Homogeneous case expressions, branch lookup and finite substitutions |
 | `UnaryTermination.agda` | 288 | Shared body traversal and unary group certification |
 | `BinaryTermination.agda` | 162 | Binary group certification using both argument heights |
+| `FamilyShapes.agda` | 150 | Datatype heads for function parameters and constructor telescopes |
+| `MixedTermination.agda` | 366 | Finite evaluation on heterogeneous argument lists |
+| `MixedTerminationAudit.agda` | 154 | Flag, growing counter, list descent and mismatched input rejection |
 | `SpineTermination.agda` | 260 | Mixed arities and automatic coverage of the scoped definition table |
 | `SpineTerminationAudit.agda` | 178 | Rectangular calls, zero arguments, three-step descent and saturation |
 | `BinaryTerminationAudit.agda` | 142 | Second-argument descent, permutation and rejection of the pure swap |
