@@ -110,6 +110,12 @@ module Group {{@0 sig : Signature}} (fs : List (NameIn defScope)) where
     observe {Zero} {_ ∷ _} () w i eq
     observe {Suc k} {[]} () w i eq
 
+  -- Only a bare variable supplies a reconstruction equation. Computed
+  -- scrutinees still contribute their size row and the finite fields.
+  data Source {@0 α : Scope Name} : Term α → Maybe (NameIn α) → Set where
+    named : ∀ i → Source (TVar i) (Just i)
+    computed : ∀ {e} → Source e Nothing
+
   module In (g : List CallEdge) (f : NameIn defScope) (ar : Index) where
     @0 linked : NameIn defScope → SizeEnv α → List (PatEq α) → List (Term α) → Bool
     linked h env ps es = edgeInBool (MkCallEdge (nameInNat f) (Suc ar) (nameInNat h)
@@ -139,8 +145,8 @@ module Group {{@0 sig : Signature}} (fs : List (NameIn defScope)) where
         local-bind : ∀ {a x e b} → D.Expr δ a e →
           Body (D.add a δ) (SEExtend (termSizeRow ar env ps e) env)
             (weakenPatEqs (subBindDrop subRefl) ps) b → Body δ env ps (TLet x e b)
-        split : ∀ {x d r m i} {bs : Branches α d (AllNameCon d)} →
-          D.lookupTag δ i ≡ Just d → Arms δ env ps i bs → Body δ env ps (TCase {x = x} d r (TVar i) bs m)
+        split : ∀ {x d r m e i} {bs : Branches α d (AllNameCon d)} →
+          Source e i → D.Expr δ (Just d) e → Arms δ env ps e i bs → Body δ env ps (TCase {x = x} d r e bs m)
 
       data Children {@0 α : Scope Name} (δ : D.Env α) (env : SizeEnv α) (ps : List (PatEq α)) :
         ∀ {@0 β} → TermS α β → Set where
@@ -148,14 +154,14 @@ module Group {{@0 sig : Signature}} (fs : List (NameIn defScope)) where
         cons : ∀ {@0 x β} {e} {ts : TermS α β} → Body δ env ps e → Children δ env ps ts →
           Children δ env ps (TSCons {x = x} e ts)
 
-      data Arms {@0 α : Scope Name} (δ : D.Env α) (env : SizeEnv α) (ps : List (PatEq α)) (i : NameIn α) :
+      data Arms {@0 α : Scope Name} (δ : D.Env α) (env : SizeEnv α) (ps : List (PatEq α)) (e : Term α) (i : Maybe (NameIn α)) :
         ∀ {d} {@0 cs : RScope (NameDataCon d)} → Branches α d cs → Set where
-        end : ∀ {d} → Arms δ env ps i {d} BsNil
+        end : ∀ {d} → Arms δ env ps e i {d} BsNil
         arm : ∀ {d} {c : NameDataCon d} {@0 cs : RScope (NameDataCon d)}
           {r : Singleton (dataFieldScope c)} {b : Term (α ◂▸ dataFieldScope c)} {bs : Branches α d cs} →
-          Body (D.push δ (D.fields c)) (extendSizeEnvR r (descRow (lookupSizeEnv env i)) env)
-            (branchPatEqs d c r (Just i) ps) b →
-          Arms δ env ps i bs → Arms δ env ps i (BsCons (BBranch (sing c) r b) bs)
+          Body (D.push δ (D.fields c)) (extendSizeEnvR r (descRow (termSizeRow ar env ps e)) env)
+            (branchPatEqs d c r i ps) b →
+          Arms δ env ps e i bs → Arms δ env ps e i (BsCons (BBranch (sing c) r b) bs)
 
     mutual
       @0 inspect : (δ : D.Env α) (env : SizeEnv α) (ps : List (PatEq α)) (e : Term α) → Maybe (Body δ env ps e)
@@ -166,7 +172,9 @@ module Group {{@0 sig : Signature}} (fs : List (NameIn defScope)) where
         local-bind {a = a} p <$> inspect (D.add a δ) (SEExtend (termSizeRow ar env ps e) env)
           (weakenPatEqs (subBindDrop subRefl) ps) b
       inspect δ env ps (TCase d r (TVar i) bs m) =
-        split <$> D.same (D.lookupTag δ i) (Just d) <*> inspect-arms δ env ps i bs
+        split (named i) <$> D.inspect δ (Just d) (TVar i) <*> inspect-arms δ env ps (TVar i) (Just i) bs
+      inspect δ env ps (TCase d r e bs m) =
+        split computed <$> D.inspect δ (Just d) e <*> inspect-arms δ env ps e Nothing bs
       inspect δ env ps e with D.infer δ e
       ... | Just (a , p) = Just (result {a = a} p)
       ... | Nothing = jump <$> inspect-call δ env ps e
@@ -177,12 +185,12 @@ module Group {{@0 sig : Signature}} (fs : List (NameIn defScope)) where
       inspect-children δ env ps (TSCons e ts) = cons <$> inspect δ env ps e <*> inspect-children δ env ps ts
 
       @0 inspect-arms : ∀ {d} {cs : RScope (NameDataCon d)} (δ : D.Env α) (env : SizeEnv α) (ps : List (PatEq α))
-        (i : NameIn α) (bs : Branches α d cs) → Maybe (Arms δ env ps i bs)
-      inspect-arms δ env ps i BsNil = Just end
-      inspect-arms δ env ps i (BsCons (BAbsurd _ _) _) = Nothing
-      inspect-arms δ env ps i (BsCons (BBranch (sing c) r b) bs) =
-        arm <$> inspect (D.push δ (D.fields c)) (extendSizeEnvR r (descRow (lookupSizeEnv env i)) env)
-          (branchPatEqs _ c r (Just i) ps) b <*> inspect-arms δ env ps i bs
+        (e : Term α) (i : Maybe (NameIn α)) (bs : Branches α d cs) → Maybe (Arms δ env ps e i bs)
+      inspect-arms δ env ps e i BsNil = Just end
+      inspect-arms δ env ps e i (BsCons (BAbsurd _ _) _) = Nothing
+      inspect-arms δ env ps e i (BsCons (BBranch (sing c) r b) bs) =
+        arm <$> inspect (D.push δ (D.fields c)) (extendSizeEnvR r (descRow (termSizeRow ar env ps e)) env)
+          (branchPatEqs _ c r i ps) b <*> inspect-arms δ env ps e i bs
 
     data Peel {@0 α : Scope Name} (δ : D.Env α) (env : SizeEnv α) (i : Index) : Index → Term α → Set where
       done : ∀ {b} → Body δ env [] b → Peel δ env i Zero b
@@ -209,6 +217,16 @@ module Group {{@0 sig : Signature}} (fs : List (NameIn defScope)) where
         in transport FI.Data (original θ e {TDef h} {es} spine)
           (descend h member (map (substTerm θ) es) as edge)
 
+      @0 branch-frame : ∀ {env : SizeEnv α} {ps} (θ : Subst α mempty) →
+        H.Frame env ps θ v → ∀ {d} (c : NameDataCon d) r ts {e i a} → Source e i →
+        EvalC (substTerm θ e) (TDataCon {d = d} c ts) → H.Forest ts a →
+        H.Frame (extendSizeEnvR r (descRow (termSizeRow ar env ps e)) env)
+          (branchPatEqs d c r i ps) (extSubst θ ts) v
+      branch-frame {env = env} {ps} θ F {d} c r ts (named i) =
+        H.At.split ar env ps θ v F d c r ts i
+      branch-frame {env = env} {ps} θ F {d} c r ts {e} computed =
+        H.At.split-term ar env ps θ v F d c r ts e
+
       mutual
         @0 run : ∀ {env : SizeEnv α} {ps δ} (θ : Subst α mempty) →
           H.Frame env ps θ v → D.Inputs δ θ →
@@ -223,11 +241,10 @@ module Group {{@0 sig : Signature}} (fs : List (NameIn defScope)) where
         ... | k , t = FI.rewind (local-let θ e b)
           (run (θ ▹ x ↦ substTerm θ e) (H.At.let-body ar env ps θ v F e (D.finite t))
             (D.extend {θ = θ} {x = x} ρ (k , t)) b q)
-        run θ F ρ (TCase {x = x} d r (TVar i) bs m) (split eq arms)
-          with transport (λ a → D.Value a (substTerm θ (TVar i))) eq (ρ i)
+        run θ F ρ (TCase {x = x} d r e bs m) (split src p arms) with p θ ρ
         ... | k , D.node {c = c} {ts} ev kids =
-          choose θ F ρ i c ts ev kids bs arms (FC.present c)
-            (λ rf b hit → FI.rewind (open-case {x = x} {r = r} {m = m} {bs = bs} θ (TVar i) c ev hit))
+          choose θ F ρ src c ts ev kids bs arms (FC.present c)
+            (λ rf b hit → FI.rewind (open-case {x = x} {r = r} {m = m} {bs = bs} θ e c ev hit))
 
         @0 children : ∀ {env : SizeEnv α} {ps δ} (θ : Subst α mempty) →
           H.Frame env ps θ v → D.Inputs δ θ →
@@ -238,16 +255,16 @@ module Group {{@0 sig : Signature}} (fs : List (NameIn defScope)) where
 
         @0 choose : ∀ {A : Set} {env : SizeEnv α} {ps k δ d} {cs : RScope (NameDataCon d)}
           (θ : Subst α mempty) → H.Frame env ps θ v → D.Inputs δ θ →
-          (i : NameIn α) (c : NameDataCon d) (ts : TermS mempty (dataFieldScope c)) →
-          EvalC (substTerm θ (TVar i)) (TDataCon {d = d} c ts) → D.Trees (D.fields c) ts k →
-          (bs : Branches α d cs) → Arms δ env ps i bs → FC.Member c cs →
+          ∀ {e i} → Source e i → (c : NameDataCon d) (ts : TermS mempty (dataFieldScope c)) →
+          EvalC (substTerm θ e) (TDataCon {d = d} c ts) → D.Trees (D.fields c) ts k →
+          (bs : Branches α d cs) → Arms δ env ps e i bs → FC.Member c cs →
           (∀ rf b → lookupBranch bs c ≡ Just (rf , b) → FI.Data (substTerm (extSubst θ ts) b) → A) → A
-        choose θ F ρ i c ts ev kids BsNil end member k = ⊥-elim (FC.Family.absent _ member)
-        choose {env = env} {ps} {d = d} θ F ρ i c ts ev kids (BsCons (BBranch (sing h) r b) bs)
+        choose θ F ρ src c ts ev kids BsNil end member k = ⊥-elim (FC.Family.absent _ member)
+        choose {env = env} {ps} {d = d} θ F ρ src c ts ev kids (BsCons (BBranch (sing h) r b) bs)
           (arm p rest) member k with decNamesInR h c
-        ... | False ⟨ neq ⟩ = choose θ F ρ i c ts ev kids bs rest (FC.Family.skip _ neq member) k
+        ... | False ⟨ neq ⟩ = choose θ F ρ src c ts ev kids bs rest (FC.Family.skip _ neq member) k
         ... | True ⟨ refl ⟩ = k r b refl (run (extSubst θ ts)
-          (H.At.split ar env ps θ v F d c r ts i ev (D.forest kids))
+          (branch-frame θ F c r ts src ev (D.forest kids))
           (D.enter {θ = θ} (D.fields c) ts ρ kids) b p)
 
 
