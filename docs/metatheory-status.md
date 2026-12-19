@@ -164,6 +164,16 @@ The extracted workers now check data and record parameters, both parts of an exp
 
 [IntrinsicApplicationAudit](../src/Agda/Core/Metatheory/IntrinsicApplicationAudit.agda) checks application of a variable of type (l : Level) → Set l to the successor of zero, an annotated type cast and a two-sided comparison after inlining a let. It also proves that reduction to a stuck variable falls outside the current sufficient conditions.
 
+### Resumed computation
+
+[ResumedConversion](../src/Agda/Core/Metatheory/ResumedConversion.agda) complements the stable-head proof. For every successful reduction and equation-preserving substitution, `prefix` constructs a finite machine path whose final state reads back to the substituted answer. That state may take further steps.
+
+- `resume` restarts from the substituted answer given a source path ending with an empty environment and arbitrary pending frames, plus a terminating run of that answer.
+- `share` allows nonempty environments. Two source paths must meet at the same state, including the environment and stack. One successful target run then gives the other with the same result.
+- `Chain` composes structural comparisons in both directions. It covers annotations along the evaluated side of eliminations, matching lets, and beta versus let. These comparisons survive arbitrary substitution. Conversion follows from one terminating image. `stable-cast` additionally needs uniform weak-head termination on one side, supported sort equality, stable typing and target formation.
+
+[ResumedConversionAudit](../src/Agda/Core/Metatheory/ResumedConversionAudit.agda) replaces f in f 0 with the identity lambda, checks a local argument in a shared closure, transports a run both ways through a chain and instantiates a uniform cast. These are separate sufficient conditions. They do not prove termination of arbitrary images, alignment of unequal convertible arguments, or completeness of the conversion algorithm.
+
 ### Checker completeness and recursive certificates
 
 [ConversionCompletenessAudit](../src/Agda/Core/Metatheory/ConversionCompletenessAudit.agda) retains the counterexample to the former `ConvCheckCompleteHyp`. Its unrestricted conversion field alone implies a contradiction for any signature. In the empty context, wrap `TAnn TLZero levelType` and `TLZero` as types with the same sort. Annotation reduction and reflexivity give a raw conversion. The converter rejects the reduced level value as a type head for every fuel bound. The old interface has been removed.
@@ -709,6 +719,8 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `IntrinsicLets.agda` | 227 | Equation-respecting environments, composition, contraction and type aliases |
 | `IntrinsicSpines.agda` | 83 | Dependent argument transport and simultaneous instantiation |
 | `IntrinsicConstructors.agda` | 163 | Data and record formation from declaration evidence |
+| `ResumedConversion.agda` | 264 | Machine prefixes, shared closures and structural chains |
+| `ResumedConversionAudit.agda` | 131 | Changing function heads, local arguments and casts |
 | `EquationConversion.agda` | 250 | Operational conversion under let equations |
 | `IntrinsicApplication.agda` | 96 | Formation of dependent application results |
 | `IntrinsicApplicationAudit.agda` | 83 | Dependent application and cast boundaries |
