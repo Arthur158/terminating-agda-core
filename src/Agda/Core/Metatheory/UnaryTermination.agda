@@ -91,6 +91,7 @@ module Traversal {{@0 sig : Signature}} (d : NameData) (ar : Index)
     @0 inspect : (env : SizeEnv α) (ps : List (PatEq α)) (e : Term α) → Maybe (Body env ps e)
     inspect env ps (TApp (TLam x b) e) = result <$> D.inspect (TApp (TLam x b) e)
     inspect env ps (TApp t e) = jump <$> inspect-call env ps (TApp t e)
+    inspect env ps (TDef h) = jump <$> inspect-call env ps (TDef h)
     inspect env ps (TDataCon c ts) = build <$> inspect-children env ps ts
     inspect env ps (TAnn e A) = cast <$> inspect env ps e
     inspect env ps (TLet x e b) = local-bind <$> D.inspect e <*>
