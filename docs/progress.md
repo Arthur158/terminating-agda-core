@@ -13,7 +13,7 @@ Baseline on 2026-12-19 at `73511b7` on `proofs/termination-spines`. The [theorem
 | Conversion and unification | 60% | Stable comparisons and exact trace factorization work. Generalize typed transport, branch replay and conversion completeness. |
 | Verified type checker | 65% | Derivation production and fragment completeness work. Cover the full intended declarative system. |
 | Size-change graph mathematics | 95% | Graph accessibility is proved given a simulation. Maintain full coverage of the production graph invariants. |
-| Semantic termination of recursive programs | 35% | Automatic unary certification works on finite family inputs. Extend to mutual, multi-argument and higher-order programs and discharge the extra recognition step. |
+| Semantic termination of recursive programs | 40% | Mutual unary certification works on finite inputs of one family. Extend to multi-argument and higher-order programs and discharge the extra recognition step. |
 | Guarded productivity | 10% | Matrices track guards. Prove that every finite observation of accepted corecursive data terminates. |
 | Strong normalization | 10% | Finite evaluations and structural fragments are available. Prove every allowed reduction sequence of a well-typed term terminates in the intended calculus. |
 | Canonicity and consistency | 15% | Canonical-form lemmas cover selected heads. Establish general closed canonicity and exclude closed inhabitants of the empty type under explicit signature assumptions. |
@@ -29,3 +29,4 @@ Count a general theorem only with usable premises. A fragment earns partial cred
 ## History
 
 - 2026-12-19 · `73511b7` · Baseline above, including the [unary termination audit](../src/Agda/Core/Metatheory/UnaryTerminationAudit.agda). No earlier comparable measurement.
+- 2026-12-19 · `c7695b7` and `0dd1d0e` · Semantic termination 35% → 40% (+5 percentage points). `Group.Checked.certify` now covers explicit groups of unary definitions. The [mutual audit](../src/Agda/Core/Metatheory/MutualTerminationAudit.agda) proves finite output for both entries on every numeral and checks rejection when neither edge decreases. All 144 metatheory modules checked together. One shared input family and separate recognition are still required. All other areas +0 points, including size-change mathematics (95%), guarded productivity (10%) and strong normalization (10%).
