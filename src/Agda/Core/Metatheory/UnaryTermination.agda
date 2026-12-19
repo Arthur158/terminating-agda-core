@@ -14,6 +14,7 @@ open import Agda.Core.Metatheory.ErasureCorrectness using
   (EvalC; EvCDataCon; EvCAppBeta; EvCDefSome; EvCLam)
 open import Agda.Core.Metatheory.ErasedCorrectness using (⊥-elim)
 open import Agda.Core.Metatheory.SpineReplay using (open-case; local-let; annotation)
+open import Agda.Core.Metatheory.CoreSubjectReduction using (substTerm-SNil-id)
 import Agda.Core.Metatheory.SignatureTermination as ST
 import Agda.Core.Metatheory.ConstructorRanks as H
 import Agda.Core.Metatheory.FiniteInputs as FI
@@ -34,11 +35,24 @@ private
   vector n Zero = zero
   vector n (Suc _) = n
 
-module Run {{@0 sig : Signature}} (d : NameData) (f : NameIn defScope) where
-  module D = FC.Family {{ig}} {{sig}} d
-  module @0 R = ST.Run rs {{sig}} natural (λ _ → nameInNat f) vector
+-- A recursive call may only jump to a definition whose body will be
+-- checked against the very same group. Names carry their scope index.
+data Listed (f : NameIn defScope) : List (NameIn defScope) → Set where
+  first : ∀ {fs} → Listed f (f ∷ fs)
+  later : ∀ {h fs} → Listed f fs → Listed f (h ∷ fs)
 
-  module In (g : List CallEdge) where
+@0 find : ∀ f fs → Maybe (Listed f fs)
+find f [] = Nothing
+find f (h ∷ fs) with decNamesIn f h
+... | True ⟨ refl ⟩ = Just first
+... | False ⟨ _ ⟩ = later <$> find f fs
+
+module Group {{@0 sig : Signature}} (d : NameData) (fs : List (NameIn defScope)) where
+  module D = FC.Family {{ig}} {{sig}} d
+  module @0 R = ST.Run rs {{sig}} natural {NameIn defScope × Nat}
+    (λ s → nameInNat (fst s)) (λ s → vector (snd s))
+
+  module In (g : List CallEdge) (f : NameIn defScope) where
     private variable
       @0 α : Scope Name
       @0 β : RScope Name
@@ -46,14 +60,15 @@ module Run {{@0 sig : Signature}} (d : NameData) (f : NameIn defScope) where
 
     -- Check the matrix of the actual call against the accepted graph.
     -- No premise about evaluation, decrease or accessibility at the call.
-    @0 linked : SizeEnv α → List (PatEq α) → Term α → Bool
-    linked env ps e = edgeInBool (MkCallEdge (nameInNat f) (Suc one) (nameInNat f)
+    @0 linked : NameIn defScope → SizeEnv α → List (PatEq α) → Term α → Bool
+    linked h env ps e = edgeInBool (MkCallEdge (nameInNat f) (Suc one) (nameInNat h)
       (buildCallMat OLe one one env ps (e ∷ []))) g
 
     mutual
       data Body {@0 α : Scope Name} (env : SizeEnv α) (ps : List (PatEq α)) : Term α → Set where
         result : ∀ {e} → D.Expr e → Body env ps e
-        recur : ∀ {e} → D.Expr e → linked env ps e ≡ True → Body env ps (TApp (TDef f) e)
+        recur : ∀ {h e} → Listed h fs → D.Expr e → linked h env ps e ≡ True →
+          Body env ps (TApp (TDef h) e)
         build : ∀ {h} {c : NameDataCon h} {ts} → Children env ps ts →
           Body env ps (TDataCon {d = h} c ts)
         cast : ∀ {e A} → Body env ps e → Body env ps (TAnn e A)
@@ -80,7 +95,7 @@ module Run {{@0 sig : Signature}} (d : NameData) (f : NameIn defScope) where
 
 
     -- A successful inspection produces the structural program proof.
-    -- A call must be to this definition and its exact matrix must occur.
+    -- Each call must stay in the group and its exact matrix must occur.
     private
       @0 yes? : (b : Bool) → Maybe (b ≡ True)
       yes? True = Just refl
@@ -88,9 +103,8 @@ module Run {{@0 sig : Signature}} (d : NameData) (f : NameIn defScope) where
 
     mutual
       @0 inspect : (env : SizeEnv α) (ps : List (PatEq α)) (e : Term α) → Maybe (Body env ps e)
-      inspect env ps (TApp (TDef h) e) with decNamesIn f h
-      ... | False ⟨ _ ⟩ = Nothing
-      ... | True ⟨ refl ⟩ = recur <$> D.inspect e <*> yes? (linked env ps e)
+      inspect env ps (TApp (TDef h) e) =
+        recur <$> find h fs <*> D.inspect e <*> yes? (linked h env ps e)
       inspect env ps (TDataCon c ts) = build <$> inspect-children env ps ts
       inspect env ps (TAnn e A) = cast <$> inspect env ps e
       inspect env ps (TLet x e b) = local-bind <$> D.inspect e <*>
@@ -115,15 +129,16 @@ module Run {{@0 sig : Signature}} (d : NameData) (f : NameIn defScope) where
           (branchPatEqs d c r (Just i) ps) b <*> inspect-arms env ps i bs
 
     module Step (n : Nat)
-        (@0 descend : ∀ k → R.G.Related g n k → ∀ t → D.Tree t k → FI.Data (TApp (TDef f) t)) where
+        (@0 descend : ∀ h → Listed h fs → ∀ k → R.G.Related g (f , n) (h , k) →
+          ∀ t → D.Tree t k → FI.Data (TApp (TDef h) t)) where
       mutual
         @0 run : ∀ {env : SizeEnv α} {ps} (θ : Subst α mempty) →
           H.Frame env ps θ (vector n) → D.Inputs θ →
           ∀ e → Body env ps e → FI.Data (substTerm θ e)
         run θ F ρ e (result p) with D.close θ ρ e p
         ... | k , t = k , D.finite t
-        run {env = env} {ps} θ F ρ (TApp _ e) (recur p hit) with D.close θ ρ e p
-        ... | k , t = descend k
+        run {env = env} {ps} θ F ρ (TApp _ e) (recur {h} member p hit) with D.close θ ρ e p
+        ... | k , t = descend h member k
           (R.G.realize (Suc one) (buildCallMat OLe one one env ps (e ∷ [])) hit
             (H.At.matrix one env ps θ (vector n) F (vector k) OLe one (e ∷ [])
               ≤ℕ-refl (D.finite t , tt)))
@@ -165,13 +180,33 @@ module Run {{@0 sig : Signature}} (d : NameData) (f : NameIn defScope) where
     @0 Program : ∀ {x} → Term (mempty ▸ x) → Set
     Program {x} b = Body (SEExtend {x = x} (unitRow Zero one) SEEmpty) [] b
 
-    -- The only recursive dependency is accessibility of a graph edge.
-    -- The step interpreter supplies both membership and matrix satisfaction.
-    @0 execute : ∀ {x} {b : Term (mempty ▸ x)} → getBody sig f ≡ Just (TLam x b) →
-      Program b → ∀ k → Access (R.G.Related g) k →
-      ∀ t → D.Tree t k → FI.Data (TApp (TDef f) t)
-    execute {x} {b} def p k (enter rec) t input
-      with Step.run k (λ j edge → execute def p j (rec j edge))
+    data MemberBody : Set where
+      stored : ∀ {x} {b : Term (mempty ▸ x)} →
+        getBody sig f ≡ Just (TLam x b) → Program b → MemberBody
+
+    @0 read-definition : Maybe MemberBody
+    read-definition with getBody sig f in def
+    ... | Just (TLam x b) = stored def <$> inspect (SEExtend {x = x} (unitRow Zero one) SEEmpty) [] b
+    ... | _ = Nothing
+
+  module Table (g : List CallEdge) where
+    -- Only the remaining list shrinks. Forward and backward calls both
+    -- use the original fs, so this lookup is independent of list order.
+    @0 Entries : List (NameIn defScope) → Set
+    Entries names = ∀ h → Listed h names → In.MemberBody g h
+
+    @0 collect : ∀ names → Maybe (Entries names)
+    collect [] = Just (λ h ())
+    collect (h ∷ rest) = do
+      p ← In.read-definition g h
+      ps ← collect rest
+      Just (λ where .h first → p ; k (later i) → ps k i)
+
+    @0 execute : Entries fs → ∀ f → In.MemberBody g f → ∀ k →
+      Access (R.G.Related g) (f , k) → ∀ t → D.Tree t k → FI.Data (TApp (TDef f) t)
+    execute table f (In.stored {x} {b} def p) k (enter rec) t input
+      with In.Step.run g f k
+        (λ h i j edge → execute table h (table h i) j (rec (h , j) edge))
         (SNil ▹ x ↦ t)
         (H.At.parameter one SEEmpty [] SNil (vector k) (H.empty (vector k)) Zero t (D.finite input))
         (D.extend {θ = SNil} {x = x} D.empty (k , input)) b p
@@ -181,17 +216,44 @@ module Run {{@0 sig : Signature}} (d : NameData) (f : NameIn defScope) where
       (@0 ok : SC.Scoped.checkRawSignature rs fl ≡ Right (sig , s)) where
     @0 graph : List CallEdge
     graph = R.graph (R.certificate s)
-    module @0 B = In graph
+    module @0 T = Table graph
 
-    @0 total : ∀ {x} {b : Term (mempty ▸ x)} → getBody sig f ≡ Just (TLam x b) →
-      B.Program b → ∀ t → D.Value t → FI.Data (TApp (TDef f) t)
-    total def p t (k , input) = B.execute def p k
-      (R.from-raw fl s ok (R.G.Related graph) (λ _ _ h → h) k) t input
+    @0 Total : Set
+    Total = ∀ f → Listed f fs → ∀ t → D.Value t → FI.Data (TApp (TDef f) t)
+
+    @0 total : T.Entries fs → Total
+    total table f i t (k , input) = T.execute table f (table f i) k
+      (R.from-raw fl s ok (R.G.Related graph) (λ _ _ h → h) (f , k)) t input
+
+    @0 certify : Maybe Total
+    certify = total <$> T.collect fs
+
+    -- Given the group certificate, check both the requested entry point
+    -- and the closed argument. No user-supplied height or evaluation.
+    @0 invoke : Total → ∀ f t → Maybe (FI.Data (TApp (TDef f) t))
+    invoke all f t = do
+      i ← find f fs
+      p ← D.inspect t
+      Just (all f i t (transport D.Value (substTerm-SNil-id t) (D.close SNil D.empty t p)))
+
+-- The original one-function interface specializes the group theorem.
+module Run {{@0 sig : Signature}} (d : NameData) (f : NameIn defScope) where
+  module M = Group {{sig}} d (f ∷ [])
+  module D = M.D
+  module In (g : List CallEdge) = M.In g f
+
+  module Checked (fl : Fuel) (s : SC.Scoped.WfFullSignature rs sig)
+      (@0 ok : SC.Scoped.checkRawSignature rs fl ≡ Right (sig , s)) where
+    module @0 C = M.Checked fl s ok
+    open C public using (graph)
+    module @0 B = In graph
 
     @0 Total : Set
     Total = ∀ t → D.Value t → FI.Data (TApp (TDef f) t)
 
+    @0 total : ∀ {x} {b : Term (mempty ▸ x)} → getBody sig f ≡ Just (TLam x b) →
+      B.Program b → Total
+    total def p = C.total (λ where .f first → B.stored def p ; _ (later ())) f first
+
     @0 certify : Maybe Total
-    certify with getBody sig f in def
-    ... | Just (TLam x b) = total def <$> B.inspect (SEExtend {x = x} (unitRow Zero one) SEEmpty) [] b
-    ... | _ = Nothing
+    certify = (λ all → all f first) <$> C.certify
