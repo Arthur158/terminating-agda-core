@@ -296,6 +296,10 @@ For a nested call, `In.invoke-edge` checks the callee’s result family against 
 
 The stronger certificate is optional. It checks datatype heads and field shapes. It does not establish equality of dependent indices or full subject reduction. Recognition uses the raw check budget for syntax depth and depth 16 for uniform head search. These bounds do not limit the inputs quantified over by the theorem. Higher-order calls remain outside the fragment.
 
+### Ordinary acceptance and result certification
+
+The [premise map](termination-acceptance.md) separates graph facts from value assumptions. A successful head check gives the edge needed by a semantic call plan once arguments are realized. The whole-signature proof still needs to recover those local runs. Closed let replay recovers one class of missed definitions. The acceptance audit rules out unrestricted constructor-tree output and unrestricted evaluation with axioms.
+
 ### Recursive lets and dependent results
 
 [LetCallAudit](../src/Agda/Core/Metatheory/LetCallAudit.agda) certifies `walk x (s n) = let y = walk x n in walk (s y) n` for all numeral pairs. The head proposed by `hint` must pass full inspection of the bound expression with the unknown guard. The body keeps the enclosing guard. The bound value supplies both a finite height and a family witness. The audit checks both edges, removes each decrease independently and tests repeated use of a closed let variable.
@@ -598,7 +602,10 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `MixedTermination.agda` | 383 | Heterogeneous arguments and structural case splits |
 | `MixedTerminationAudit.agda` | 155 | Flag, growing counter, list descent and mismatched input rejection |
 | `ResultTermination.agda` | 347 | Declared result families, nested calls and recursive let bindings |
-| `LetCallAudit.agda` | 146 | Recursive let bindings, repeated use and independent descent |
+| `CheckedCalls.agda` | 80 | Ordinary head check to graph membership and semantic call plan |
+| `LetReplay.agda` | 73 | Bounded substitution for nullary definitions with leading lets |
+| `AcceptanceAudit.agda` | 155 | Accepted level, stuck axiom application and automatic closed let recovery |
+| `LetCallAudit.agda` | 171 | Recursive let bindings, repeated use and independent descent |
 | `IndexedResults.agda` | 87 | Recover typed fields and index conversion paths from preserved evaluations |
 | `IndexedResultAudit.agda` | 159 | Dependent packing for every typed finite natural and wrong-index rejection |
 | `NestedCallAudit.agda` | 169 | Nested recursion, output mismatches and separate descent tests |

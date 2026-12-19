@@ -1,0 +1,39 @@
+# What ordinary acceptance buys us
+
+The ordinary checker already verifies a finite graph and checks calls against it. To prove that evaluation produces finite data, we also need to connect runtime arguments to that graph and explain which values count as results. The difference matters even for definitions with no recursion.
+
+## Three tests for the statement
+
+[AcceptanceAudit](../src/Agda/Core/Metatheory/AcceptanceAudit.agda) proves successful raw checking in each example.
+
+| Example | What Agda proves | Consequence |
+|---|---|---|
+| `lo : Level = lzero` | `evaluates` reaches zero and `no-total` refutes `ResultTermination.Whole.Total` for the whole signature. | Even transparent definitions can return values outside the constructor-tree interpretation. |
+| Postulate `h : Level → Level` and define `main = h lzero` | `no-eval` excludes every result of the current `EvalC` for main. Determinism forces h to evaluate to itself while application requires a lambda. | A general theorem needs neutral results, an interpretation of axioms, or a restriction on signatures. Getting stuck does not demonstrate infinite evaluation. |
+| `ident x = x` on bits and `main = let f = ident in off` | `total` proves the original goal independently and `missed` proves the original recognizer fails. | The checked syntax can contain unsaturated names even when the entire signature meets the semantic specification. |
+
+## Premise map
+
+Read [ResultTermination](../src/Agda/Core/Metatheory/ResultTermination.agda) from `certify` back through `collect`, `peel` and `inspect`. Each row describes what would be needed to remove a separate check.
+
+| Requirement | Evidence available | Remaining work |
+|---|---|---|
+| Enumerate declarations and identify their bodies | [ScopeCheck](../src/Agda/Core/Checkers/ScopeCheck.agda) stores definition and termination tables in `WfFullSignature`. `W.enumerate` covers the names. | An axiom has no stored body. Restrict or interpret axioms. |
+| Accessible call graph | The termination certificate stores closure, the cycle test and coverage. [CertificateWidths](../src/Agda/Core/Metatheory/CertificateWidths.agda) recovers widths from the successful raw run. | Keep that run equality or carry widths explicitly. Graph accessibility still requires a simulation of calls. |
+| Correct edge and arity | [CheckedCalls](../src/Agda/Core/Metatheory/CheckedCalls.agda) recovers membership from a successful ordinary function-head check and transports it to the callee's stored arity. | Extract each such run from the enclosing checker. An arbitrary `TCApp` covers two subterms separately. The new lemma does not assume it contains a whole-spine edge. |
+| Semantic decrease | `FromCheck.plan` uses `invoke-edge` with the recovered edge, the runtime frame and the inductive hypothesis. | Supply `Args` for every substitution satisfying the frame. This includes exact saturation and finite data in the correct slots. |
+| Input, field and result families | [FamilyShapes](../src/Agda/Core/Metatheory/FamilyShapes.agda) uses bounded exposure and a uniform datatype head. | Ordinary typing allows function and level values, and families that depend on inputs. Provide interpretations for those values and prove substitution stability. |
+| Case evaluation | Existing plans handle finite scrutinees and ordinary branches. | Use typed reachability to exclude absurd arms and track the instantiated motive. |
+| Index agreement | [IndexedResults](../src/Agda/Core/Metatheory/IndexedResults.agda) combines tree evidence with successful preservation replay. | Prove preservation for the intended fragment. A matching datatype name alone does not establish indices. |
+
+## Next proof
+
+Start with the call coverage pass on the original body. Recover successful checks of the named heads from traversal, retaining the actual guard, size environment and pattern equations. Test a direct call and a nested argument separately. Inlining can change the visible calls, so never transfer edges to a substituted term without checking the correspondence.
+
+The broader goal of strong normalization quantifies over reduction sequences. A finite result under this evaluator alone cannot establish that goal.
+
+## Closed let recovery
+
+[LetReplay](../src/Agda/Core/Metatheory/LetReplay.agda) tries the original fetch first. If a nullary definition starts with a let, the fallback substitutes the binding into the body, spending fuel on each leading let. It checks the resulting term under the original caller and graph. The proof transports evaluation back across each let using `local-let`. It produces the same `Total` as before. Substitution can duplicate terms or change guard positions, so success remains conditional.
+
+`Unused.recovered` certifies the missed signature automatically. `LevelResult.still-rejected` confirms the fallback preserves the result restriction. Both checks are proof-side only.
