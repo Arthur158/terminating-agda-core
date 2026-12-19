@@ -9,6 +9,7 @@ open import Agda.Core.Name
 open import Agda.Core.Raw
 open import Agda.Core.Reflection
 open import Agda.Core.Reflection.Checked using (extendWith)
+import Agda.Core.Reflection.Patterns as Pat
 
 module Agda.Core.Reflection.Discover where
 
@@ -289,50 +290,22 @@ private
       else Left "expected a flat record pattern in field order"
   recordBody _ _ _ _ = Left "expected one record constructor clause"
 
-  arm : QuoteEnv → List RawDataEntry → R.Clause → Either String (R.Name × (Nat × RawTerm))
-  arm env ds (R.clause tel (R.arg _ (R.con c ps) ∷ []) t) =
-    if flat (count tel) ps then (λ b → c , (count tel , b)) <$> Quotation.reflectTerm (paramCount ds) env t
-    else Left ("expected distinct constructor fields in order at " ++ label c)
-  arm _ _ _ = Left "expected one flat constructor pattern per clause"
-
-  -- Look up by name, never by source clause position. Requiring exactly
-  -- one clause per constructor also rules out duplicate or extra clauses.
-  orderArms : Nat → List RawConEntry → List R.Name → List (R.Name × (Nat × RawTerm)) →
-    Either String (List RawBranch)
-  orderArms _ [] [] _ = Right []
-  orderArms i (d ∷ ds) (c ∷ cs) arms with lookupQName c arms
-  ... | Nothing = Left ("missing clause for " ++ label c)
-  ... | Just (n , t) = if n == count (rawConFields d)
-    then (RBBranch i t ∷_) <$> orderArms (suc i) ds cs arms
-    else Left ("unexpected field count for " ++ label c)
-  orderArms _ _ _ _ = Left "constructor table mismatch"
-
-  body : QuoteEnv → List RecDecl → List RawDataEntry → List (List R.Name) → RawType → List R.Clause →
+  body : QuoteEnv → List RecDecl → List RawDataEntry → RawType → List R.Clause →
     Either String RawTerm
-  body env _ ds _ _ (R.clause [] [] t ∷ []) = Quotation.reflectTerm (paramCount ds) env t
-  body env _ ds _ _ (R.clause (_ ∷ []) (R.arg _ (R.var zero) ∷ []) t ∷ []) =
-    RLam <$> Quotation.reflectTerm (paramCount ds) env t
-  body env rs ds _ (REl _ (RPi _ (REl _ (RRec i [])) _)) cs with nthMaybe i rs
+  body env rs ds (REl _ (RPi _ (REl _ (RRec i [])) _))
+    cs@(R.clause _ (R.arg _ (R.con _ _) ∷ []) _ ∷ _) with nthMaybe i rs
   ... | Just r = recordBody env ds r cs
   ... | Nothing = Left "unknown record pattern"
-  body env _ ds names (REl _ (RPi _ (REl _ (RData d _ [])) cod)) clauses
-    with nthMaybe d ds | nthMaybe d names
-  ... | Just dat | Just cs = do
-    arms ← eachDecl (arm env ds) clauses
-    if count arms == count cs then
-      (λ bs → RLam (RCase d (RVar 0) bs cod)) <$> orderArms 0 (rawDataCons dat) cs arms
-      else Left "expected one clause per constructor"
-  ... | _ | _ = Left "unknown case datatype"
-  body _ _ _ _ _ _ = Left "unsupported function clauses"
+  body env _ ds a cs = Pat.Compiler.compile env ds (paramCount ds) a cs
 
   atName : ∀ {A : Set} → R.Name → Either String A → Either String A
   atName n (Left err) = Left (label n ++ " : " ++ err)
   atName _ (Right a) = Right a
 
-  translate : QuoteEnv → List RecDecl → List RawDataEntry → List (List R.Name) → Fun → Either String RawDefEntry
-  translate env rs ds cs (fn n t clauses) = do
+  translate : QuoteEnv → List RecDecl → List RawDataEntry → Fun → Either String RawDefEntry
+  translate env rs ds (fn n t clauses) = do
     a ← atName n (small env (paramCount ds) [] t)
-    b ← atName n (body env rs ds cs a clauses)
+    b ← atName n (body env rs ds a clauses)
     Right (MkRawDefEntry (label n) QOmega a (RFunctionDef b))
 
   -- The root was visited first, so it is last in the accumulated list.
@@ -360,7 +333,7 @@ private
           (Just decl) → count (parameters decl)
     dataEntries ← eachDecl (datatype env pc) ds
     recordEntries ← eachDecl (rawRecord env pc) rs
-    definitions ← eachDecl (translate env rs dataEntries cs) fs
+    definitions ← eachDecl (translate env rs dataEntries) fs
     assemble dataEntries recordEntries env (WithRecordNames ns types cs recs constructors projs) definitions
 
 -- Use this entry point for additional terms in a discovered environment.

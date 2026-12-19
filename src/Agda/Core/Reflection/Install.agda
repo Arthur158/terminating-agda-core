@@ -9,6 +9,7 @@ open import Agda.Core.Raw
 open import Agda.Core.Reflection
 open import Agda.Core.Reflection.Checked
 open import Agda.Core.Reflection.Discover
+import Agda.Core.Reflection.Patterns as Pat
 
 module Agda.Core.Reflection.Install where
 
@@ -16,26 +17,10 @@ private
   abort : ∀ {A : Set} → String → R.TC A
   abort msg = R.typeError (R.strErr (primStringFromList msg) ∷ [])
 
-  -- Keep the original argument telescopes and constructor patterns.
-  -- No scrutinee variable is available in these native clause bodies.
-  rebuild : QuoteEnv → UnquoteEnv → Nat → List RawBranch → List R.Clause →
-    Either String (List R.Clause)
-  rebuild _ _ _ _ [] = Right []
-  rebuild env inv d bs (R.clause tel (p@(R.arg _ (R.con c _)) ∷ []) _ ∷ cs)
-    with lookupQName c (qeCons env)
-  ... | Nothing = Left ("unregistered constructor " ++ label c)
-  ... | Just (i , j) with nthMaybe j bs
-  ...   | Just (RBBranch k t) = do
-    u ← unquoteRawTerm inv t
-    rest ← rebuild env inv d bs cs
-    if (i == d) && (j == k) then Right (R.clause tel (p ∷ []) u ∷ rest)
-      else Left "case constructor and branch disagree"
-  ...   | _ = Left ("missing ordinary branch for " ++ label c)
-  rebuild _ _ _ _ _ = Left "expected flat constructor clauses"
-
   clauses : QuoteEnv → UnquoteEnv → List R.Clause → RawTerm → Either String (List R.Clause)
-  clauses env inv cs (RLam (RCase d (RVar 0) bs _)) = rebuild env inv d bs cs
-  clauses _ inv _ t = do
+  clauses env inv cs t with Pat.hasSplit t
+  ... | True = Pat.rebuild env inv cs t
+  ... | False = do
     u ← unquoteRawTerm inv t
     Right (R.clause [] [] u ∷ [])
 

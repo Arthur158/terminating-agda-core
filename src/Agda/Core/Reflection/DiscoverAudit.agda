@@ -74,8 +74,7 @@ opaque
   wrong : isRightM (Q.convert (RDef 2) (RDataCon 1 1 []) (rawDefType (entry bundle))) → ⊥
   wrong ()
 
--- The unsupported nested pattern must fail even though it has one
--- top-level scrutinee and Agda itself accepts the clauses.
+-- Nested constructor splits now compile to nested Core cases.
 nested : Steps → Bit
 nested end = low
 nested (step end) = low
@@ -93,5 +92,5 @@ enough = refl
 exhausted : discovered 1 answer ≡ False
 exhausted = refl
 
-no-nested : discovered 64 nested ≡ False
-no-nested = refl
+nested-supported : discovered 64 nested ≡ True
+nested-supported = refl
