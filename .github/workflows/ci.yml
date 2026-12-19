@@ -110,6 +110,7 @@ jobs:
             agda -i src src/Agda/Core/Metatheory/CoreHaskellCorrectness.agda
             agda -i src src/Agda/Core/Reflection.agda
             agda -i src src/Agda/Core/Reflection/CheckedAudit.agda
+            agda -i src src/Agda/Core/Reflection/InstallAudit.agda
           '
 
   end-to-end-verification:
