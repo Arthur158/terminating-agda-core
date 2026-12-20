@@ -15,7 +15,7 @@ open import Agda.Core.Metatheory.CoreSubjectReduction using (ReducesTo-refl-Pi)
 open import Agda.Core.Metatheory.TypeSchemes using (pi)
 open import Agda.Core.Metatheory.PolyFamilies
 open import Agda.Core.Metatheory.PolyImages
-open import Agda.Core.Metatheory.LevelFamilies using (covered; typed; index; kind; small)
+open import Agda.Core.Metatheory.LevelFamilies using (Expr; covered; typed; index; kind; small)
 open import Agda.Core.Metatheory.DependentApplication using (Exact; check-exact; exact-ann; named; application)
 open import Agda.Core.Metatheory.IntroductionCoverage using (Checkable; lambda; cast)
 open import Agda.Core.Metatheory.ConversionConfluence using (renameTopType-refl)
@@ -49,6 +49,39 @@ domain (arr {q = q} p r) =
   in C.ordinary refl k (C.pi-term q (C.check-at (covered (index (sort-of p))) level-type)
     (C.check-at (covered (index (sort-of r))) level-type) (domain p) (domain r) k)
 
+open import Agda.Core.Metatheory.CoreTypingMetatheory using (ctxWk-extend)
+open import Agda.Core.Metatheory.PolyStrengthening using (reflect-poly)
+import Agda.Core.Metatheory.PolySubstitution as Sub
+
+@0 codomain : ∀ {Γ : Context α} {x q a m} {b : Type (α ▸ x)} →
+  Poly Γ (pi q a b) (suc m) → Poly (Γ , x ∶ a) b m
+codomain (arr _ r) = r
+
+-- Count the actual arrows after substitution, independently of the
+-- remaining source binders used by Chain.
+@0 arity : Type α → Nat
+arity (El _ (TPi _ _ _ b)) = suc (arity b)
+arity _ = zero
+
+@0 count : Poly Γ a n → n ≡ arity a
+count lev = refl
+count (set-at _) = refl
+count (ref _ _) = refl
+count (arr _ r) = cong suc (count r)
+
+-- Arguments with both checker coverage and a syntactic substitution image.
+data Code (Γ : Context α) : Term α → Type α → Set where
+  as-level : ∀ {l} → Expr Γ l → Code Γ l levelType
+  as-type : ∀ {l u m} → Poly Γ (El (STyp l) u) m → Code Γ u (sortType (STyp l))
+
+@0 code-image : Code Γ v a → Sub.Image Γ v a
+code-image (as-level p) = Sub.level p
+code-image (as-type p) = Sub.type-image p
+
+@0 code-checks : Code Γ v a → C.Checks Γ v a
+code-checks (as-level p) = C.check-at (covered p) level-type
+code-checks (as-type p) fl ρ eq = snd (domain p fl ρ eq)
+
 data Body : ∀ {@0 α} → Context α → Term α → Type α → Nat → Set where
   use : ∀ {Γ : Context α} {i n} → Poly Γ (lookupVar Γ i) n →
     Body Γ (TVar i) (lookupVar Γ i) n
@@ -62,24 +95,52 @@ data Body : ∀ {@0 α} → Context α → Term α → Type α → Nat → Set w
     Poly Γ (substTop (singScope Γ) v b) j →
     Body Γ (TApp u v) (substTop (singScope Γ) v b) j
 
+  call-code : ∀ {Γ : Context α} {x q a m u v} {b : Type (α ▸ x)} →
+    Body Γ u (pi q a b) (suc m) → Code Γ v a →
+    Body Γ (TApp u v) (substTop (singScope Γ) v b)
+      (arity (substTop {t = Type} (singScope Γ) v b))
+
 open import Agda.Core.Metatheory.CoreSubjectReduction using (substType-weaken-drop)
 open import Agda.Core.Metatheory.CoreSyntaxAlgebra using (substType-id)
-
--- In an open context, eliminating a nondependent binder is propositional.
--- Transport the result evidence and the body across the same equality.
-@0 apply-body : ∀ {Γ : Context α} {x q a b m n j u v} →
-  Body Γ u (pi {x = x} q a (weakenType (subBindDrop subRefl) b)) (suc m) →
-  Body Γ v a n → Poly Γ b j → Body Γ (TApp u v) b j
-apply-body {Γ = Γ} {x} {b = b} {j = j} {u} {v} f t p =
-  let e = trans (substType-weaken-drop {x = x} (idSubst (singScope Γ)) v b)
-                (substType-id (singScope Γ) b)
-  in transport (λ a → Body Γ (TApp u v) a j) e
-    (app f t (transport (λ a → Poly Γ a j) (sym e) p))
 
 @0 shape : Body Γ u a n → Poly Γ a n
 shape (use p) = p
 shape (lam p r) = arr p (shape r)
 shape (app _ _ p) = p
+shape {Γ = Γ} (call-code f t) =
+  let j , p = Sub.single (code-image t) (codomain (shape f))
+  in transport (Poly Γ _) (count p) p
+
+@0 variable-image : ∀ {Γ : Context α} {i a n} →
+  Body Γ (TVar i) a n → Sub.Image Γ (TVar i) a
+variable-image (use {i = i} _) = Sub.variable′ i
+
+-- The equality can simplify the displayed type without asking the
+-- caller for any evidence about its formation.
+@0 apply-as : ∀ {Γ : Context α} {x q a m n u v} {c : Type α} {b : Type (α ▸ x)} →
+  Body Γ u (pi q a b) (suc m) → Body Γ v a n → Sub.Image Γ v a →
+  substTop {t = Type} (singScope Γ) v b ≡ c → Body Γ (TApp u v) c (arity c)
+apply-as {Γ = Γ} {u = u} {v} f t h refl =
+  let j , p = Sub.single h (codomain (shape f))
+  in transport (Body Γ (TApp u v) _) (count p) (app f t p)
+
+@0 apply-variable : ∀ {Γ : Context α} {x q a m n u i} {b : Type (α ▸ x)} →
+  Body Γ u (pi q a b) (suc m) → Body Γ (TVar i) a n →
+  Body Γ (TApp u (TVar i)) (substTop (singScope Γ) (TVar i) b)
+    (arity (substTop {t = Type} (singScope Γ) (TVar i) b))
+apply-variable f t = apply-as f t (variable-image t) refl
+
+-- In an open context, eliminating a nondependent binder is propositional.
+-- Transport the result evidence and the body across the same equality.
+@0 apply-body : ∀ {Γ : Context α} {x q a b m n u v} →
+  Body Γ u (pi {x = x} q a (weakenType (subBindDrop subRefl) b)) (suc m) →
+  Body Γ v a n → Body Γ (TApp u v) b m
+apply-body {Γ = Γ} {x} {a = a} {b} {m} {u = u} {v} f t =
+  let p = reflect-poly (ctxWk-extend {x = x} Γ a) b (codomain (shape f))
+      e = trans (substType-weaken-drop {x = x} (idSubst (singScope Γ)) v b)
+                (substType-id (singScope Γ) b)
+  in transport (λ a → Body Γ (TApp u v) a m) e
+    (app f t (transport (λ a → Poly Γ a m) (sym e) p))
 
 @0 intro : Body Γ u a n → Checkable Γ u a
 @0 synth : Body Γ u a n → Exact Γ u a
@@ -89,6 +150,9 @@ synth (lam _ _) None ρ ()
 synth (lam _ _) (More {{fl}}) ρ ()
 synth (app f v p) = application (synth f) (intro v (original (shape v))) (λ _ → original p)
 
+synth (call-code f t) = application (synth f) (code-checks t) (λ _ → original (shape (call-code f t)))
+
+intro (call-code f t) = λ _ → check-exact (synth (call-code f t))
 intro (app f v p) = λ _ → check-exact (synth (app f v p))
 intro (use {i = i} p) = C.check-at (C.var i (original p))
 intro {Γ = Γ} (lam {x = x} {q} {a} {u = u} {b} p r) =

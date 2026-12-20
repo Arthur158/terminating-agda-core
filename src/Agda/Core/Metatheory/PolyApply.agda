@@ -95,8 +95,7 @@ opaque
     (lam (ref (var (skip (skip (skip top)))) refl)
       (apply-body {x = "y"} (use (arr (ref (var (skip (skip (skip (skip top))))) refl)
                      (ref (var (skip (skip (skip (skip (skip top)))))) refl)))
-           (use (ref (var (skip (skip (skip (skip top))))) refl))
-           (ref (var (skip (skip (skip (skip top))))) refl)))))))
+           (use (ref (var (skip (skip (skip (skip top))))) refl))))))))
 
   @0 specialize : ∀ {Γ : Context α} {l} → Argument Γ l levelType →
     Chain Γ (TApp poly-apply l) (after-level l) 4

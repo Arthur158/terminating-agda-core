@@ -13,7 +13,7 @@ open import Agda.Core.Metatheory.TypeSchemes using (pi)
 open import Agda.Core.Metatheory.PolyChecking
 open import Agda.Core.Metatheory.PolyFamilies using (Poly; lev; ref; arr; set-at)
 open import Agda.Core.Metatheory.LevelFamilies using (var; skip; top; z)
-open import Agda.Core.Metatheory.PolyIdentity using (after-level; endo; specialize-body)
+open import Agda.Core.Metatheory.PolyIdentity using (after-level; endo; specialize-variable)
 open import Agda.Core.Metatheory.PolyApply using (arrow)
 
 module Agda.Core.Metatheory.PolyHigherRank
@@ -44,12 +44,9 @@ opaque
       (arr (ref (var (skip (skip top))) refl) (ref (var (skip (skip (skip top)))) refl)))
     (lam (ref (var (skip (skip top))) refl)
       (apply-body {x = "x"}
-        (specialize-body
+        (specialize-variable
           (use (arr (set-at (var (skip (skip (skip top)))))
             (arr (ref (var (skip (skip (skip (skip top))))) refl)
                  (ref (var (skip (skip (skip (skip (skip top)))))) refl))))
-          (use (set-at (var (skip (skip (skip top))))))
-          (arr (ref (var (skip (skip (skip top)))) refl)
-               (ref (var (skip (skip (skip (skip top))))) refl)))
-        (use (ref (var (skip (skip (skip top)))) refl))
-        (ref (var (skip (skip (skip top)))) refl))))))
+          (use (set-at (var (skip (skip (skip top)))))))
+        (use (ref (var (skip (skip (skip top)))) refl)))))))

@@ -59,6 +59,4 @@ opaque
         (apply-body {x = "y"}
           (use (arr (ref (var (skip (skip (skip (skip (skip (skip top))))))) refl)
                     (ref (var (skip (skip (skip (skip (skip (skip (skip top)))))))) refl)))
-          (use (ref (var (skip (skip (skip (skip (skip (skip top))))))) refl))
-          (ref (var (skip (skip (skip (skip (skip (skip top))))))) refl))
-        (ref (var (skip (skip (skip (skip (skip (skip top))))))) refl)))))))))
+          (use (ref (var (skip (skip (skip (skip (skip (skip top))))))) refl)))))))))))

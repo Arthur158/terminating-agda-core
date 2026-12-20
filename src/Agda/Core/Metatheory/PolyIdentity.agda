@@ -96,6 +96,13 @@ call h p = finish-id (specialize-type h p)
 
 -- Specialize an arbitrary polymorphic function inside a body. The
 -- equality is the same one used when specializing identity itself.
+@0 specialize-variable : ∀ {Γ : Context α} {l f i} →
+  Body Γ f (after-level l) 2 → Body Γ (TVar i) (sortType (STyp l)) 0 →
+  Body Γ (TApp f (TVar i)) (endo (El (STyp l) (TVar i))) 1
+specialize-variable {Γ = Γ} {l} {i = i} h t =
+  apply-as h t (variable-image t) (sub-level (singScope Γ) l (TVar i))
+
+-- Explicit evidence remains available for more general bodies.
 @0 specialize-body : ∀ {Γ : Context α} {l f a} →
   Body Γ f (after-level l) 2 → Body Γ a (sortType (STyp l)) 0 →
   Poly Γ (endo (El (STyp l) a)) 1 →
