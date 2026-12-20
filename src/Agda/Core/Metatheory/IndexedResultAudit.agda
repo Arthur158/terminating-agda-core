@@ -10,7 +10,7 @@ open import Agda.Core.Rules.Typing
 open import Agda.Core.Checkers.ScopeCheck as SC
 open import Agda.Core.TCM.TCM using (TCM; runTCM; MkTCEnv)
 open import Agda.Core.Metatheory.AuditSupport using (fuel; extract; ok)
-open import Agda.Core.Metatheory.ErasureCorrectness using (EvCDataCon; EvCData; EvCAppBeta; EvCDefSome; EvCLam)
+open import Agda.Core.Metatheory.ErasureCorrectness using (EvCAnn; EvCDataCon; EvCData; EvCAppBeta; EvCDefSome; EvCLam)
 import Agda.Core.Metatheory.IndexedResults as IR
 import Agda.Core.Metatheory.OpenIndexedCalls as OI
 import Agda.Core.Metatheory.TypedSubstitution as TS
@@ -18,6 +18,12 @@ import Agda.Core.Metatheory.CheckedReduction as SR
 open import Agda.Core.Metatheory.ConversionConfluence using (subId-nil; substType-renameTop-closed)
 open import Agda.Core.Metatheory.CoreTypingMetatheory using (weaken-dataConstructorType; weaken-instConIndTel)
 open import Agda.Core.Metatheory.CoreSubjectReduction using (subst-caseReturnType; ctxSubst-cons-extend; substType-SNil-id; ctxSubst-empty)
+
+open import Agda.Core.Rules.Intrinsic using (_⊢ⁱ_∶_)
+open import Agda.Core.Metatheory.IntrinsicUniverses using (level-kind)
+import Agda.Core.Metatheory.IntrinsicLets as L
+import Agda.Core.Metatheory.StructuralSubstitution as S
+import Agda.Core.Metatheory.ConstructorCalls as U
 
 module Agda.Core.Metatheory.IndexedResultAudit where
 
@@ -159,7 +165,7 @@ opaque
     (X.replay trace (TyApp (TyDef {f = pack}) (number 1) , TyData {d = Box} TyNil (TyCons (number 1) TyNil)) EvCData)
     (MkTCEnv (sing sig) (fuel 32))) tt
 
-module @0 P = OI.Whole.At rs {{sig}} (fuel 24) checked accepted Box using (prepare; check)
+module @0 P = OI.Whole.At rs {{sig}} (fuel 24) checked accepted Box using (prepare; check; specialize)
 module @0 Search = OI.Whole.O.Search rs {{sig}} (fuel 24) checked accepted certified
 
 opaque
@@ -168,7 +174,7 @@ opaque
     I.inspect I.children I.arms I.arguments Search.inspect Search.arguments Search.fields Search.arms
     A.P.wfFullSig-defs A.P.lookupWfDefTab subId-nil substType-renameTop-closed
     subst-caseReturnType ctxSubst-cons-extend substType-SNil-id ctxSubst-empty
-    weaken-dataConstructorType weaken-instConIndTel numeral pars index target natural call
+    weaken-dataConstructorType weaken-instConIndTel numeral pars index target natural call box-type at-index
 
   @0 tags : D.Env (mempty ▸ "i")
   tags = D.add (Just N) D.none
@@ -199,3 +205,68 @@ opaque
 
   @0 stale-index : ok (runTCM (try-index 1 1) (MkTCEnv (sing sig) (fuel 32))) → ⊥
   stale-index ()
+
+opaque
+  unfolding ScopeThings RScope ScopeCheckThings SC.listToRScope sig checked pack Box N z s box
+    subExtScope extScope numeral pars index target natural call box-type at-index expression tags
+    subId-nil substType-SNil-id weaken-dataConstructorType weaken-instConIndTel
+
+  @0 formal : Term (mempty ▸ "x")
+  formal = TVar (⟨ "x" ⟩ inHere)
+
+  @0 codomain : Type (mempty ▸ "x")
+  codomain = El levelSort (TData Box TSNil (TSCons formal TSNil))
+
+  @0 open-box : Term (mempty ▸ "x")
+  open-box = TDataCon {d = Box} box (TSCons formal TSNil)
+
+  @0 body-stable : L.Stable (CtxExtend CtxEmpty "x" natural)
+    open-box codomain
+  body-stable = S.derive {Γ = CtxExtend CtxEmpty "x" natural} {u = open-box} 2 (TyDataCon {d = Box} {c = box} {pars = TSNil} (TyCons TyTVar TyNil))
+    ((λ _ → level-kind) , S.prepare 1 (TyCons TyTVar TyNil) (tt , tt) ,
+      (TyNil , tt) , tt , tt)
+
+  @0 ctx : Context (mempty ▸ "i")
+  ctx = CtxExtend CtxEmpty "i" natural
+
+  @0 shifted : Term (mempty ▸ "i")
+  shifted = TDataCon {d = N} s (TSCons (TVar (⟨ "i" ⟩ inHere)) TSNil)
+
+  @0 arg-stable : L.Stable ctx shifted (substType SNil natural)
+  arg-stable = S.derive {Γ = ctx} {u = shifted} 2 (TyDataCon {d = N} {c = s} {pars = TSNil} (TyCons TyTVar TyNil))
+    ((λ _ → level-kind) , S.prepare 0 TyNil tt , (TyNil , tt) , tt , tt)
+
+  @0 specialize-pack : (θ : Subst (mempty ▸ "i") mempty) →
+    L.Env θ ctx CtxEmpty → D.Inputs tags θ →
+    X.Indexed (substTerm θ expression) (box-type (substTerm θ shifted))
+      pars (at-index (substTerm θ shifted))
+  specialize-pack = P.specialize {Γ = ctx} {δ = tags} {e = expression}
+    plan levelSort TSNil (TSCons shifted TSNil) (W.instantiate {Γ = ctx} shifted arg-stable)
+    where
+    module @0 W = U.Unary pack "x" natural codomain {k = levelSort} {q = QOmega}
+      refl {d = Box} box (TSCons formal TSNil) refl body-stable
+
+  @0 step : Term mempty → Term mempty
+  step t = TDataCon {d = N} s (TSCons t TSNil)
+
+  @0 shifted-input : ∀ t → CtxEmpty ⊢ⁱ t ∶ natural → D.Value (Just N) t →
+    X.Indexed (TApp (TDef pack) (step t)) (box-type (step t)) pars (at-index (step t))
+  shifted-input t p v = specialize-pack (SNil ▹ "i" ↦ t)
+    (L.extend {x = "i"} {σ = SNil} {Γ = CtxEmpty} {a = natural} L.empty p)
+    (λ where (⟨ _ ⟩ (Zero ⟨ IsZero refl ⟩)) → v)
+
+  -- The field evaluates to zero, but the result index retains the annotation.
+  @0 annotated : Term mempty
+  annotated = TAnn (numeral 0) natural
+
+  @0 annotated-typed : CtxEmpty ⊢ⁱ annotated ∶ natural
+  annotated-typed = S.derive {Γ = CtxEmpty} {u = annotated} 2
+    (TyAnn (TyData {d = N} TyNil TyNil) (TyDataCon {d = N} {c = z} {pars = TSNil} TyNil))
+    (((λ _ → level-kind) , tt , tt) ,
+      (λ _ → level-kind) , S.prepare 0 TyNil tt , (TyNil , tt) , tt)
+    {σ = SNil} L.empty
+
+  @0 shifted-annotation : X.Indexed (TApp (TDef pack) (step annotated))
+    (box-type (step annotated)) pars (at-index (step annotated))
+  shifted-annotation = shifted-input annotated annotated-typed
+    (0 , D.node (EvCAnn EvCDataCon) D.nil)
