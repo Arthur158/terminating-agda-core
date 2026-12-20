@@ -84,6 +84,7 @@ See the [progress tracker](progress.md) for estimates by research area and chang
 | Sorts of explicit annotations | **Proved** | [AnnotationValidity](../src/Agda/Core/Metatheory/AnnotationValidity.agda) | The annotation level is typed before conversion, even under outer casts. |
 | Function type components | **Proved** | [AnnotationValidity](../src/Agda/Core/Metatheory/AnnotationValidity.agda) | Each domain and codomain has a well-formed sort and type, including under outer conversions. |
 | Exact obligations for successful checking | **Proved** | [CheckPath](../src/Agda/Core/Metatheory/CheckPath.agda) | A path through lets and lambdas exists for every success. Target formation and the obligations below it are necessary and sufficient for certification. |
+| Recursive validity for higher-order simple types | **Proved** | [SimpleValidity](../src/Agda/Core/Metatheory/SimpleValidity.agda) | Both workers yield certificates for their exact returned derivations at every successful budget. |
 | Recursive certification of public success | **Open** | [RecursiveValidity](../src/Agda/Core/Metatheory/RecursiveValidity.agda) | The bridge still requires evidence for intermediate judgments. |
 | Validity of raw typing | **Refuted** | [ConversionValidityAudit.agda](../src/Agda/Core/Metatheory/ConversionValidityAudit.agda) | Even a persistent, covered derivation in the empty context can fail formation. This refutes the conversion field of `ValidityHyp` independently. |
 | Substitution of regular judgments | **Proved with stability evidence** | [RegularSubstitution.agda](../src/Agda/Core/Metatheory/RegularSubstitution.agda) | Both typing and formation must survive substitution. |
@@ -287,6 +288,23 @@ Certified checked   ⇔  S × Targets
 [CheckPath](../src/Agda/Core/Metatheory/CheckPath.agda) needs only a successful check to recover a path, including runs where inference fails. For each let it records the bound derivation and weakened body target. For each lambda the obligations include the actual function type before conversion, its domain and the body target. At the end it requires a certificate for the derivation before the final cast. `necessary` and `sufficient` show that these obligations plus formation of the requested type characterize certification of the original derivation.
 
 `CheckPath.check` is an erased Agda procedure. Success returns the original run equation and a recursive certificate. It can fail when local evidence cannot be found within the budget. The [audit](../src/Agda/Core/Metatheory/TraceValidityAudit.agda) certifies two dependent lets with distinct inferred and requested types. It also checks a lambda between lets at local depth eight, where direct whole-tree inspection at depth eight fails. The two budgets measure different work. This gives no runtime speed comparison or general completeness guarantee.
+
+### Automatic recursive validity for simple types
+
+Consider `let twice = (λ f → λ x → f (f x)) in twice (λ y → lsuc y) lzero`, with `twice` annotated at `(Level → Level) → Level → Level`. A single successful inference supplies a recursive certificate for the exact derivation returned, including the two uses of `f` under the binder. The [audit](../src/Agda/Core/Metatheory/SimpleValidityAudit.agda) also checks the program at `Level` and certifies the earlier check-only example with a lambda between lets. Neither example requires a second certificate-search budget.
+
+[SimpleFormation](../src/Agda/Core/Metatheory/SimpleFormation.agda) defines three syntactic conditions. `Simple` covers `Level`, primitive types, finite `Set` universes with closed levels built from zero, successor and maximum, and nondependent arrows with canonical stored sorts. `Local` requires simple types at every context entry. It makes no claim about the values of let entries supplied by a caller. `Fragment` covers variables, references with simple declared types, literals, level computations, the supported type expressions, lambdas, applications, annotations and lets. Term-level level expressions may refer to variables. The universe indices in simple types are closed.
+
+[SimpleValidity](../src/Agda/Core/Metatheory/SimpleValidity.agda) proves by mutual induction over the workers that, for every environment and fuel, under these syntactic conditions,
+
+```
+checkTypeF Γ u A = Right d     ⇒ Certified d
+inferTypeF Γ u   = Right (A,d) ⇒ Simple A × Certified d
+```
+
+The checking direction assumes `Simple A`. Inference establishes it for the result, so the proof can extend the context at a let and substitute into an application result. Reduction determinism identifies the exposed function components. Weakening and substitution preserve their shapes. The public corollaries derive `CheckPath.Below`, recover certified formation at any selected premise in its own context, and certify both witnesses from the regular entry points.
+
+[SimpleRecognition](../src/Agda/Core/Metatheory/SimpleRecognition.agda) recognizes all three conditions. The erased Agda wrappers return `Nothing` outside the fragment. Inside it, `check-exact` and `infer-exact` prove that projecting away the extra evidence returns the original derivation or error at the same fuel. For example, the public checker accepts `Level` with a stored universe level `max(0,0)` when checking zero, while the recognizer requires the canonical level `0`. Recognition completeness concerns the syntactic fragment. General dependent certification and declarative checker completeness remain open.
 
 ### Universe levels in explicit annotations
 
@@ -1118,6 +1136,10 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `IntrinsicUniverses.agda` | 114 | Formation of universe and product sorts |
 | `IntroductionCoverage.agda` | 195 | Constructor, spine and lambda certificates |
 | `LetCoverage.agda` | 129 | Bound type formation and let certificates |
+| `SimpleFormation.agda` | 184 | Simple type formation and closure under weakening and substitution |
+| `SimpleValidity.agda` | 268 | Recursive certificates from successful higher-order worker runs |
+| `SimpleRecognition.agda` | 166 | Complete syntax recognition and exact public result projection |
+| `SimpleValidityAudit.agda` | 114 | Higher-order iteration, check-only binders and recognition boundaries |
 | `WorkerFormation.agda` | 159 | Exact formation evidence at checker boundaries |
 | `TraceValidity.agda` | 142 | Shared obligations and certificate transfer through nested lets |
 | `CheckPath.agda` | 175 | Recovery and certification of checking paths through binders |
