@@ -80,9 +80,9 @@ See the [progress tracker](progress.md) for estimates by research area and chang
 | Intrinsic substitution and head contraction | **Proved for stable bodies** | [IntrinsicSubstitution.agda](../src/Agda/Core/Metatheory/IntrinsicSubstitution.agda) and [IntrinsicContraction.agda](../src/Agda/Core/Metatheory/IntrinsicContraction.agda) | Requires stability under recursively typed variable images. Includes a dependent universe example for both beta and let. |
 | [Structural substitution](#structural-substitution) | **Proved for supported derivations** | [StructuralSubstitution](../src/Agda/Core/Metatheory/StructuralSubstitution.agda) | Requires let-respecting intrinsic images, declaration evidence and supported hidden parameter derivations. |
 | Intrinsic substitution with local definitions | **Proved for equation-respecting stable bodies** | [IntrinsicLets](../src/Agda/Core/Metatheory/IntrinsicLets.agda) and [IntrinsicLetAudit](../src/Agda/Core/Metatheory/IntrinsicLetAudit.agda) | A local definition is inlined or retained with its substituted body. Computed aliases require a reduction to a stable head. |
-| Formation of checked and inferred types | **Proved** | [Regularity.agda](../src/Agda/Core/Metatheory/Regularity.agda) | Every successful public check or inference yields formation, for any fuel and environment. |
+| Formation of checked and inferred types | **Proved** | [Regularity.agda](../src/Agda/Core/Metatheory/Regularity.agda) | Both `WfSort Γ (typeSort a)` and `WfType Γ a` follow at any fuel and environment. |
 | Sorts of explicit annotations | **Proved** | [AnnotationValidity](../src/Agda/Core/Metatheory/AnnotationValidity.agda) | The annotation level is typed before conversion, even under outer casts. |
-| Recursive certification of public success | **Refuted for unrestricted expected types** | [ExpectedSortAudit](../src/Agda/Core/Metatheory/ExpectedSortAudit.agda) | A malformed universe level can enter through a caller-supplied expected type. |
+| Recursive certification of public success | **Open** | [ExpectedSortAudit](../src/Agda/Core/Metatheory/ExpectedSortAudit.agda) | The public boundary rejects the malformed type. Validity of intermediate judgments still needs a proof. |
 | Validity of raw typing | **Refuted** | [ConversionValidityAudit.agda](../src/Agda/Core/Metatheory/ConversionValidityAudit.agda) | Even a persistent, covered derivation in the empty context can fail formation. This refutes the conversion field of `ValidityHyp` independently. |
 | Substitution of regular judgments | **Proved with stability evidence** | [RegularSubstitution.agda](../src/Agda/Core/Metatheory/RegularSubstitution.agda) | Both typing and formation must survive substitution. |
 | Open-context type-constructor injectivity | Proved | [ConversionConfluence.agda](../src/Agda/Core/Metatheory/ConversionConfluence.agda) | Transport through dependent case motives remains conditional. |
@@ -93,7 +93,7 @@ See the [progress tracker](progress.md) for estimates by research area and chang
 | Recursive checker certificates | **Partial** | [CheckerCoverage](../src/Agda/Core/Metatheory/CheckerCoverage.agda) and [CheckerTransfer](../src/Agda/Core/Metatheory/CheckerTransfer.agda) | Local coverage or a certified bidirectional reference derivation suffices for the corresponding successful calls. |
 | Cases on variables | **Eventual success with index solutions and delayed conflicts** | `IndexSolution.solve`, `refute`, `NeutralCompleteness.Split`, `DependentFragment.Arms` | At `STyp`, plans cover constructor comparisons, variable pairs, direct solutions, finite swap sequences, constructor cycles and selected conversion steps. A numeric mismatch can give a stable stuck outcome even after partial refinement. |
 | Constructors, projections and indexed cases | **Eventual success for the structural rules** | `DependentFragment.Args`, `Arms`, `Solve.both` | For a known constructor, each branch supplies evidence of selection or exclusion. The empty branch list is covered. No general unification fallback theorem. |
-| Dependent fragment | **Soundness, synthesis uniqueness and eventual public success** | `DependentFragment.principal`, `sound`, `unique`, `compatible`, `Solve.inference`, `Solve.checking` | Public success requires formation of the result or requested type in the fragment. Conversion compatibility covers non-let heads. |
+| Dependent fragment | **Soundness, synthesis uniqueness and eventual public success** | `DependentFragment.principal`, `sound`, `unique`, `compatible`, `Solve.inference`, `Solve.checking` | The completeness proof requires fragment checks for the result or requested type and its level. Conversion compatibility covers non-let heads. |
 | Successful inference across fuel budgets | **Exact type equality for all successful runs** | `InferencePrincipality.agreement`, `CrossFuelAgreement.explain` | Fixed globals, signature, context and term. Checking may construct a different proof. No guarantee of success. |
 | Public inference and checking in one environment | **Exact trace in both directions** | `CheckerAgreement.explain`, `reconstruct`, `public-conversion`, `TraceConversion.image` | Given inference success, checking is equivalent to target formation by the worker plus a trace. Direct endpoint conversion for non-let heads. Nested lets admit transport for safe inner casts. |
 | Open synthesis through eliminations and lets | **Proved for two covered derivations** | `StablePrincipality.unique`, `formation`, `infer-check-agree` | Stable joins on major premises, exact let types. Final comparison needs matching sorts and joins to synthesis. |
@@ -267,7 +267,7 @@ The extracted workers now check data and record parameters, both parts of an exp
 
 [BinderValidity](../src/Agda/Core/Metatheory/BinderValidity.agda) inverts function formation through casts and recovers the open codomain under its original binder. `hereditary` gives both the open family and the instantiated result at each application and let, and both endpoints at casts. This is specific to the instance in the derivation. Substitution for arbitrary typed images remains open.
 
-The [audit](../src/Agda/Core/Metatheory/RecursiveValidityAudit.agda) constructs a valid let, rejects an alternative proof of the same term beneath any number of casts, inverts a twice-cast Pi type, and derives local evidence from successful public level inference. The public bridges still require `Checks` or `Covered`. General public success alone gives result formation. Unrestricted recursive certification is false for the current public checker.
+The [audit](../src/Agda/Core/Metatheory/RecursiveValidityAudit.agda) constructs a valid let, rejects an alternative proof of the same term beneath any number of casts, inverts a twice-cast Pi type, and derives local evidence from successful public level inference. The public bridges still require `Checks` or `Covered`. General public success gives formation of the result and its sort. Deriving local validity at every interior node remains open.
 
 ### Universe levels in explicit annotations
 
@@ -277,9 +277,11 @@ The [audit](../src/Agda/Core/Metatheory/RecursiveValidityAudit.agda) constructs 
 
 ### Caller-supplied expected types
 
-[ExpectedSortAudit](../src/Agda/Core/Metatheory/ExpectedSortAudit.agda) checks `TLZero` directly against `bad` at fuel 20. This path has no explicit annotation. The existing public result check supplies `WfType`, which allows conversion to the malformed sort. Applying certified result formation twice would type the impossible sort. Thus no term can have an intrinsic typing at `bad`.
+Checking against a type supplied by the caller bypasses the explicit annotation rule. Inference can also obtain a type from a context entry. Both paths use `checkFormationF` to type the original level expression at `Level` before checking the type against its declared sort. This order matters because conversion can erase the unused right-hand side of a let.
 
-The remaining design question concerns the public input contract. Validating expected sorts explicitly would require accounting for the new premise in public completeness. Restricting the theorem to independently formed expected types would leave the current executable behavior in place.
+In [Regularity](../src/Agda/Core/Metatheory/Regularity.agda), `checked-formation` and `inferred-formation` derive `WfSort Γ (typeSort a) × WfType Γ a` from a successful run. These results concern the outer type. A proof for every intermediate judgment would also have to follow each recursive worker call.
+
+[ExpectedSortAudit](../src/Agda/Core/Metatheory/ExpectedSortAudit.agda) proves that in the empty context no term checks against `bad` or infers it at any budget. Replacing the ill-typed binding by zero restores direct checking at fuel 20. The extracted tests exercise checking and variable lookup with both bindings.
 
 ### Structural substitution
 
@@ -313,7 +315,7 @@ The remaining design question concerns the public input contract. Validating exp
 
 [ConversionCompletenessAudit](../src/Agda/Core/Metatheory/ConversionCompletenessAudit.agda) retains the counterexample to the former `ConvCheckCompleteHyp`. Its unrestricted conversion field alone implies a contradiction for any signature. In the empty context, wrap `TAnn TLZero levelType` and `TLZero` as types with the same sort. Annotation reduction and reflexivity give a raw conversion. The converter rejects the reduced level value as a type head for every fuel bound. The old interface has been removed.
 
-[CheckerCompleteness](../src/Agda/Core/Metatheory/CheckerCompleteness.agda) now separates the conversions made by checking (`Sites`) from those made by inference (`Subsites`). Checking adds one comparison between the synthesized and expected types. Inference skips the final casts. Both public wrappers also check type formation. The scheduling lemmas combine local fuel bounds and require eventual success only at these sites.
+[CheckerCompleteness](../src/Agda/Core/Metatheory/CheckerCompleteness.agda) now separates the conversions made by checking (`Sites`) from those made by inference (`Subsites`). Checking adds one comparison between the synthesized and expected types. Inference skips the final casts. Both public wrappers also check the level and the type. `LevelSites` records the level derivation and its comparisons. `formation-complete` combines the level and type budgets. The typed interface packages the level evidence as `LevelReady`. The scheduling lemmas combine local fuel bounds and require eventual success only at these sites.
 
 [TypedCheckerCompleteness](../src/Agda/Core/Metatheory/TypedCheckerCompleteness.agda) proves `typed` for the whole certified bidirectional fragment. Each comparison has a recursively valid context and a chain of raw conversions with recursively formed endpoints and intermediate types. This includes comparisons under dependent binders and inside telescopes. The proof uses no global transitivity assumption. [IntrinsicFormation](../src/Agda/Core/Metatheory/IntrinsicFormation.agda) expands stored formation evidence into a certificate for its exact derivation, including the finite universe boundaries.
 
@@ -922,7 +924,7 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `DeclarativeUnification.agda` | 83 | Substitution-invariant declarative index constraints (`DeclEqTel`) & head conflicts (`DeclConflict`) |
 | `ParallelReduction.agda` | 936 | Unconditional `parRed-weaken`, `parRed-subst`, Takahashi `completeDev`, `parRed-triangle`, `parRed-diamond`, **Church-Rosser `parRed*-confluence`**, `declConflict-subst`, `declTermConflict-not-joinable` |
 | `ConfluenceBridge.agda` | 341 | Unconditional Krivine-machine `step-closed-parRed*`, `reducesTo-closed-parRed*`, `evalC-parRed*`, `reducesTo-parRed*-confluence`, `evalC-parRed*-confluence` |
-| `DependentCompleteness.agda` | 181 | Thresholds for application, renamed lambda, dependent function types, annotations and lets. |
+| `DependentCompleteness.agda` | 182 | Thresholds for application, renamed lambda, dependent function types, annotations and lets. |
 | `ConstructorCompleteness.agda` | 117 | Dependent spine, family and constructor checking thresholds. |
 | `EliminationCompleteness.agda` | 192 | Projection and known-constructor indexed case thresholds. |
 | `EliminationCompletenessAudit.agda` | 152 | Checked signature, uniform public runs, evaluation and rejection control. |
@@ -956,7 +958,7 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `TypingValidity.agda` | 388 | Sort and lookup lemmas, legacy validity with a refuted premise |
 | `Intrinsic.agda` | 165 | Recursive formation and typing premises in Rules |
 | `IntrinsicFormation.agda` | 57 | Certification of stored type formation |
-| `TypedCheckerCompleteness.agda` | 190 | Valid contexts, formed conversion chains and certified public results |
+| `TypedCheckerCompleteness.agda` | 203 | Valid contexts, formed conversion chains and certified public results |
 | `ConversionReduction.agda` | 55 | Stability under increased fuel and fallback success |
 | `NeutralReduction.agda` | 56 | Stuck neutral spines under open contexts |
 | `ConversionArguments.agda` | 180 | Neutral applications and dependent parameter and index comparisons |
@@ -964,12 +966,12 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `OpenUniverses.agda` | 85 | Completeness for finite sorts within each universe family |
 | `OpenIndexLevels.agda` | 105 | Single open level equations on the conversion path |
 | `OpenLevelAudit.agda` | 96 | Ordinary branches and absurd rejection |
-| `OpenLevelChecker.agda` | 127 | Certified level inference and public Set comparison |
+| `OpenLevelChecker.agda` | 130 | Certified level inference and public Set comparison |
 | `OpenUniverseAudit.agda` | 63 | Two-variable positive and negative checks |
 | `LevelComparison.agda` | 210 | Eventual success for level inequalities and sort paths |
 | `NumericLevels.agda` | 260 | Numeric soundness, completeness and absence of successor cycles |
 | `NumericUniverses.agda` | 91 | Comparison of finite universes from declarative equality |
-| `ArithmeticChecker.agda` | 140 | Public checker theorems from arithmetic syntax |
+| `ArithmeticChecker.agda` | 142 | Public checker theorems from arithmetic syntax |
 | `SymbolicLevels.agda` | 145 | Soundness for open levels and rejection of self-typing |
 | `LevelDepth.agda` | 165 | Finite successor depth, downward closure and preservation |
 | `CheckerPredicativity.agda` | 191 | Unconditional rejection of direct universe self-typing at every fuel |
@@ -1078,20 +1080,20 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `BranchingRankAudit.agda` | 437 | Unbounded branching, measured execution and exact level computation |
 | `ArithmeticAudit.agda` | 134 | Arithmetic universe acceptance and rejection examples |
 | `ConversionFragment.agda` | 255 | Fuel stability and concrete solver for covered type comparisons |
-| `TypedCompletenessAudit.agda` | 192 | Positive and negative tests of the repaired interface |
+| `TypedCompletenessAudit.agda` | 196 | Positive and negative tests of the repaired interface |
 | `ConversionCompletenessAudit.agda` | 42 | Refutation of unrestricted raw conversion completeness |
 | `CheckerTransfer.agda` | 257 | Certificate transfer and agreement of successful inferences |
-| `CheckerCoverage.agda` | 221 | Local rules for recursive checker certification |
+| `CheckerCoverage.agda` | 223 | Local rules for recursive checker certification |
 | `CheckerIntroductions.agda` | 155 | Recovery of hidden introduction premises |
 | `CheckerCoverageAudit.agda` | 232 | Public checker certification examples |
 | `IntrinsicUniverses.agda` | 114 | Formation of universe and product sorts |
 | `IntroductionCoverage.agda` | 192 | Constructor, spine and lambda certificates |
-| `LetCoverage.agda` | 127 | Bound type formation and let certificates |
+| `LetCoverage.agda` | 129 | Bound type formation and let certificates |
 | `IntrinsicChecker.agda` | 136 | Check exact derivations, argument spines and branch bodies |
 | `IntrinsicDepth.agda` | 104 | Monotonicity and merging of certificate depths |
 | `AnnotationValidity.agda` | 33 | Sort and type formation under casts |
 | `SortValidityAudit.agda` | 67 | All-budget rejection of the malformed annotation |
-| `ExpectedSortAudit.agda` | 29 | Direct acceptance at an invalid caller-supplied type |
+| `ExpectedSortAudit.agda` | 40 | All-budget exclusion of a malformed expected or inferred type |
 | `RecursiveValidity.agda` | 304 | Local characterization and certified premise selection |
 | `BinderValidity.agda` | 77 | Hereditary validity of open and instantiated types |
 | `RecursiveValidityAudit.agda` | 84 | Cast depth, let contexts, Pi inversion and public inference |
@@ -1110,14 +1112,14 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `IntrinsicLetAudit.agda` | 136 | Retained and inlined aliases, incompatible same-universe replacement and open annotation |
 | `IntrinsicContraction.agda` | 66 | Closed beta and let contraction with dependent examples |
 | `IntrinsicReduction.agda` | 87 | Certification of all definition entries and preservation on validated traces |
-| `Regularity.agda` | 43 | Formation from successful public checks and inference |
+| `Regularity.agda` | 80 | Type and sort formation from public success |
 | `RegularSubstitution.agda` | 82 | Persistent typing and formation under context changes |
 | `EnvironmentComposition.agda` | 102 | Characterization of composable typed substitutions |
 | `ConversionValidityAudit.agda` | 124 | Raw counterexample and rejection proofs |
 | `ConversionConfluence.agda` | 345 | Unconditional `convSort-sym`, WHNF-identity lemmas, open-context `TPi`/`TData`/`TRec`/`TSort` injectivity (`ConvTypeTerm-*-inv`), closed `ReducesTo` conflict non-joinability |
 | `DeclarativeConversionMetatheory.agda` | 322 | Unconditional full substitution (`dLevelLeq/dConvSort/dConvType/dConvTerm/dConvTermS-subst` incl. η + `Prop`), weakening, `ParRed*`/`ReducesTo`/`EvalC` embedding, closed algorithmic soundness |
 | `ReductionSubst.agda` | 792 | **UNCONDITIONAL** Krivine-machine reduction substitution under repaired `CtxSubst.substLet` (`step-subst`, `reduceState-subst-whnf`, `ReducesTo-subst-TDataCon/TSort/TLevel/TPi/TData/TRec`) — **permanently deletes 3 fields from `ConvSubstHyp`!** |
-| `CheckerCompleteness.agda` | 646 | Worker and public completeness conditions, uniqueness before final casts |
+| `CheckerCompleteness.agda` | 665 | Worker and public completeness conditions, uniqueness before final casts |
 | `AuditSupport.agda` | 22 | Individual field types and checked example helpers |
 | `ObligationAudit.agda` | 134 | Raw conversion and assumption bundle refutations |
 | `CheckedObligations.agda` | 124 | Closed conversion and proof-index examples |
