@@ -484,9 +484,11 @@ A Finite certificate supplies both preservation of the original term and a spine
 
 [FoldPipeline](../src/Agda/Core/Metatheory/FoldPipeline.agda) returns a finite spine together with its length, an ordered list of head terms and a proof that this list agrees with the spine. Each entry is indexed by the actual definition it certifies. The scanner can use a registered call as the seed, input or tail of another call. Ordinary push folds can be discovered using bidirectional evidence transfer. A mapped producer instead supplies a head transformation, preservation of head evidence and an equation for the substituted update.
 
-[MixedFoldAudit](../src/Agda/Core/Metatheory/MixedFoldAudit.agda) checks reverse and revInc, which reverses and increments each element. The latter fails the plain push test. A separately proved mapping registers its successor update. With both entries available the nested calls produce three heads in order, 0, 1, 1. Removing the second entry makes the same search fail. This fixture uses zero leaves. Automatic discovery of arbitrary mapped producers remains open.
+[MixedFoldAudit](../src/Agda/Core/Metatheory/MixedFoldAudit.agda) checks reverse and revInc, which reverses and increments each element. The latter fails the plain push test. The checker extracts the first field of the update and reconstructs the full constructor with the old accumulator as tail. It derives preservation for the extracted transformation and rejects an omitted increment. With both entries available the nested calls produce three heads in order, 0, 1, 1. Removing the second entry makes the same search fail. This fixture uses zero leaves. The audit still selects the registry entries explicitly.
 
-[FoldSelectionAudit.run](../src/Agda/Core/Metatheory/FoldSelectionAudit.agda) recovers a reversal spine and computes a cheap preview of the heads directly from the source. It evaluates and type-checks these terms and requires syntactic equality with the recovered sequence before attaching the resulting evidence. Unsupported comparisons may fail. The automatic call succeeds with fuel 16, returns one and fails with fuel 1. The proof uses evaluation determinism to compare the automatic result with the independently staged certificate. This selection preview currently handles ordinary reversal, separate from the mixed producer test.
+[FoldSelectionAudit.run](../src/Agda/Core/Metatheory/FoldSelectionAudit.agda) recovers a reversal spine and computes a cheap preview of the heads directly from the source. It evaluates and type-checks these terms and requires syntactic equality with the recovered sequence before attaching the resulting evidence. Unsupported comparisons may fail. The automatic call succeeds with fuel 16, returns one and fails with fuel 1. The proof uses evaluation determinism to compare the automatic result with the independently staged certificate. The ordinary reversal preview remains separate from mixed selection.
+
+[MixedSelectionAudit](../src/Agda/Core/Metatheory/MixedSelectionAudit.agda) uses a certified sequence equality to stage the mixed result. It checks each numeric constructor head at the required type and attaches its evaluation proof to the original spine. This yields a preservation certificate for last on the mixed sample. The consumer currently requires the staged equality and constructor heads.
 
 ### Ordinary acceptance and result certification
 
@@ -836,8 +838,9 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `FoldComposition.agda` | 151 | Compatibility and transfer between distinct list folds |
 | `FoldCompositionAudit.agda` | 110 | Three checked functions and head requirements |
 | `FoldLengthAudit.agda` | 148 | Exact length after reversal for finite inputs |
-| `FoldPipeline.agda` | 162 | Indexed producer registry and exact head sequences |
-| `MixedFoldAudit.agda` | 172 | Nested reversal and incrementing reversal |
+| `FoldPipeline.agda` | 225 | Indexed producer registry and exact head sequences |
+| `MixedFoldAudit.agda` | 173 | Nested reversal and incrementing reversal |
+| `MixedSelectionAudit.agda` | 102 | Staged selection from mixed producers |
 | `FoldSelectionAudit.agda` | 214 | Automatic head evaluation and selection after reversal |
 | `FoldUpdate.agda` | 134 | Constructor update typing and substitution stability |
 | `ListFoldPreservation.agda` | 624 | Fold recognition, preservation and evaluation simulation |

@@ -14,7 +14,7 @@ Baseline on 2026-12-19 at `73511b7` on `proofs/termination-spines`. The [theorem
 | Conversion and unification | 67% | Conversion can resume after substitution for shared closures and structural chains. Generalize to distinct convertible arguments, branch replay and completeness. |
 | Verified type checker | 65% | Derivation production and fragment completeness work. Cover the full intended declarative system. |
 | Size-change graph mathematics | 95% | Graph accessibility is proved given a simulation. Maintain full coverage of the production graph invariants. |
-| Semantic termination of recursive programs | 84% | Registered list producers compose across definitions. A checked preview supplies evaluated heads for selection after ordinary reversal. Certified calls compose across argument and field families. Generalize index preservation and derive result evidence beyond the current body grammar. |
+| Semantic termination of recursive programs | 85% | [Milestones](termination-milestones.md) track the remaining obligations. Mapped constructor updates are inferred and a staged mixed result supports selection. Certified calls compose across argument and field families. Generalize index preservation and derive result evidence beyond the current body grammar. |
 | Guarded productivity | 10% | Matrices track guards. Prove that every finite observation of accepted corecursive data terminates. |
 | Strong normalization | 10% | Finite evaluations and structural fragments are available. Prove every allowed reduction sequence of a well-typed term terminates in the intended calculus. |
 | Canonicity and consistency | 15% | Canonical-form lemmas cover selected heads. Establish general closed canonicity and exclude closed inhabitants of the empty type under explicit signature assumptions. |
@@ -74,3 +74,5 @@ Count a general theorem only with usable premises. A fragment earns partial cred
 
 - 2026-12-20 · be5245b · The local wrapper allows an 8 GiB heap and 11 GiB address space with at least 13 GiB of available host RAM. Otherwise the previous 5 GiB and 8 GiB caps apply. Checks remain serialized.
 - 2026-12-20 · e791868 and bb73254 · Semantic termination 83% → 84% (+1 point). [Mixed producers and checked head evaluation](metatheory-status.md#mixed-producers-and-checked-head-evaluation) covers distinct recursive updates and automates selection after reversal. The incrementing update needs a registered mapping proof. Other areas +0 points.
+
+- 2026-12-20 · fdea746 · Semantic termination 84% → 85% (+1 point). [Mapped updates and mixed selection](metatheory-status.md#mixed-producers-and-checked-head-evaluation) now use a derived transformation proof. The mixed test supplies a registry and a proved head sequence equation. Other estimates unchanged.
