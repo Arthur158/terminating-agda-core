@@ -368,8 +368,8 @@ neg-unquote-lam-atom = tt
 neg-unquote-app-atom : IsLeft (unquoteWithVis emptyUE emptyVisEnv (vAtom ∷ []) vAtom (RApp (RVar 0) (RVar 0)))
 neg-unquote-app-atom = tt
 
--- The same hidden field survives in both representations. Only quotation
--- carries the erased parameter slot required by reflectBox.
+-- The bare API returns the fields alone. Installation and quotation both
+-- reserve the erased parameter slot before the genuine hidden field.
 private
   boxNames = MkUnquoteEnv [] (quote Box ∷ []) ((quote mkBox ∷ []) ∷ [])
   boxVis = MkVisEnv [] ((vis ∷ []) ∷ []) ([] ∷ [])
@@ -377,10 +377,10 @@ private
   boxTerm = RDataCon 0 0 (RVar 0 ∷ [])
   boxFields = visArg hid (R.var 0 []) ∷ []
 
-box-install-fields :
+box-bare-fields :
   unquoteWithVis boxNames boxVis (vAtom ∷ []) vAtom boxTerm
     ≡ Right (R.con (quote mkBox) boxFields)
-box-install-fields = refl
+box-bare-fields = refl
 
 box-quoted-fields :
   Rebuild.unquoteWithVis (λ _ → 1) boxNames boxVis (vAtom ∷ []) vAtom boxTerm
@@ -390,3 +390,8 @@ box-quoted-fields = refl
 box-reflect-fields :
   reflectBox (R.con (quote mkBox) (placeholderArg ∷ boxFields)) ≡ Right boxTerm
 box-reflect-fields = refl
+
+box-install-fields :
+  unquoteForInstall boxNames boxVis (vAtom ∷ []) vAtom boxTerm
+    ≡ Right (R.con (quote mkBox) (placeholderArg ∷ boxFields))
+box-install-fields = refl

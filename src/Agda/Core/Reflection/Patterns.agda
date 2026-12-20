@@ -238,7 +238,7 @@ rebuildWithVis env inv vEnv fnVis (R.clause tel ps _ ∷ cs) t = do
   b ← strip (len ps) t
   leaf ← follow env (suc (costs ps)) (reverse (map unArg ps)) b
   ctx ← extractVisCtx (reverse (map telArg tel))
-  u ← unquoteWithVis inv vEnv ctx (dropVis (len ps) fnVis) leaf
+  u ← unquoteForInstall inv vEnv ctx (dropVis (len ps) fnVis) leaf
   rest ← rebuildWithVis env inv vEnv fnVis cs t
   Right (R.clause tel ps u ∷ rest)
 rebuildWithVis _ _ _ _ _ _ = Left "unsupported native absurd clause"

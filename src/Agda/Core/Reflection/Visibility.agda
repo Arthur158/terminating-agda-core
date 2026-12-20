@@ -8,7 +8,7 @@ open import Agda.Builtin.String using (primStringFromList)
 open import Agda.Core.Prelude
 open import Agda.Core.Name
 open import Agda.Core.Raw
-open import Agda.Core.Reflection using (UnquoteEnv; ueDefs; ueDatas; ueCons; ueRecs; ueRecCons; ueProjs; nthMaybe; quoteQty)
+open import Agda.Core.Reflection using (UnquoteEnv; ueDefs; ueDatas; ueCons; ueRecs; ueRecCons; ueProjs; nthMaybe; listLen; quoteQty)
 
 module Agda.Core.Reflection.Visibility where
 
@@ -103,8 +103,8 @@ emptyVisEnv = MkVisEnv [] [] [] [] [] []
 ------------------------------------------------------------------------
 -- Visibility-aware unquoting (`RawTerm` → `R.Term`)
 
--- Quoted constructors include erased parameter slots. Native installation
--- supplies just the fields, including any genuine implicit fields.
+-- Quoted constructors include erased parameter slots. The zero-prefix mode
+-- supplies just the fields for callers that handle parameters separately.
 module Rebuild (prefix : Nat → Nat) where
   mutual
     unquoteArgsWithVis : UnquoteEnv → VisEnv → List VisType → List Vis → List RawTerm
@@ -189,7 +189,12 @@ module Rebuild (prefix : Nat → Nat) where
       (λ b → R.lam (toRVis v) (R.abs (primStringFromList "x") b)) <$> unquoteWithVis uEnv vEnv (dom ∷ ctx) cod body
     unquoteWithVis _ _ _ vAtom (RLam _) =
       Left "MetaAgda.unquoteWithVis: lambda against non-function visibility type"
-    unquoteWithVis uEnv vEnv ctx _ (RPi q (REl _ dom) (REl _ cod)) = do
+    unquoteWithVis uEnv vEnv ctx (vPi v domVt codVt) (RPi q (REl _ dom) (REl _ cod)) = do
+      rDom ← unquoteWithVis uEnv vEnv ctx vAtom dom
+      rCod ← unquoteWithVis uEnv vEnv (domVt ∷ ctx) codVt cod
+      Right (R.pi (R.arg (R.arg-info (toRVis v) (R.modality R.relevant (unquoteQty q))) rDom)
+                  (R.abs (primStringFromList "_") rCod))
+    unquoteWithVis uEnv vEnv ctx vAtom (RPi q (REl _ dom) (REl _ cod)) = do
       rDom ← unquoteWithVis uEnv vEnv ctx vAtom dom
       rCod ← unquoteWithVis uEnv vEnv (vAtom ∷ ctx) vAtom cod
       Right (R.pi (R.arg (R.arg-info R.visible (R.modality R.relevant (unquoteQty q))) rDom)
@@ -200,3 +205,14 @@ module Rebuild (prefix : Nat → Nat) where
     unquoteWithVis _ _ _ _ _                      = Left "MetaAgda.unquoteWithVis: unsupported RawTerm constructor"
 
 open Rebuild (λ _ → zero) public
+
+-- Native positional hidden arguments fill parameter slots first. Supply
+-- the same erased prefix as quotation so hidden fields keep their positions.
+unquoteForInstall : UnquoteEnv → VisEnv → List VisType → VisType → RawTerm
+                  → Either String R.Term
+unquoteForInstall inv vEnv = Rebuild.unquoteWithVis count inv vEnv
+  where
+    count : Nat → Nat
+    count d with nthMaybe d (veDataPars vEnv)
+    ... | Just ps = listLen ps
+    ... | Nothing = zero

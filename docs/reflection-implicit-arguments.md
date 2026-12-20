@@ -52,14 +52,14 @@ Universally quantified proofs over arbitrary terms, argument lists, visibility e
 2. **Constructor parameter accounting and placeholder separation**: `reflectFields-strips-placeholders`, `reflectFields-rejects-nil`, `reflectFields-rejects-visible`, `reflectFields-rejects-omega`, `splitData-zero`, `splitData-one`, `splitData-two`, `splitData-missing`.
 3. **Argument order and visibility preservation**: `unquoteArgsWithVis-vis`, `unquoteArgsWithVis-len`, `unquoteFieldArgsWithVis-vis`, `unquoteFieldArgsWithVis-len`.
 4. **Binder depth and variable reference preservation**: `unquoteWithVis-lams`, `unquote-reflect-var`.
-5. **Round-trip fidelity**. Given aligned name tables (`EnvAligned`) and a derivation of `SupportedTerm uEnv vEnv ctx vt t`, `unquoteWithVis-roundtrip` constructs a reflected term `r` and proves both equations for the same parameter count function `pc`.
+5. **Round-trip fidelity**. Given aligned name and visibility tables (`EnvAligned` and `VisAligned`) and a derivation of `SupportedTerm uEnv vEnv ctx vt t`, `unquoteWithVis-roundtrip` constructs a reflected term `r` and proves both equations for the same parameter count function `pc`.
 
    ```agda
    Rebuild.unquoteWithVis pc uEnv vEnv ctx vt t ≡ Right r
-   QuoteWith.reflectTerm pc app qEnv r ≡ Right t
+   Quotation.reflectTerm pc qEnv r ≡ Right t
    ```
 
-   The proof uses induction over terms, spines, argument lists and field lists. At a data constructor it prepends exactly `pc d` erased placeholders and proves that quotation removes those slots before translating the fields. Native installation uses `unquoteWithVis`, the zero-prefix specialization, because Agda expects only the fields there. The theorem concerns reconstruction for quotation. It assumes agreement on counts and does not prove that discovery computed the right counts or that native elaboration preserves semantics.
+   The proof uses induction over terms, spines, argument lists and field lists. At a data constructor it prepends exactly `pc d` erased placeholders and proves that quotation removes those slots before translating the fields. Native installation uses `unquoteForInstall` to reserve parameter slots before positional hidden fields. The bare `unquoteWithVis` remains the zero-prefix specialization. The theorem concerns reconstruction for quotation. It assumes agreement on counts and does not prove that discovery computed the right counts or that native elaboration preserves semantics.
 6. **Compatibility with checked transformation pipelines**: `sameInterface-len`, `transform-preserves-defCount`, `runPipeline-preserves-defCount`, `pipeline-visEnv-count-preserved`, `checkedPipeline-batch-interface`.
 
 ### B. Concrete End-to-End Audits ([`src/Agda/Core/Reflection/ImplicitAudit.agda`](../src/Agda/Core/Reflection/ImplicitAudit.agda))
@@ -85,7 +85,7 @@ Every `unquoteDecl ... = install ...` and `unquoteDecl ... = installAll ...` dec
 ## 5. Remaining Limitations
 
 - **Universe polymorphism**: `Discover.small` still targets the two-level fragment (`Set` and `Set₁`); universe-polymorphic `Level` binders are out of scope for R04.
-- **Dependent declaration installation**: `Install.declareGroup` rejects groups whose type signatures depend on a function being replaced, and `RPi` terms inside term-level `unquoteWithVis` default to visible binders (types are reconstructed from the original native `R.getType`, not via `unquoteWithVis`).
+- **Dependent declaration installation**: `Install.declareGroup` rejects groups whose type signatures depend on a function being replaced. Term-level `RPi` reconstruction now preserves binder visibility when unquoted against `vPi v domVt codVt` (see [`docs/reflection-dependent-fidelity.md`](reflection-dependent-fidelity.md)), while `vAtom` preserves backward-compatible visible defaults; non-`Set₀` `RPi` sorts remain outside `QuoteWith.reflectTerm`.
 - **Parameterized records**: `Discover` continues to restrict discovered records to unparameterized records in `Set`.
-- **Datatype applications**. The executable `splitData` recurses over arbitrary parameter counts. The example lemmas cover zero, one and two parameters. `SupportedTerm` excludes `RData` at every arity. It includes `RDataCon` with arbitrary parameter counts and supported fields.
+- **Datatype applications**: Resolved in R06 — [`VisibilityFidelity.agda`](../src/Agda/Core/Reflection/VisibilityFidelity.agda) now proves `splitData-append`, `splitData-short`, `splitData-reconstruct`, and `splitData-unique` for arbitrary parameter and index counts, and extends `SupportedTerm` and `unquoteWithVis-roundtrip` to arbitrary `RData` applications (see [`docs/reflection-dependent-fidelity.md`](reflection-dependent-fidelity.md)).
 - **Instance and irrelevant arguments**: remain explicitly rejected rather than translated.

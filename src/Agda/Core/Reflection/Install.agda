@@ -40,7 +40,7 @@ private
   ... | False =
     let (n , (ctx , (vt , body))) = peelHidden 0 [] fnVis t
     in do
-      u ← unquoteWithVis inv vEnv ctx vt body
+      u ← unquoteForInstall inv vEnv ctx vt body
       Right (R.clause (hiddenTel n) (hiddenPats n) u ∷ [])
 
   emit : R.Name → R.Name → List R.Clause → R.TC ⊤
