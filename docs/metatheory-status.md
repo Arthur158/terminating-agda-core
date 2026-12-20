@@ -372,6 +372,16 @@ For a nested call, `In.invoke-edge` checks the callee’s result family against 
 
 The stronger certificate is optional. It checks datatype heads and field shapes. It does not establish equality of dependent indices or full subject reduction. Recognition uses the raw check budget for syntax depth and depth 16 for uniform head search. These bounds do not limit the inputs quantified over by the theorem. Higher-order calls remain outside the fragment.
 
+### Open result calls
+
+[OpenResultCalls](../src/Agda/Core/Metatheory/OpenResultCalls.agda) checks an expression before substituting its free variables. It uses a whole-signature result certificate to justify calls from outside the recursive interpreter. The argument list must match the stored arity exactly. Each argument uses its own declared datatype tag and each constructor field uses its telescope entry. Rebuilding the application before substitution avoids assuming substitution preserves its syntactic head.
+
+The result of successful inspection is a function. Given any closing substitution with finite evidence at every variable's tag, it supplies a finite evaluation tree of the substituted expression in the requested family. The inspection fuel bounds the search. Running the resulting proof needs no additional search. A tag gives no evidence that specific datatype indices agree.
+
+[OpenResultAudit](../src/Agda/Core/Metatheory/OpenResultAudit.agda) checks a recursive function last that returns its default on an empty list and recurses on the tail with the head as the new default. One plan covers last n (cons (last n xs) xs) for every finite natural and list of naturals. Other tests recognize calls in a case branch and a let. Swapped, missing and excess arguments, a list in the head field and a wrong result tag all fail inspection.
+
+[OpenIndexedCalls](../src/Agda/Core/Metatheory/OpenIndexedCalls.agda) obtains the whole-signature certificate and prepares the open proof. After substitution its bounded check validates the closed source at the requested datatype, parameters and indices, replays preservation and connects the finite tree to constructor reachability. [IndexedResultAudit](../src/Agda/Core/Metatheory/IndexedResultAudit.agda) instantiates one proof for pack (suc i). The uniform theorem uses the existing preservation proof for pack. The executable check at i = 1 accepts Box 2 and rejects Box 1.
+
 ### Ordinary acceptance and result certification
 
 The [premise map](termination-acceptance.md) separates graph facts from value assumptions. A successful head check gives the edge needed by a semantic call plan once arguments are realized. Raw acceptance now yields local runs on selected traversal paths, including both recursive sites of walk. Closed let replay recovers one class of missed definitions. The acceptance audit rules out unrestricted constructor-tree output and unrestricted evaluation with axioms.
@@ -711,7 +721,10 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `CallRunAudit.agda` | 82 | Inner and outer recursive plans from the original walk check given realized arguments |
 | `LetCallAudit.agda` | 175 | Recursive let bindings, repeated use and independent descent |
 | `IndexedResults.agda` | 87 | Recover typed fields and index conversion paths from preserved evaluations |
-| `IndexedResultAudit.agda` | 159 | Dependent packing for every typed finite natural and wrong-index rejection |
+| `OpenResultCalls.agda` | 108 | Family-specific argument and field checks before closing substitution |
+| `OpenResultAudit.agda` | 140 | Recursive list traversal, nested calls and arity controls |
+| `OpenIndexedCalls.agda` | 49 | Open preparation and closed index validation |
+| `IndexedResultAudit.agda` | 201 | Dependent packing for every typed finite natural and wrong-index rejection |
 | `NestedCallAudit.agda` | 169 | Nested recursion, output mismatches and separate descent tests |
 | `InlineCaseAudit.agda` | 139 | Computed heads, nested cases and an inline recursive argument |
 | `SpineTermination.agda` | 260 | Mixed arities and automatic coverage of the scoped definition table |

@@ -47,3 +47,7 @@ The [computed field proof](metatheory-status.md#computed-function-fields) applie
 ## Recursive unary entries
 
 [Recursive table synthesis](metatheory-status.md#recursive-table-synthesis) requires a successful raw signature check, successful result recognition for the signature, and a datatype whose constructor fields all have that datatype's tag. Only unary definitions with matching input and output tags receive entries. Each entry takes finite input evidence and supplies finite output evidence for the actual Core application. The construction proves no general validity or index preservation theorem. The exact height formula for doubling follows separately by comparison with the manual induction.
+
+## Open multi-argument expressions
+
+[Open result calls](metatheory-status.md#open-result-calls) operate on externally supplied expressions in a signature already covered by result certification. They retain each slot's family, including mixed constructor fields. The open proof still requires finite closing inputs. The indexed interface also requires successful closed typing and preservation checks. No change to production acceptance follows from this extension.
