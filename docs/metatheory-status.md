@@ -306,6 +306,20 @@ The checking direction assumes `Simple A`. Inference establishes it for the resu
 
 [SimpleRecognition](../src/Agda/Core/Metatheory/SimpleRecognition.agda) recognizes all three conditions. The erased Agda wrappers return `Nothing` outside the fragment. Inside it, `check-exact` and `infer-exact` prove that projecting away the extra evidence returns the original derivation or error at the same fuel. For example, the public checker accepts `Level` with a stored universe level `max(0,0)` when checking zero, while the recognizer requires the canonical level `0`. Recognition completeness concerns the syntactic fragment. General dependent certification and declarative checker completeness remain open.
 
+### Exact dependent applications
+
+Consider the annotated function $f = \lambda i.\,\mathrm{Set}(\max(i,\mathrm{suc}(i)))$. When inference succeeds on $f\,v$, the returned type is exactly
+
+$$
+\mathrm{Set}(\mathrm{suc}(\max(v,\mathrm{suc}(v)))).
+$$
+
+Both occurrences contain the original argument, even when it is a let expression. [The audit](../src/Agda/Core/Metatheory/LevelFunctionsAudit.agda) checks this equation and recursive validity on a computed argument. It also checks open and constant examples and rejection of the type `Level` as a level value.
+
+[DependentApplication](../src/Agda/Core/Metatheory/DependentApplication.agda) packages exact type equality and certification of the returned derivation in `Exact`. For a head known to infer a syntactic Pi, `application` needs coverage of argument checking and a way to form the instantiated codomain from a certified argument. It identifies the exposed Pi by reduction determinism. The same argument proof supplies both a child of the application and the input to substitution. At the exact expected type, `check-exact` transports formation from the inferred certificate across type equality.
+
+[LevelFunctions](../src/Agda/Core/Metatheory/LevelFunctions.agda) discharges those conditions for annotated functions returning universes. An index can use the newest level binder, zero, successor and maximum. Successful strengthening leaves a closed expression, while failure gives the infinite product sort. Typed substitution works in either case. The syntactic theorem `universe-call` accepts arguments in the simple term fragment under simple local contexts, at any successful fuel. The separate simple recognizer remains unchanged. General dependent codomains and heads exposed only after reduction remain open.
+
 ### Universe levels in explicit annotations
 
 [AnnotationValidity](../src/Agda/Core/Metatheory/AnnotationValidity.agda) recovers `WfSort Γ (typeSort a)` and `WfType Γ a` from any typing of `TAnn u a`, even through outer conversions. The first premise of `TyAnn` checks the level expression in `Set`, `Prop` or `SSet` at `Level`. Infinite sorts carry a natural number tag and use zero as a uniform trivial witness. The new premise participates in weakening, substitution, certificate traversal, erasure and completeness. The latter accounts for its own recursive budget and conversion sites.
@@ -1136,6 +1150,9 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `IntrinsicUniverses.agda` | 114 | Formation of universe and product sorts |
 | `IntroductionCoverage.agda` | 195 | Constructor, spine and lambda certificates |
 | `LetCoverage.agda` | 129 | Bound type formation and let certificates |
+| `DependentApplication.agda` | 105 | Exact application synthesis and checking |
+| `LevelFunctions.agda` | 127 | Typed substitution and coverage for level families |
+| `LevelFunctionsAudit.agda` | 86 | Computed, open, constant and rejected calls |
 | `SimpleFormation.agda` | 184 | Simple type formation and closure under weakening and substitution |
 | `SimpleValidity.agda` | 268 | Recursive certificates from successful higher-order worker runs |
 | `SimpleRecognition.agda` | 166 | Complete syntax recognition and exact public result projection |
