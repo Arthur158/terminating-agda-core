@@ -320,6 +320,20 @@ Both occurrences contain the original argument, even when it is a let expression
 
 [LevelFunctions](../src/Agda/Core/Metatheory/LevelFunctions.agda) discharges those conditions for annotated functions returning universes. An index can use the newest level binder, zero, successor and maximum. Successful strengthening leaves a closed expression, while failure gives the infinite product sort. Typed substitution works in either case. The syntactic theorem `universe-call` accepts arguments in the simple term fragment under simple local contexts, at any successful fuel. The separate simple recognizer remains unchanged. General dependent codomains and heads exposed only after reduction remain open.
 
+### Nested level functions and open indices
+
+In a context containing a level $k$, consider the annotated function
+
+$$
+f = \lambda i.\lambda j.\,\mathrm{Set}(\max(k,\max(\mathrm{suc}(i),j))).
+$$
+
+After applying $f$ to $\mathrm{suc}(k)$ the remaining type still binds $j$. The second application to $v$ gives precisely $\mathrm{Set}(\mathrm{suc}(\max(k,\max(\mathrm{suc}(\mathrm{suc}(k)),v))))$. The [audit](../src/Agda/Core/Metatheory/LevelSpinesAudit.agda) gives all three variables the same printed name. It checks the open residual type, uses a let expression as the final argument and verifies rejection of an ill-typed call. A separate example drops an unused binder while retaining an open finite universe level.
+
+[OpenLevels](../src/Agda/Core/Metatheory/LevelFamilies.agda) tracks level variables by context position and declared type. Expressions include zero, successor and maximum. Successful strengthening preserves expressions in the smaller context. Substitutions mapping level positions to expressions lift under another binder. Consequently, any finite chain of Level products ending in a Set universe is closed under these substitutions, including its stored product sorts.
+
+[LevelSpines](../src/Agda/Core/Metatheory/LevelSpines.agda) proves that a nested annotated lambda returning a universe starts a chain of exact inferences. Each application to a level expression preserves the family and recursively certifies the exact worker derivation on success. Both regular entry points also certify their returned formation witnesses for these applications. A separate final step accepts the broader simple term fragment in a simple context, with an exact typing certificate. It need not preserve the family grammar or certify the regular formation witness. These are proof combinators. The simple recognizer remains unchanged.
+
 ### Universe levels in explicit annotations
 
 [AnnotationValidity](../src/Agda/Core/Metatheory/AnnotationValidity.agda) recovers `WfSort Γ (typeSort a)` and `WfType Γ a` from any typing of `TAnn u a`, even through outer conversions. The first premise of `TyAnn` checks the level expression in `Set`, `Prop` or `SSet` at `Level`. Infinite sorts carry a natural number tag and use zero as a uniform trivial witness. The new premise participates in weakening, substitution, certificate traversal, erasure and completeness. The latter accounts for its own recursive budget and conversion sites.
@@ -1150,6 +1164,9 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `IntrinsicUniverses.agda` | 114 | Formation of universe and product sorts |
 | `IntroductionCoverage.agda` | 195 | Constructor, spine and lambda certificates |
 | `LetCoverage.agda` | 129 | Bound type formation and let certificates |
+| `LevelFamilies.agda` | 167 | Open universe indices, lifting, strengthening and family formation |
+| `LevelSpines.agda` | 126 | Nested level abstraction, partial applications and regular checking |
+| `LevelSpinesAudit.agda` | 135 | Shadowing, open product sorts and computed final arguments |
 | `DependentApplication.agda` | 105 | Exact application synthesis and checking |
 | `LevelFunctions.agda` | 127 | Typed substitution and coverage for level families |
 | `LevelFunctionsAudit.agda` | 86 | Computed, open, constant and rejected calls |
