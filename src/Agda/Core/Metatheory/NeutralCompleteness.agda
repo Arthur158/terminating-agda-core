@@ -1,0 +1,110 @@
+{-# OPTIONS --erasure #-}
+open import Agda.Core.Prelude
+open import Agda.Core.Name
+open import Agda.Core.Syntax
+open import Agda.Core.Reduce
+open import Agda.Core.Checkers.Converter using (reduceTo)
+open import Agda.Core.Rules.Conversion
+open import Agda.Core.Rules.Typing
+open import Agda.Core.TCM.TCM
+open import Agda.Core.TCM.Instances
+open import Agda.Core.Checkers.TypeCheck
+open import Agda.Core.Metatheory.CheckerCompleteness
+open import Agda.Core.Metatheory.DependentCompleteness using (Above; Checks)
+
+open import Agda.Core.Rules.Unification
+open import Agda.Core.Checkers.Unifier
+import Agda.Core.Metatheory.EliminationCompleteness as E
+import Agda.Core.Metatheory.IndexOutcome as I
+open import Agda.Core.Metatheory.CoreSyntaxAlgebra using (substTerm-id; substType-id)
+module Agda.Core.Metatheory.NeutralCompleteness
+  {{@0 globals : Globals}} {{@0 sig : Signature}} where
+
+private open module @0 G = Globals globals
+private variable
+  @0 α : Scope Name
+  @0 rs : Singleton sig
+open E.Helpers
+
+@0 then-ok : ∀ {A : Set} {ρ : TCEnv} {b : Bool} {@0 t : @0 {{ b ≡ True }} → TCM A} {@0 f : @0 {{ b ≡ False }} → TCM A} →
+  (e : b ≡ True) → TCMOk ρ (t {{e}}) → TCMOk ρ (if b then t else f)
+then-ok refl p = p
+
+@0 else-ok : ∀ {A : Set} {ρ : TCEnv} {b : Bool} {@0 t : @0 {{ b ≡ True }} → TCM A} {@0 f : @0 {{ b ≡ False }} → TCM A} →
+  (e : b ≡ False) → TCMOk ρ (f {{e}}) → TCMOk ρ (if b then t else f)
+else-ok refl p = p
+
+@0 chain : ∀ {A B : Set} {z : Either String A} {w : A} {f : A → Either String B} →
+  z ≡ Right w → (Σ[ v ∈ B ] f w ≡ Right v) → (Σ[ v ∈ B ] either Left f z ≡ Right v)
+chain refl p = p
+
+module @0 Split {Γ : Context α} {x : Name} {d : NameData}
+  {ps : TermS α (dataParScope d)} {ix : TermS α (dataIxScope d)} {u : Term α}
+  {rt : Type (α ◂▸ dataIxScope d ▸ x)} {c : NameDataCon d} where
+  private
+    con = sigCons sig d c
+    r : Singleton (dataFieldScope {d = d} c)
+    r = sing (dataFieldScope {d = d} c)
+    dt = sigData sig d
+  Δ = branchCtx Γ con ps
+  goal = branchReturnType Γ c con r ps rt
+  eqs = branchIndexEq Γ dt con r ps ix
+
+  @0 unindexed : ∀ {y} {rhs : Term (α ◂▸ dataFieldScope {d = d} c)} →
+    ReducesTo Γ u (TVar y) → isEmptyTermS ix ≡ True → Checks rs Δ rhs goal →
+    E.BranchOK rs Γ (BBranch (sing c) r rhs) ps ix u rt
+  unindexed {rs = rs} {y} {rhs} red empty body =
+    let n , h = pair (reduce-ok {rs = rs} red) body
+    in n , λ i j l k →
+      let (p , ep) , w , ew = h i j l k
+      in go rs i j p w ep ew
+    where
+    @0 go : (rs : Singleton sig) → ∀ i j (p : ReducesTo Γ u (TVar y)) (w : Δ ⊢ rhs ∶ goal) →
+      (let ρ = MkTCEnv rs i) →
+      runTCM (reduceTo Γ u) ρ ≡ Right (TVar y ⟨ p ⟩) →
+      runTCM (checkTypeF {{fl = j}} Δ rhs goal) ρ ≡ Right w →
+      TCMOk ρ (checkBranchF {{fl = j}} Γ (BBranch (sing c) r rhs) dt ps ix u rt)
+    go (sing .sig) i j p w ep ew rewrite ep = then-ok empty (chain ew (_ , refl))
+
+  @0 index-clash : ∀ {y} → ReducesTo Γ u (TVar y) → I.Clash Δ eqs →
+    E.BranchOK rs Γ (BAbsurd (sing c) r) ps ix u rt
+  index-clash {rs = rs} {y} red clash =
+    let n , h = pair (reduce-ok {rs = rs} red) (I.conflict {rs = rs} clash)
+    in n , λ i j l k →
+      let (p , ep) , stop , eu = h i j l k
+      in go rs i j p stop ep eu
+    where
+    @0 go : (rs : Singleton sig) → ∀ i j (p : ReducesTo Γ u (TVar y)) (stop : UnificationStops Δ eqs) →
+      (let ρ = MkTCEnv rs i) →
+      runTCM (reduceTo Γ u) ρ ≡ Right (TVar y ⟨ p ⟩) →
+      runTCM (unify {{fl = j}} Δ eqs) ρ ≡ Right (UnifyAbsurd stop) →
+      TCMOk ρ (checkBranchF {{fl = j}} Γ (BAbsurd (sing c) r) dt ps ix u rt)
+    go (sing .sig) i j p stop ep eu rewrite ep | eu = _ , refl
+
+  @0 identity : ∀ {i j} {rhs : Term (α ◂▸ dataFieldScope {d = d} c)} (steps : UnificationSteps Δ eqs Δ (TelEq TSNil TSNil EmptyTel)) →
+    (let τ = unifStepsSubst (singScope Δ) steps
+         ρ = MkTCEnv (sing sig) i) →
+    τ ≡ idSubst (singScope Δ) →
+    TCMOk ρ (checkTypeF {{fl = j}} Δ rhs goal) →
+    TCMOk ρ (checkTypeF {{fl = j}} Δ (subst τ rhs) (subst τ goal))
+  identity {rhs = rhs} steps h ok rewrite h | substTerm-id (singScope Δ) rhs | substType-id (singScope Δ) goal = ok
+
+  @0 index-match : ∀ {y} {rhs : Term (α ◂▸ dataFieldScope {d = d} c)} →
+    ReducesTo Γ u (TVar y) → isEmptyTermS ix ≡ False → I.Match Δ eqs →
+    Checks rs Δ rhs goal → E.BranchOK rs Γ (BBranch (sing c) r rhs) ps ix u rt
+  index-match {rs = rs} {y} {rhs} red nonempty tree body =
+    let n , h = pair (reduce-ok {rs = rs} red) (pair (I.solve {rs = rs} tree) body)
+    in n , λ i j l k →
+      let (p , ep) , (steps , eu , es) , w , ew = h i j l k
+      in go rs i j p steps w ep eu es ew
+    where
+    @0 go : (rs : Singleton sig) → ∀ i j (p : ReducesTo Γ u (TVar y))
+      (steps : UnificationSteps Δ eqs Δ (TelEq TSNil TSNil EmptyTel)) (w : Δ ⊢ rhs ∶ goal) →
+      (let ρ = MkTCEnv rs i) →
+      runTCM (reduceTo Γ u) ρ ≡ Right (TVar y ⟨ p ⟩) →
+      runTCM (unify {{fl = j}} Δ eqs) ρ ≡ Right (UnifySolved Δ steps) →
+      unifStepsSubst (singScope Δ) steps ≡ idSubst (singScope Δ) →
+      runTCM (checkTypeF {{fl = j}} Δ rhs goal) ρ ≡ Right w →
+      TCMOk ρ (checkBranchF {{fl = j}} Γ (BBranch (sing c) r rhs) dt ps ix u rt)
+    go (sing .sig) i j p steps w ep eu es ew rewrite ep =
+      else-ok nonempty (chain eu (chain (snd (identity {i} {j} {rhs} steps es (w , ew))) (_ , refl)))

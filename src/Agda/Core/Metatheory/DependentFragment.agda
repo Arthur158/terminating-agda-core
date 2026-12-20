@@ -23,6 +23,9 @@ open import Agda.Core.Metatheory.CheckerAgreement using (NonLet; conversion)
 
 import Agda.Core.Metatheory.ConstructorCompleteness as C
 import Agda.Core.Metatheory.EliminationCompleteness as E
+open import Agda.Core.Rules.Unification using (branchIndexEq)
+import Agda.Core.Metatheory.IndexOutcome as I
+import Agda.Core.Metatheory.NeutralCompleteness as N
 
 module Agda.Core.Metatheory.DependentFragment
   {{@0 globals : Globals}} {{@0 sig : Signature}} where
@@ -127,6 +130,26 @@ data Args where
 -- These cases use the reduced scrutinee directly, bypassing unification.
 data Arms {α} Γ {d} ps ix u {x} rt where
   done : Arms Γ ps ix u rt BsNil
+  unindexed : ∀ {cs y} {c : NameDataCon d} {rhs : Term (α ◂▸ dataFieldScope c)} {bs : Branches α d cs} →
+    (let con = sigCons sig d c) →
+    ReducesTo Γ u (TVar y) → isEmptyTermS ix ≡ True →
+    Check (branchCtx Γ con ps) rhs (branchReturnType Γ c con (sing (dataFieldScope c)) ps rt) →
+    Arms Γ ps ix u rt bs →
+    Arms Γ ps ix u rt (BsCons (BBranch (sing c) (sing (dataFieldScope c)) rhs) bs)
+  index-match : ∀ {cs y} {c : NameDataCon d} {rhs : Term (α ◂▸ dataFieldScope c)} {bs : Branches α d cs} →
+    (let con = sigCons sig d c
+         r = sing (dataFieldScope {d = d} c)) →
+    ReducesTo Γ u (TVar y) → isEmptyTermS ix ≡ False →
+    I.Match (branchCtx Γ con ps) (branchIndexEq Γ (sigData sig d) con r ps ix) →
+    Check (branchCtx Γ con ps) rhs (branchReturnType Γ c con r ps rt) →
+    Arms Γ ps ix u rt bs →
+    Arms Γ ps ix u rt (BsCons (BBranch (sing c) r rhs) bs)
+  index-clash : ∀ {cs y} {c : NameDataCon d} {bs : Branches α d cs} →
+    (let con = sigCons sig d c
+         r = sing (dataFieldScope {d = d} c)) →
+    ReducesTo Γ u (TVar y) →
+    I.Clash (branchCtx Γ con ps) (branchIndexEq Γ (sigData sig d) con r ps ix) →
+    Arms Γ ps ix u rt bs → Arms Γ ps ix u rt (BsCons (BAbsurd (sing c) r) bs)
   selected : ∀ {cs} {c : NameDataCon d} {args} {rhs : Term (α ◂▸ dataFieldScope c)}
     {bs : Branches α d cs} →
     ReducesTo Γ u (TDataCon c args) →
@@ -168,6 +191,9 @@ module @0 Solve (rs : Singleton sig) where
   args nil = C.nil
   args (cons t ts) = C.cons (chk t) (args ts)
   arms done = E.Split.empty
+  arms (unindexed r e t bs) = E.Split.cons (N.Split.unindexed r e (chk t)) (arms bs)
+  arms (index-match r e tree t bs) = E.Split.cons (N.Split.index-match r e tree (chk t)) (arms bs)
+  arms (index-clash r clash bs) = E.Split.cons (N.Split.index-clash r clash) (arms bs)
   arms (selected r t bs) = E.Split.cons (E.Split.selected r (chk t)) (arms bs)
   arms (excluded r neq bs) = E.Split.cons (E.Split.excluded r neq) (arms bs)
 
