@@ -2,6 +2,7 @@
 
 -- Discover the closed fragment first, then assign indices and translate.
 -- Reserve each name before following its references, including self calls.
+open import Agda.Primitive using (Level)
 import Agda.Builtin.Reflection as R
 open import Agda.Builtin.Bool using () renaming (true to btrue)
 open import Agda.Builtin.String using (primStringFromList; primStringToList)
@@ -10,6 +11,7 @@ open import Agda.Core.Name
 open import Agda.Core.Raw
 open import Agda.Core.Reflection
 open import Agda.Core.Reflection.Visibility
+open import Agda.Core.Reflection.UniverseRaw
 open import Agda.Core.Reflection.Checked using (extendWith)
 import Agda.Core.Reflection.Patterns as Pat
 
@@ -51,21 +53,31 @@ private
       dataName : R.Name
       parameters : List (Qty × RawType)
       paramVis : List Vis
+      paramScope : RawScope
       indexType : R.Term
       cons : List Con
   open DataDecl
 
-  -- A datatype can have parameters and indices. Only the exact declared
-  -- parameter prefix is accepted here, and all its domains must be Set.
-  -- Both visible and hidden relevant parameters are supported.
-  parameterTel : Nat → R.Term → Either String (List (Qty × RawType) × (List Vis × R.Term))
-  parameterTel zero t = Right ([] , [] , t)
-  parameterTel (suc k)
-    (R.pi (R.arg info (R.agda-sort (R.lit zero))) (R.abs _ b)) = do
+  -- A datatype can have `Level` and `Set ℓ` / `Sort` parameters (visible or
+  -- hidden, relevant). Each parameter extends the `RawScope` for later
+  -- parameters, indices, result sorts, and constructor fields.
+  parameterTel : Nat → RawScope → R.Term
+               → Either String (List (Qty × RawType) × (List Vis × (RawScope × R.Term)))
+  parameterTel zero scope t = Right ([] , [] , scope , t)
+  parameterTel (suc k) scope (R.pi (R.arg info (R.def f [])) (R.abs _ b))
+    with R.primQNameEquality f (quote Level)
+  ... | True = do
+        (v , q) ← checkArgInfo info
+        (pars , pvs , sc , tail) ← parameterTel k (rbLevel ∷ scope) b
+        Right (((q , REl (RSTyp RLZero) RLevel) ∷ pars) , (v ∷ pvs) , (sc , tail))
+  ... | False = Left "expected visible or hidden Level or Sort parameters"
+  parameterTel (suc k) scope (R.pi (R.arg info (R.agda-sort s)) (R.abs _ b)) = do
     (v , q) ← checkArgInfo info
-    (pars , pvs , tail) ← parameterTel k b
-    Right (((q , REl (RSTyp (RLSuc RLZero)) (RSort (RSTyp RLZero))) ∷ pars) , (v ∷ pvs) , tail)
-  parameterTel _ _ = Left "expected visible or hidden Set parameters"
+    rs ← quoteRawSort scope s
+    let ty = REl (rawSucSort rs) (RSort rs)
+    (pars , pvs , sc , tail) ← parameterTel k (rbType rs ∷ scope) b
+    Right (((q , ty) ∷ pars) , (v ∷ pvs) , (sc , tail))
+  parameterTel _ _ _ = Left "expected visible or hidden Level or Sort parameters"
 
   record RecDecl : Set where
     constructor rec-decl
@@ -133,9 +145,11 @@ private
   walk : Nat → State → List R.Name → R.TC State
   walk _ st [] = R.returnTC st
   walk zero _ (n ∷ _) = stop n "dependency traversal budget exhausted"
-  walk (suc k) st@(state visited fs ds rs) (n ∷ rest) with lookupQName n visited
-  ... | Just _ = walk k st rest
-  ... | Nothing =
+  walk (suc k) st@(state visited fs ds rs) (n ∷ rest) with isUniversePrim n
+  ... | True = walk k st rest
+  ... | False with lookupQName n visited
+  ...   | Just _ = walk k st rest
+  ...   | Nothing =
     let marked = (n , tt) ∷ visited
     in R.bindTC (R.getDefinition n) λ where
       (R.function cs) → R.bindTC (R.withReconstructed btrue (R.getDefinition n)) λ where
@@ -146,10 +160,10 @@ private
         _ → stop n "inconsistent reconstructed function definition"
       (R.data-cons d R.quantity-ω) → walk k (state marked fs ds rs) (d ∷ rest)
       (R.data-type npars cs) → R.bindTC (R.getType n) λ t →
-        case parameterTel npars t of λ where
+        case parameterTel npars [] t of λ where
           (Left msg) → stop n msg
-          (Right (pars , pvs , ix)) → R.bindTC (conTypes cs) λ ts →
-            walk k (state marked fs (data-decl n pars pvs ix ts ∷ ds) rs)
+          (Right (pars , pvs , psc , ix)) → R.bindTC (conTypes cs) λ ts →
+            walk k (state marked fs (data-decl n pars pvs psc ix ts ∷ ds) rs)
               (collectTermRefs ix ++ conRefs ts ++ rest)
       (R.record-type c ps) → R.bindTC (R.getType n) λ where
         (R.agda-sort (R.lit zero)) → R.bindTC (R.getType c) λ t →
@@ -171,42 +185,67 @@ private
   eachDecl f [] = Right []
   eachDecl f (x ∷ xs) = _∷_ <$> f x <*> eachDecl f xs
 
-  -- This fragment has two sort levels. Set itself lives in Set₁.
-  isSet : R.Term → Bool
-  isSet (R.agda-sort (R.lit zero)) = True
-  isSet _ = False
+  -- Extract a datatype's declared result sort from its index telescope.
+  -- Indices do not appear in the datatype's Core `rawDataSort`, so we validate
+  -- the final sort in `paramScope` (shifted across any index binders via
+  -- `strengthenRawSort` if needed, or directly when no indices).
+  extractDataSort : RawScope → R.Term → Either String RawSort
+  extractDataSort scope (R.agda-sort s) = quoteRawSort scope s
+  extractDataSort scope (R.pi (R.arg info _) (R.abs _ b)) = do
+    _ ← checkArgInfo info
+    s ← extractDataSort (rbOther ∷ scope) b
+    case strengthenRawSort s of λ where
+      (Just s′) → Right s′
+      Nothing   → Left "datatype result sort cannot depend on an index"
+  extractDataSort _ _ = Left "expected datatype telescope ending in a sort"
 
-  piSort : RawSort → RawSort → RawSort
-  piSort (RSTyp RLZero) (RSTyp RLZero) = RSTyp RLZero
-  piSort _ _ = RSTyp (RLSuc RLZero)
-
-  -- True marks an in-scope type parameter. Later fields and Pi binders
-  -- shift its index but cannot themselves serve as type parameters.
-  small : QuoteEnv → (Nat → Nat) → List Bool → R.Term → Either String RawType
-  small _ _ _ (R.agda-sort (R.lit zero)) = Right (REl (RSTyp (RLSuc RLZero)) (RSort (RSTyp RLZero)))
-  small env pc scope (R.var i []) with nthMaybe i scope
-  ... | Just True = Right (REl (RSTyp RLZero) (RVar i))
-  ... | _ = Left "expected a type parameter"
-  small env pc scope t@(R.def d args) with lookupQName d (qeDatas env)
-  ... | Just i = REl (RSTyp RLZero) <$> Quotation.reflectTerm pc env t
+  -- Universe-aware type translation replacing the two-level `small` / `piSort`.
+  translateType : QuoteEnv → (Nat → Nat) → List RawSort → RawScope → R.Term → Either String RawType
+  translateType _ _ _ scope (R.agda-sort s) = do
+    rs ← quoteRawSort scope s
+    Right (REl (rawSucSort rs) (RSort rs))
+  translateType _ _ _ scope (R.var i []) with lookupRawScope scope i
+  ... | Just (rbType s) = Right (REl s (RVar i))
+  ... | Just rbLevel    = Left "level variable used in type position"
+  ... | Just rbOther    = Left "term variable used in type position"
+  ... | Nothing         = Left "expected a type parameter"
+  translateType env pc dataSorts scope t@(R.def f args) with R.primQNameEquality f (quote Level)
+  ... | True with args
+  ...   | [] = Right (REl (RSTyp RLZero) RLevel)
+  ...   | _  = Left "Level applied to arguments"
+  translateType env pc dataSorts scope t@(R.def d args) | False with lookupQName d (qeDatas env)
+  ... | Just i = do
+        rt ← Quotation.reflectTerm pc env t
+        case rt of λ where
+          (RData _ ps _) → case nthMaybe i dataSorts of λ where
+            (Just dSort) → do
+              instS ← instantiateDataSort scope ps dSort
+              Right (REl instS rt)
+            Nothing → Left ("missing result sort for datatype " ++ label d)
+          _ → Left ("expected datatype application for " ++ label d)
   ... | Nothing with lookupQName d (qeRecs env) | args
   ...   | Just i | [] = Right (REl (RSTyp RLZero) (RRec i []))
   ...   | _ | _ = Left ("expected a datatype or plain record, found " ++ label d)
-  small env pc scope (R.pi (R.arg info t) (R.abs _ b)) = do
+  translateType env pc dataSorts scope (R.pi (R.arg info t) (R.abs _ b)) = do
     (_ , q) ← checkArgInfo info
-    dom ← small env pc scope t
-    cod ← small env pc (isSet t ∷ scope) b
-    Right (REl (piSort (rawTypeSort dom) (rawTypeSort cod)) (RPi q dom cod))
-  small _ _ _ _ = Left "expected a simple type over datatypes in Set"
+    dom ← translateType env pc dataSorts scope t
+    cod ← translateType env pc dataSorts (binderForRawType dom ∷ scope) b
+    Right (REl (rawPiSort (rawTypeSort dom) (rawTypeSort cod)) (RPi q dom cod))
+  translateType _ _ _ _ _ = Left "expected a supported universe-polymorphic type"
 
-  indices : QuoteEnv → (Nat → Nat) → List Bool → R.Term → Either String (List (Qty × RawType) × List Vis)
-  indices _ _ _ (R.agda-sort (R.lit zero)) = Right ([] , [])
-  indices env pc scope (R.pi (R.arg info t) (R.abs _ b)) = do
+  indices : QuoteEnv → (Nat → Nat) → List RawSort → RawScope → R.Term
+          → Either String (List (Qty × RawType) × (List Vis × RawSort))
+  indices _ _ _ scope (R.agda-sort s) = do
+    rs ← quoteRawSort scope s
+    Right ([] , [] , rs)
+  indices env pc dataSorts scope (R.pi (R.arg info t) (R.abs _ b)) = do
     (v , q) ← checkArgInfo info
-    dom ← small env pc scope t
-    (rest , ivs) ← indices env pc (False ∷ scope) b
-    Right (((q , dom) ∷ rest) , (v ∷ ivs))
-  indices _ _ _ _ = Left "expected visible or hidden indices ending in Set"
+    dom ← translateType env pc dataSorts scope t
+    (rest , ivs , rs) ← indices env pc dataSorts (binderForRawType dom ∷ scope) b
+    case strengthenRawSort rs of λ where
+      (Just rs′) → Right (((q , dom) ∷ rest) , (v ∷ ivs) , rs′)
+      Nothing    → Left "datatype result sort cannot depend on an index"
+  indices _ _ _ _ _ = Left "expected visible or hidden indices ending in a sort"
 
   uniform : Nat → Nat → List (R.Arg R.Term) → Either String (List (R.Arg R.Term))
   uniform zero _ args = Right args
@@ -214,39 +253,39 @@ private
     if i == (depth + k) then uniform k depth rest else Left "nonuniform datatype parameter"
   uniform _ _ _ = Left "invalid constructor parameter"
 
-  fields : QuoteEnv → (Nat → Nat) → R.Name → Nat → Nat → List Bool → R.Term →
+  fields : QuoteEnv → (Nat → Nat) → List RawSort → R.Name → Nat → Nat → RawScope → R.Term →
     Either String (List (Qty × RawType) × (List (Vis × VisType) × List RawTerm))
-  fields env pc d n depth scope (R.def h args) = do
+  fields env pc _ d n depth _ (R.def h args) = do
     if R.primQNameEquality h d then Right tt else Left ("wrong constructor target for " ++ label d)
     rest ← uniform n depth args
     ix ← Quotation.reflectArgs pc env rest
     Right ([] , [] , ix)
-  fields env pc d n depth scope (R.pi (R.arg info t) (R.abs _ b)) = do
+  fields env pc dataSorts d n depth scope (R.pi (R.arg info t) (R.abs _ b)) = do
     (v , q) ← checkArgInfo info
-    ty ← small env pc scope t
+    ty ← translateType env pc dataSorts scope t
     vt ← extractVisType t
-    (rest , fvs , ix) ← fields env pc d n (suc depth) (False ∷ scope) b
+    (rest , fvs , ix) ← fields env pc dataSorts d n (suc depth) (binderForRawType ty ∷ scope) b
     Right (((q , ty) ∷ rest) , ((v , vt) ∷ fvs) , ix)
-  fields _ _ _ _ _ _ _ = Left "expected a constructor ending in its datatype"
+  fields _ _ _ _ _ _ _ _ = Left "expected a constructor ending in its datatype"
 
   stripPars : List (Qty × RawType) → R.Term → Either String R.Term
   stripPars [] t = Right t
   stripPars (_ ∷ ps)
-    (R.pi (R.arg (R.arg-info R.hidden (R.modality R.relevant R.quantity-0)) (R.agda-sort (R.lit zero)))
+    (R.pi (R.arg (R.arg-info R.hidden (R.modality R.relevant R.quantity-0)) _)
       (R.abs _ b)) = stripPars ps b
   stripPars _ _ = Left "invalid constructor parameter prefix"
 
-  datatype : QuoteEnv → (Nat → Nat) → DataDecl →
+  datatype : QuoteEnv → (Nat → Nat) → List RawSort → DataDecl →
     Either String (RawDataEntry × (List Vis × List (List (Vis × VisType))))
-  datatype env pc (data-decl d pars _ telescope cs) = do
-    (ix , ivs) ← indices env pc (map (λ _ → True) pars) telescope
+  datatype env pc dataSorts (data-decl d pars _ psc telescope cs) = do
+    (ix , ivs , resultSort) ← indices env pc dataSorts psc telescope
     conPairs ← eachDecl constructorEntry cs
-    Right (MkRawDataEntry (label d) (RSTyp RLZero) pars ix (map fst conPairs) , ivs , map snd conPairs)
+    Right (MkRawDataEntry (label d) resultSort pars ix (map fst conPairs) , ivs , map snd conPairs)
     where
       constructorEntry : Con → Either String (RawConEntry × List (Vis × VisType))
       constructorEntry (c , t) = do
         b ← stripPars pars t
-        (fs , fvs , resultIx) ← fields env pc d (count pars) 0 (map (λ _ → True) pars) b
+        (fs , fvs , resultIx) ← fields env pc dataSorts d (count pars) 0 psc b
         Right (MkRawConEntry (label c) fs resultIx , fvs)
 
   paramCount : List RawDataEntry → Nat → Nat
@@ -284,9 +323,9 @@ private
     in all (λ r → not (reaches (predecessors (count es) es (typeName r ∷ []))
                               (fieldRefs (constructorType r)))) rs
 
-  rawRecord : QuoteEnv → (Nat → Nat) → RecDecl → Either String (RawRecEntry × List (Vis × VisType))
-  rawRecord env pc r = do
-    (fs , fvs , ix) ← fields env pc (typeName r) 0 0 [] (constructorType r)
+  rawRecord : QuoteEnv → (Nat → Nat) → List RawSort → RecDecl → Either String (RawRecEntry × List (Vis × VisType))
+  rawRecord env pc dataSorts r = do
+    (fs , fvs , ix) ← fields env pc dataSorts (typeName r) 0 0 [] (constructorType r)
     if (count ix == 0) && (count fs == count (projections r))
       then Right (MkRawRecEntry (label (typeName r)) (RSTyp RLZero) False False [] fs , fvs)
       else Left ("record field count mismatch at " ++ label (typeName r))
@@ -353,9 +392,9 @@ private
   atName n (Left err) = Left (label n ++ " : " ++ err)
   atName _ (Right a) = Right a
 
-  translate : QuoteEnv → List RecDecl → List RawDataEntry → Fun → Either String RawDefEntry
-  translate env rs ds (fn n t clauses) = do
-    a ← atName n (small env (paramCount ds) [] t)
+  translate : QuoteEnv → List RecDecl → List RawDataEntry → List RawSort → Fun → Either String RawDefEntry
+  translate env rs ds dataSorts (fn n t clauses) = do
+    a ← atName n (translateType env (paramCount ds) dataSorts [] t)
     b ← atName n (body env rs ds a clauses)
     Right (MkRawDefEntry (label n) QOmega a (RFunctionDef b))
 
@@ -382,17 +421,18 @@ private
     let pc = λ i → case nthMaybe i ds of λ where
           Nothing → zero
           (Just decl) → count (parameters decl)
-    dataTriples ← eachDecl (datatype env pc) ds
+    dataSorts ← eachDecl (λ d → atName (dataName d) (extractDataSort (paramScope d) (indexType d))) ds
+    dataTriples ← eachDecl (datatype env pc dataSorts) ds
     let dataEntries = map fst dataTriples
         dataIxsVis  = map (λ p → fst (snd p)) dataTriples
         consVis     = map (λ p → snd (snd p)) dataTriples
         dataParsVis = map paramVis ds
-    recPairs ← eachDecl (rawRecord env pc) rs
+    recPairs ← eachDecl (rawRecord env pc dataSorts) rs
     let recordEntries = map fst recPairs
         recConsVis    = map snd recPairs
         recParsVis    = map (λ _ → []) rs
     defVis ← eachDecl (λ fnD → atName (key fnD) (extractVisType (typ fnD))) fs
-    definitions ← eachDecl (translate env rs dataEntries) fs
+    definitions ← eachDecl (translate env rs dataEntries dataSorts) fs
     let vEnv = MkVisEnv defVis dataParsVis dataIxsVis consVis recParsVis recConsVis
     assemble dataEntries recordEntries env (WithRecordNames ns types cs recs constructors projs) vEnv definitions
 

@@ -162,6 +162,8 @@ jobs:
             agda -i src src/Agda/Core/Reflection/ImplicitAudit.agda
             agda -i src src/Agda/Core/Reflection/DependentFidelityAudit.agda
             agda -i src src/Agda/Core/Reflection/Universe/Audit.agda
+            agda -i src src/Agda/Core/Reflection/UniverseIntegrationAudit.agda
+            agda -i src src/Agda/Core/Reflection/UniverseMetadataAudit.agda
             agda -i src src/Agda/Core/Reflection/IndexAudit.agda
             agda -i src src/Agda/Core/Reflection/PatternAudit.agda
           '

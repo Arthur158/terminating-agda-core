@@ -69,17 +69,9 @@ Probing actual native declarations via `Agda.Builtin.Reflection.getType`, `getDe
 ## 4. Remaining Limitations
 
 - **Datatype formation in `TypeOk`**: `TypeOk` and `type-ty` cover the signature-independent fragment (`Level`, sorts, type variables, dependent `Pi`). Universe-polymorphic datatypes (`Option`, `Pair`) are handled in executable raw translation (`translateTypeRaw` / `reflectPolyType`) and verified end-to-end by the Core checker (`verify polyDataSig`), rather than by a signature-parameterized `TyData` proof in `Correctness.agda`.
-- **Term-level body quotation**: R05 focuses on universe-polymorphic level, sort, and type quotation/translation/reconstruction; automatic discovery of universe-polymorphic function bodies and datatype declarations is left to integration with `Discover.agda` (see Section 5).
+- **Term-level body quotation**: R05 focuses on universe-polymorphic level, sort, and type quotation/translation/reconstruction; automatic discovery for the supported fragment is covered in Section 5.
 - **`SSet` / strict sorts**: Not yet included in `USort` (can be added directly alongside `uSet`/`uProp`).
 
-## 5. Future integration with automatic discovery
+## 5. Integration with automatic discovery
 
-R04 and R05 coexist as separate entry points. The following steps are proposed work. Each needs its own checks for quotation, scope and native installation.
-
-1. **`src/Agda/Core/Reflection/Visibility.agda` (R04)**: Map `Universe.Syntax.Vis` (`uVis`/`uHid`) directly to R04's `Vis` (`vis`/`hid`) — they are isomorphic 2-constructor enums.
-2. **`src/Agda/Core/Reflection.agda`**: Recognize `Agda.Primitive.Level`, `lzero`, `lsuc`, and `_⊔_` in `QuoteWith.reflectTerm` (delegating to `RLevel`, `RLZero`, `RLSuc`, `RLMax`) and add `RLevel`/`RLZero`/`RLSuc`/`RLMax` cases to `unquoteRawTerm` / `unquoteWithVis` (delegating to `Reconstruction.reconstructLevel`).
-3. **`src/Agda/Core/Reflection/Discover.agda`**:
-   - Replace the two-level `small` / `piSort` helper with `Universe.Quotation.quoteType` + `Universe.Translation.translateTypeRaw`, passing discovered datatypes as `UQuoteEnv` and their declared result sorts as `UDataRules`.
-   - Extend `parameterTel` to accept `Level` parameters (`R.def (quote Level) []`) alongside `Set ℓ` parameters, and record `rawDataSort` using `Universe.Translation.sortToRaw` instead of hardcoding `RSTyp RLZero`.
-   - Extend `walk` to ignore primitive names (`Level`, `lzero`, `lsuc`, `_⊔_`) when collecting user dependencies.
-4. **`src/Agda/Core/Reflection/Install.agda`**: No structural changes needed once `Discover.agda` emits universe-polymorphic `RawType`s, since `Install.agda` already declares installed functions using their original native `R.getType`.
+[R07](reflection-universe-integration.md) extends `quoteProgram` and `Discover.translateType` with universe-aware signature discovery. It computes sorts using `UniverseRaw` and inferred parameter metadata. The separate R05 API still accepts caller-supplied datatype rules. `UniverseFidelity` relates the two representations for specific operations including weakening, lookup, level checking and sort substitution. Agreement of the full translators remains open.

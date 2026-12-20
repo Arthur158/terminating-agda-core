@@ -32,11 +32,18 @@ mutual
   rename f (RPi q a b) = RPi q <$> renameTy f a <*> renameTy (lift f) b
   rename f (RLet t b) = RLet <$> rename f t <*> rename (lift f) b
   rename f (RCase _ _ _ _) = Left "expected a clause leaf"
-  rename f (RSort (RSTyp RLZero)) = Right (RSort (RSTyp RLZero))
-  rename f (RSort _) = Left "unsupported sort in clause"
+  rename f (RSort s) = RSort <$> renameSort f s
   rename f (RLSuc t) = RLSuc <$> rename f t
   rename f (RLMax u v) = RLMax <$> rename f u <*> rename f v
   rename _ t = Right t
+
+  renameSort : (Nat → Either String Nat) → RawSort → Either String RawSort
+  renameSort f (RSTyp l)     = RSTyp <$> rename f l
+  renameSort f (RSProp l)    = RSProp <$> rename f l
+  renameSort f (RSSSet l)    = RSSSet <$> rename f l
+  renameSort _ (RSInf n)     = Right (RSInf n)
+  renameSort _ (RSPropInf n) = Right (RSPropInf n)
+  renameSort _ (RSSSetInf n) = Right (RSSSetInf n)
 
   lift : (Nat → Either String Nat) → Nat → Either String Nat
   lift f zero = Right 0
@@ -47,9 +54,7 @@ mutual
   many f (x ∷ xs) = _∷_ <$> rename f x <*> many f xs
 
   renameTy : (Nat → Either String Nat) → RawType → Either String RawType
-  renameTy f (REl (RSTyp RLZero) t) = REl (RSTyp RLZero) <$> rename f t
-  renameTy f (REl (RSTyp (RLSuc RLZero)) t) = REl (RSTyp (RLSuc RLZero)) <$> rename f t
-  renameTy _ _ = Left "unsupported sort in motive"
+  renameTy f (REl s t) = REl <$> renameSort f s <*> rename f t
 
 private
   Pats = List (R.Arg R.Pattern)

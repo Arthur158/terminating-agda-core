@@ -84,7 +84,7 @@ In constructor expressions the current Agda representation supplies hidden erase
 
 Use `reflectIn options t` for another reflected term in this program. It reads the parameter counts from the discovered declarations. The manual `reflectTerm` entry point retains its original zero-parameter behavior. The lower-level `Quotation.reflectTerm` accepts a caller-supplied count function.
 
-[PolyAudit](../src/Agda/Core/Reflection/PolyAudit.agda) adds explicit small type arguments. For example, `mapOpt : (A B : Set) → (A → B) → Option A → Option B` survives checking and installation. The installed map equation holds for arbitrary A, B, f and x by reflexivity. General universe polymorphism remains open. Run the tests with
+[PolyAudit](../src/Agda/Core/Reflection/PolyAudit.agda) adds explicit small type arguments. For example, `mapOpt : (A B : Set) → (A → B) → Option A → Option B` survives checking and installation. The installed map equation holds for arbitrary A, B, f and x by reflexivity. For functions with level binders, see [universe-polymorphic discovery](reflection-universe-integration.md). Run the tests with
 
 ```sh
 scripts/agda-limited -i src src/Agda/Core/Reflection/ParameterAudit.agda
@@ -160,6 +160,6 @@ Use `validate budget i` for additional proof evidence about slot `i`. A successf
 
 ## Current scope
 
-Automatic discovery supports visible and [implicit relevant arguments](reflection-implicit-arguments.md) and small datatypes. Postulates, recursive records, arbitrary universe levels and overlapping clauses are outside the supported path. Installation requires a body the unquoter can reconstruct using the available native binders.
+Automatic discovery supports visible and [implicit relevant arguments](reflection-implicit-arguments.md) and [universe-polymorphic functions and datatypes](reflection-universe-integration.md). Postulates, recursive records, strict sorts and overlapping clauses are outside the supported path. Installation requires a body the unquoter can reconstruct using the available native binders.
 
 The manual library API remains available for explicitly mapped environments. Queries take closed terms. Neither API proves the reflection bridge faithful in general. An accepted revision establishes Core checks on both signatures. Use a separate comparison or a stronger proof when semantic preservation matters.

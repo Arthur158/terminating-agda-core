@@ -84,8 +84,8 @@ Every `unquoteDecl ... = install ...` and `unquoteDecl ... = installAll ...` dec
 
 ## 5. Remaining Limitations
 
-- **Universe polymorphism**: `Discover.small` still targets the two-level fragment (`Set` and `Set₁`); universe-polymorphic `Level` binders are out of scope for R04.
 - **Dependent declaration installation**: `Install.declareGroup` rejects groups whose type signatures depend on a function being replaced. Term-level `RPi` reconstruction now preserves binder visibility when unquoted against `vPi v domVt codVt` (see [`docs/reflection-dependent-fidelity.md`](reflection-dependent-fidelity.md)), while `vAtom` preserves backward-compatible visible defaults; non-`Set₀` `RPi` sorts remain outside `QuoteWith.reflectTerm`.
+- **Universe polymorphism**: Resolved in R07 — `Discover.translateType`, `UniverseRaw`, `Reflection`, `Visibility`, and `Patterns` now support end-to-end universe-polymorphic discovery, Core checking, transformation pipelines, and installation (see [`docs/reflection-universe-integration.md`](reflection-universe-integration.md)).
 - **Parameterized records**: `Discover` continues to restrict discovered records to unparameterized records in `Set`.
 - **Datatype applications**: Resolved in R06 — [`VisibilityFidelity.agda`](../src/Agda/Core/Reflection/VisibilityFidelity.agda) now proves `splitData-append`, `splitData-short`, `splitData-reconstruct`, and `splitData-unique` for arbitrary parameter and index counts, and extends `SupportedTerm` and `unquoteWithVis-roundtrip` to arbitrary `RData` applications (see [`docs/reflection-dependent-fidelity.md`](reflection-dependent-fidelity.md)).
 - **Instance and irrelevant arguments**: remain explicitly rejected rather than translated.
