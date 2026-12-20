@@ -394,8 +394,8 @@ unifyHead {{fl}} {e₀ = e₀} ctx q (TDataCon {d = d1'} c1 s1) (TDataCon {d = d
     (λ where
       {{refl}} → ifDec (decNamesIn d2' d)
         (λ where
-          {{refl}} → case decNamesInR c1 c2 of λ where
-            (True ⟨ refl ⟩) → do
+          {{refl}} → ifDec (decNamesInR c1 c2) (λ where
+            {{refl}} → do
               con ⟨ ceq ⟩ ← tcmGetConstructor c1
               let rG   = singTermS s1
                   sigT = instConIndTel con ps
@@ -406,8 +406,8 @@ unifyHead {{fl}} {e₀ = e₀} ctx q (TDataCon {d = d1'} c1 s1) (TDataCon {d = d
                   eqs' = TelEq (concatTermS s1 d1) (concatTermS s2 d2) (addTel sigT telG)
                   st   = uInjectivity' d c1 con (sym ceq) np
               out ← unify {{fl}} ctx eqs'
-              return (prependStepOutcome st out)
-            (False ⟨ neq ⟩) → return (UnifyAbsurd (UStop UStepsNil (UConflictCon d c1 c2 np neq))))
+              return (prependStepOutcome st out))
+            (λ {{neq}} → return (UnifyAbsurd (UStop UStepsNil (UConflictCon d c1 c2 np neq)))))
         (unifyFallback {{fl}} {e₀ = e₀} ctx q (TDataCon c1 s1) (TDataCon c2 s2) sa (TData d ps is) d1 d2 tel))
     (unifyFallback {{fl}} {e₀ = e₀} ctx q (TDataCon c1 s1) (TDataCon c2 s2) sa (TData d ps is) d1 d2 tel)
 
