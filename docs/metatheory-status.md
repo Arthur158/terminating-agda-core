@@ -88,7 +88,7 @@ See the [progress tracker](progress.md) for estimates by research area and chang
 | Public checking of arithmetic universes | **Proved** | [ArithmeticChecker](../src/Agda/Core/Metatheory/ArithmeticChecker.agda) | For expressions over zero, successor and maximum, checking `Set u` against `Set (suc v)` succeeds for sufficiently large fuel exactly when the two level expressions have equal values. Existence uses a valid context. |
 | Executable checker | **Raw soundness and eventual certified success on a fragment** | [TypedCheckerCompleteness](../src/Agda/Core/Metatheory/TypedCheckerCompleteness.agda) and [ConversionFragment](../src/Agda/Core/Metatheory/ConversionFragment.agda) | The public theorems use certified bidirectional derivations in valid contexts with covered formation and conversion sites. General conversion completeness remains open. |
 | Recursive checker certificates | **Partial** | [CheckerCoverage](../src/Agda/Core/Metatheory/CheckerCoverage.agda) and [CheckerTransfer](../src/Agda/Core/Metatheory/CheckerTransfer.agda) | Local coverage or a certified bidirectional reference derivation suffices for the corresponding successful calls. |
-| Cases on variables | **Eventual success with index solutions and delayed conflicts** | `IndexSolution.solve`, `refute`, `NeutralCompleteness.Split`, `DependentFragment.Arms` | At `STyp`, plans cover constructor comparisons, variable pairs, direct solutions and one adjacent swap per reordering decision. Multi-swap decisions and stable stuck outcomes remain open. |
+| Cases on variables | **Eventual success with index solutions and delayed conflicts** | `IndexSolution.solve`, `refute`, `NeutralCompleteness.Split`, `DependentFragment.Arms` | At `STyp`, plans cover constructor comparisons, variable pairs, direct solutions, finite swap sequences, constructor cycles and selected conversion steps. A numeric mismatch can give a stable stuck outcome even after partial refinement. |
 | Constructors, projections and indexed cases | **Eventual success for the structural rules** | `DependentFragment.Args`, `Arms`, `Solve.both` | For a known constructor, each branch supplies evidence of selection or exclusion. The empty branch list is covered. No general unification fallback theorem. |
 | Dependent fragment | **Soundness, synthesis uniqueness and eventual public success** | `DependentFragment.principal`, `sound`, `unique`, `compatible`, `Solve.inference`, `Solve.checking` | Public success requires formation of the result or requested type in the fragment. Conversion compatibility covers non-let heads. |
 | Successful inference across fuel budgets | **Exact type equality for all successful runs** | `InferencePrincipality.agreement`, `CrossFuelAgreement.explain` | Fixed globals, signature, context and term. Checking may construct a different proof. No guarantee of success. |
@@ -128,11 +128,12 @@ The former closed counterexample relied on treating a defined identity `idP : P 
 
 ### Cases on variables
 
-Suppose a scrutinee reduces to a variable. No constructor has been selected, so the checker must consider the branches in their field contexts. [NeutralCompleteness](../src/Agda/Core/Metatheory/NeutralCompleteness.agda) proves four sufficient conditions for eventual success. Each feeds into the existing structural case rule.
+Suppose a scrutinee reduces to a variable. No constructor has been selected, so the checker must consider the branches in their field contexts. [NeutralCompleteness](../src/Agda/Core/Metatheory/NeutralCompleteness.agda) proves five sufficient conditions for eventual success. Each feeds into the existing structural case rule.
 
 * `unindexed` checks the body at the branch return type in the context extended by the fields.
 * `index-match` requires nonempty indices and a constructor comparison tree that reaches the empty telescope. The proof establishes that the computed substitution is the identity. Consequently the original body and return type suffice.
-* `index-clash` justifies an absurd branch when unequal constructors of the same datatype appear, even after variable solutions and reordering.
+* `index-clash` justifies an absurd branch when unequal constructors of the same datatype appear or a context variable occurs strictly inside a constructor tree on the opposite side. Both stops can follow solutions and reordering.
+* `index-stuck` checks an ordinary body in its original field context when the unifier reliably returns `UnifyStuck`. The structural rule covers unequal numeric levels after any supported prefix. The separate `reject-stuck` theorem proves eventual rejection of an absurd annotation in this situation.
 * `index-refine` checks the substituted body at the substituted return type in the final context computed by a successful plan.
 
 [IndexOutcome](../src/Agda/Core/Metatheory/IndexOutcome.agda) defines the trees independently of checker success. At each internal node the two terms reduce to the same constructor and the equation type reduces to its datatype at an `STyp` sort. Cancellation prepends the field equations and substitutes the reconstructed constructor into the remaining dependent telescope. A bound for the node combines the three reduction bounds with the child bound and adds one recursive step. For every sufficiently large environment and worker budget, the production unifier returns a solved trace with unchanged context and identity substitution, or an absurd trace, as specified by the tree. Proof witnesses can vary with the budgets.
@@ -141,7 +142,7 @@ The [audit](../src/Agda/Core/Metatheory/NeutralCompletenessAudit.agda) proves pu
 
 [IndexSolution](../src/Agda/Core/Metatheory/IndexSolution.agda) describes finite unification plans at `STyp`. Equal variables delete an equation. For distinct variables the checker tries to eliminate the later binder first. A variable can also occur on either side opposite a constructor. A direct solution requires a context variable, a negative cycle test and successful strengthening to the context preceding that variable. After instantiating the remaining telescope, the proof applies the solution to both sides and the telescope. Matching constructors can expose field equations at any point.
 
-If strengthening fails and `swapVarTerm` returns one adjacent swap, the proof transports the entire problem including the current equation. The [swap audit](../src/Agda/Core/Metatheory/IndexSwapAudit.agda) checks both orientations of `a = next b` with `b` declared after `a`. Moving `b` before `a` makes the solution possible. The final images are `a ↦ next b` and `b ↦ b`.
+If strengthening fails and `swapVarTerm` returns a finite sequence of adjacent swaps, the proof transports the entire problem including the current equation. The [worker](../src/Agda/Core/Checkers/Unifier.agda) now names the two operations `prefixSwap` and `resumeSwaps`. Induction over the returned sequence keeps the transformed equations together with the trace. Both orientations use this induction. The plan still requires evidence of the actual reordering decision. The [swap audit](../src/Agda/Core/Metatheory/IndexSwapAudit.agda) checks both orientations of `a = next b` with `b` declared after `a`. Moving `b` before `a` makes the solution possible. The final images are `a ↦ next b` and `b ↦ b`.
 
 For every sufficiently funded run, `solve` gives the specified final context and substitution for a matching plan. If the first step yields θ and the remaining steps yield τ, the composite is `composeSubst θ τ`, which applies τ to every image in θ. The implementation skips composition when the remaining trace is empty. The proof uses the right identity law to cover that optimization. For a clashing plan, `refute` gives an actual `UnifyAbsurd` result by prepending earlier steps to the stopping trace. This conclusion requires no final substitution.
 
@@ -151,7 +152,23 @@ The [chain audit](../src/Agda/Core/Metatheory/IndexChainAudit.agda) takes `v : D
 
 The [delayed conflict audit](../src/Agda/Core/Metatheory/IndexConflictAudit.agda) proves eventual public inference and checking for a split on `D y y one base`, where `one = next base`. The constructor `diag f g : D g g f f` forces `g = y`, then `y = y`, then `f = one`. Only the last index exposes `one = base`. The extracted checker and independent validator accept the signature. Changing the final constructor index to `base` makes the branch reachable and the checker rejects its absurd annotation.
 
-A plan can include repeated reordering decisions. Multiple swaps within one decision, fallback to the other variable, cycles, general conversion-based deletion, stable stuck outcomes and other neutral heads remain open. A low-fuel run that falls back after a stuck result gives no guarantee that a larger budget follows that path.
+[IndexCycle](../src/Agda/Core/Metatheory/IndexCycle.agda) proves that `findCycle` succeeds for every `CycleProof`. A failed search is equivalent to the absence of that evidence. The detector follows only constructor fields and can choose a different occurrence of the variable. This theorem concerns the current context. An arbitrary substitution may hide the occurrence, as in [OpenCycle](../src/Agda/Core/Metatheory/OpenCycle.agda).
+
+The [cycle audit](../src/Agda/Core/Metatheory/IndexCycleAudit.agda) proves public inference and checking for a split on `v : D y y` with `wrap f : D (next f) f`. The worker moves `f` across `v` and `y` in one decision. Eliminating `y` changes the type of `v` to `D (next f) (next f)`. The remaining equation `f = next f` produces a cycle stop. Changing the final constructor index to `next f` makes the constructor reachable and the extracted checker rejects the absurd branch.
+
+#### Conversion and stuck level indices
+
+`delete-conv` combines a proof of dispatch to the converter with a structural `Argument`. This covers all pairs of reduced numeric level heads and selected identical heads, including definitions, applications and projections. A successful conversion instantiates the rest of the telescope with the reduced left side. The continuation can solve the problem, expose a contradiction or reach a stable mismatch.
+
+[IndexLevels](../src/Agda/Core/Metatheory/IndexLevels.agda) handles numeric levels with reductions to zero, successor and maximum. Equal heights allow deletion. Unequal heights force a stable stuck result regardless of the remaining telescope. [IndexClassification](../src/Agda/Core/Metatheory/IndexClassification.agda) proves both converses for a single numeric level equation. Equal heights characterize eventual success with the identity substitution. Unequal heights characterize eventual stuck results. Neither permits an eventual absurd trace. The proof compares independent thresholds at a common sufficient budget.
+
+The [level audit](../src/Agda/Core/Metatheory/IndexLevelAudit.agda) splits a variable of type `D 0`. The first constructor has index `max 0 0` and succeeds by conversion. The second has index `suc 0` and requires an ordinary body. The public inference and checking proofs cover both branches together. The Haskell tests reject an absurd annotation and an ill-typed body for the second branch.
+
+[IndexFallback](../src/Agda/Core/Metatheory/IndexFallback.agda) supplies the structural mismatch witness. `IndexSolution.stuck` propagates it through the same plans as solutions and conflicts. The worker discards the trace on this path. The branch checker therefore checks the original body in its original field context, without applying the partial substitution.
+
+The [delayed fallback audit](../src/Agda/Core/Metatheory/IndexStuckAudit.agda) splits `v : D y 0` against `wrap f : D (next f) (suc 0)`. The first equation moves `f` across two binders and eliminates `y`. The second gets stuck. The proof checks a body that returns `y`. Both the extracted checker and independent validator accept it. Replacing the return value by `v` or marking the branch absurd causes rejection.
+
+Open cases include fallback to the second variable, general conversion-based deletion, symbolic level mismatches and other neutral scrutinees. A low-fuel run that falls back after a stuck result gives no guarantee that a larger budget follows that path.
 
 ### Constructor and elimination completeness
 
@@ -877,14 +894,21 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `EliminationCompleteness.agda` | 192 | Projection and known-constructor indexed case thresholds. |
 | `EliminationCompletenessAudit.agda` | 152 | Checked signature, uniform public runs, evaluation and rejection control. |
 | `IndexOutcome.agda` | 139 | Recursive constructor matching and conflict trees yield eventual unifier outcomes. |
-| `IndexSolution.agda` | 452 | Solved and clashing plans with variable comparison, direct solutions, swaps and constructor cancellation. |
-| `IndexSwapAudit.agda` | 107 | Both orientations of an adjacent swap and the resulting substitution. |
+| `IndexSolution.agda` | 619 | Solved, clashing and stalled plans with finite swap sequences, constructor cycles and conversion deletion. |
+| `IndexCycle.agda` | 87 | Completeness of constructor cycle search and characterization of failure. |
+| `IndexCycleAudit.agda` | 114 | Public checker proof for a cycle after reordering dependent binders. |
+| `IndexLevels.agda` | 53 | Numeric level deletion in a dependent telescope. |
+| `IndexFallback.agda` | 141 | Conversion dispatch and stable numeric mismatch with arbitrary residual equations. |
+| `IndexStuckAudit.agda` | 120 | Public checker proof using the original binder after a delayed mismatch. |
+| `IndexClassification.agda` | 71 | Exact eventual classification for a single numeric level equation. |
+| `IndexLevelAudit.agda` | 85 | Public checker proof with both convertible and stuck level indices. |
+| `IndexSwapAudit.agda` | 165 | Swaps in both orientations, exact two-swap images and delayed cycle stops. |
 | `IndexConflictAudit.agda` | 121 | Public inference and checking with a contradiction after two solutions. |
 | `IndexChainAudit.agda` | 114 | Mixed solutions with an explicit final substitution and dependent return type. |
 | `IndexSolutionAudit.agda` | 97 | Dependent case whose body and return type both use the solved variable. |
-| `NeutralCompleteness.agda` | 125 | Branch checking after the scrutinee reduces to a variable. |
+| `NeutralCompleteness.agda` | 163 | Branch checking after the scrutinee reduces to a variable. |
 | `NeutralCompletenessAudit.agda` | 106 | Public inference and checking for ordinary and indexed open cases. |
-| `DependentFragment.agda` | 264 | Structural synthesis and checking with soundness, uniqueness and eventual completeness. |
+| `DependentFragment.agda` | 274 | Structural synthesis and checking with soundness, uniqueness and eventual completeness. |
 | `DependentCompletenessAudit.agda` | 118 | Uniform threshold for a dependent let with distinct binder names. |
 | `InferencePrincipality.agda` | 183 | All successful inference runs return principal derivations with a unique result type. |
 | `CrossFuelAgreement.agda` | 118 | Recover checking traces at the independently inferred type. |
