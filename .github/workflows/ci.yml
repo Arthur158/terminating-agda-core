@@ -74,6 +74,7 @@ jobs:
             agda -i src src/Agda/Core/Metatheory/PredicativityAudit.agda
             agda -i src src/Agda/Core/Metatheory/GlobalLevelsAudit.agda
             agda -i src src/Agda/Core/Metatheory/BranchingRankAudit.agda
+            agda -i src src/Agda/Core/Metatheory/ComputedFieldAudit.agda
             agda -i src src/Agda/Core/Metatheory/MatrixAudit.agda
             agda -i src src/Agda/Core/Metatheory/ArgumentAudit.agda
             agda -i src src/Agda/Core/Metatheory/PatternAudit.agda
