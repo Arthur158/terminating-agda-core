@@ -104,9 +104,31 @@ opaque
   @0 checked-returned : Accepted deeper CtxEmpty returned levelType
   checked-returned = obtain (check deeper CtxEmpty returned levelType) tt
 
-  -- The level-argument recognizer still needs a mobile typing witness.
+  -- A returned function can compute a level inside the outer type.
   @0 outer-ok : ok (runTCM (inferType CtxEmpty (TApp poly-id returned)) deeper)
   outer-ok = tt
 
-  @0 outer-miss : infer deeper CtxEmpty (TApp poly-id returned) ≡ Nothing
-  outer-miss = refl
+  @0 outer : Inferred deeper CtxEmpty (TApp poly-id returned)
+  outer = obtain (infer deeper CtxEmpty (TApp poly-id returned)) tt
+
+  @0 reuse : Term mempty
+  reuse = TApp (TApp (TApp poly-id (TLSuc returned)) (TSort (STyp returned))) TLevel
+
+  @0 inferred-reuse : Inferred deeper CtxEmpty reuse
+  inferred-reuse = obtain (infer deeper CtxEmpty reuse) tt
+
+  @0 retained : fst (fst inferred-reuse) ≡ sortType (STyp returned)
+  retained = refl
+
+  @0 checked-reuse : Accepted deeper CtxEmpty reuse (sortType (STyp returned))
+  checked-reuse = obtain (check deeper CtxEmpty reuse (sortType (STyp returned))) tt
+
+  @0 rebound : Term mempty
+  rebound = TLet "g" (TLet "f" poly-id (TVar (⟨ "f" ⟩ inHere)))
+    (TApp (TApp (TApp (TVar (⟨ "g" ⟩ inHere)) TLZero) TLevel) TLZero)
+
+  @0 rebound-ok : Inferred deeper CtxEmpty (TApp poly-id rebound)
+  rebound-ok = obtain (infer deeper CtxEmpty (TApp poly-id rebound)) tt
+
+  @0 low-fuel : fails (infer (MkTCEnv (sing sig) None) CtxEmpty reuse)
+  low-fuel = tt

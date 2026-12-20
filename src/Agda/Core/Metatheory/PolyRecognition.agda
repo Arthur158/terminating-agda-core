@@ -143,14 +143,87 @@ open import Agda.Core.Metatheory.IntrinsicUniverses using (level-type)
 @0 Source : Context α → Term α → Set
 Source Γ u = Σ[ a ∈ Type _ ] L.Binding Γ u a
 
+private
+  @0 level-code : Exact Γ TLevel (sortType levelSort)
+  level-code None ρ ()
+  level-code (More {{fl}}) ρ refl = refl , C.attach TyLevel (original (set-at z)) 0 tt
+
+  open import Agda.Core.Metatheory.LevelFamilies using (covered; index; kind)
+  open import Agda.Core.Metatheory.PolyFamilies using (sort-of; pi-kind)
+
+  @0 pi-code : ∀ {Γ : Context α} {x q a n} {b : Type (α ▸ x)} →
+    Poly Γ (pi q a b) n → Exact Γ (TPi q x a b) (sortType (piSort (typeSort a) (typeSort b)))
+  pi-code _ None ρ ()
+  pi-code {Γ = Γ} {x} {q} {a@(El _ _)} {b = b@(El _ _)} (arr p r) (More {{fl}}) ρ eq =
+    pi-result eq , fst pi-covered fl ρ eq
+    where
+    @0 pi-covered : C.Covered Γ (TPi q x a b)
+    pi-covered = C.pi-term q (C.check-at (covered (index (sort-of p))) level-type)
+      (C.check-at (covered (index (sort-of r))) level-type) (domain p) (domain r)
+      (kind (pi-kind (sort-of p) (sort-of r)))
+
+    @0 pi-result : ∀ {t} → runTCM (inferTypeF {{fl = More {{fl}}}} Γ (TPi q x a b)) ρ ≡ Right t →
+      fst t ≡ sortType (piSort (typeSort a) (typeSort b))
+    pi-result e with runTCM (checkTypeF {{fl = fl}} Γ (annotationLevel (typeSort a)) levelType) ρ
+    ... | Left _ = case e of λ ()
+    ... | Right _ with runTCM (checkTypeF {{fl = fl}} (Γ , x ∶ a) (annotationLevel (typeSort b)) levelType) ρ
+    ...   | Left _ = case e of λ ()
+    ...   | Right _ with runTCM (checkTypeF {{fl = fl}} Γ (unType a) (sortType (typeSort a))) ρ
+    ...     | Left _ = case e of λ ()
+    ...     | Right _ with runTCM (checkTypeF {{fl = fl}} (Γ , x ∶ a) (unType b) (sortType (typeSort b))) ρ
+    ...       | Left _ = case e of λ ()
+    ...       | Right _ = case e of λ where refl → refl
+
+open import Agda.Core.Metatheory.PolyMobility using (mobile; mobile-code; mobile-type)
+
+-- Unlike a worker certificate alone, this result can be used again
+-- under binders in the type of the enclosing computation.
+@0 moving : (Γ : Context α) (u : Term α) → Maybe (Source Γ u)
+@0 argument : (Γ : Context α) (v : Term α) (a : Type α) → Maybe (L.Argument Γ v a)
+
+private
+  @0 advance : (v : Term α) → Source Γ u → ((a : Type α) → Maybe (L.Argument Γ v a)) → Maybe (Source Γ (TApp u v))
+  advance {Γ = Γ} v (El s (TPi q x a b) , f) arg = do
+    r ← arg a
+    _ , p ← family Γ (substTop (singScope Γ) v b)
+    Just (_ , L.bind-app f r p)
+  advance _ _ _ = Nothing
+
+argument Γ v a with code Γ v a
+... | Just p = Just (code-checks p , mobile-code p)
+... | Nothing with check-body Γ v a
+...   | Just (_ , t) = Just (intro t (original (shape t)) , mobile t)
+argument Γ (TLet x u v) a | Nothing | Nothing = do
+  b , h ← moving Γ u
+  _ , p ← family Γ a
+  r ← argument (CtxLet Γ x u b) v (weakenType (subBindDrop subRefl) a)
+  Just (L.let-argument h r p)
+argument _ _ _ | Nothing | Nothing = Nothing
+
+moving Γ u with infer-body Γ u
+... | Just (a , _ , p) = Just (a , L.bound p)
+moving Γ TLevel | Nothing = Just (_ , level-code , mobile-type lev)
+moving Γ (TPi q x a b) | Nothing = do
+  _ , p ← family Γ (pi q a b)
+  Just (_ , pi-code p , mobile-type p)
+moving Γ (TLet x u v) | Nothing = do
+  a , f ← moving Γ u
+  b , g ← moving (CtxLet Γ x u a) v
+  _ , p ← family Γ (substTop (singScope Γ) u b)
+  Just (_ , L.bind-let f g p)
+moving Γ (TApp u v) | Nothing = do
+  f ← moving Γ u
+  advance v f (argument Γ v)
+moving _ _ | Nothing = Nothing
+
 @0 source : (Γ : Context α) (u : Term α) → Maybe (Source Γ u)
 @0 calculation : (Γ : Context α) (u : Term α) → Maybe (L.Calculation Γ u)
 
 source Γ u with infer-body Γ u
 ... | Just (a , _ , p) = Just (a , L.bound p)
-... | Nothing = do
-  h ← calculation Γ u
-  Just (levelType , fst h)
+... | Nothing with calculation Γ u
+...   | Just h = Just (levelType , fst h)
+...   | Nothing = moving Γ u
 
 calculation Γ TLZero = Just L.zero′
 calculation Γ (TLSuc l) = L.up <$> calculation Γ l
@@ -159,6 +232,12 @@ calculation Γ (TLet x u v) = do
   a , h ← source Γ u
   k ← calculation (CtxLet Γ x u a) v
   Just (L.let-level h k)
+calculation Γ (TApp u v) with check-body Γ (TApp u v) levelType
+... | Just (_ , p) = Just (L.from-body p)
+... | Nothing = do
+  a , f ← moving Γ (TApp u v)
+  Erased refl ← same a levelType
+  Just (L.app-level f)
 calculation Γ u = do
   _ , p ← check-body Γ u levelType
   Just (L.from-body p)
@@ -220,36 +299,6 @@ private
   @0 restart : ∀ {Γ : Context α} {u a n} →
     Exact Γ u a → Poly Γ a n → Chain Γ u a n
   restart h p fl ρ eq = let e , c = h fl ρ eq in e , c , initial p
-
-  @0 level-code : Exact Γ TLevel (sortType levelSort)
-  level-code None ρ ()
-  level-code (More {{fl}}) ρ refl = refl , C.attach TyLevel (original (set-at z)) 0 tt
-
-  open import Agda.Core.Metatheory.LevelFamilies using (covered; index; kind)
-  open import Agda.Core.Metatheory.PolyFamilies using (sort-of; pi-kind)
-
-  @0 pi-code : ∀ {Γ : Context α} {x q a n} {b : Type (α ▸ x)} →
-    Poly Γ (pi q a b) n → Exact Γ (TPi q x a b) (sortType (piSort (typeSort a) (typeSort b)))
-  pi-code _ None ρ ()
-  pi-code {Γ = Γ} {x} {q} {a@(El _ _)} {b = b@(El _ _)} (arr p r) (More {{fl}}) ρ eq =
-    pi-result eq , fst pi-covered fl ρ eq
-    where
-    @0 pi-covered : C.Covered Γ (TPi q x a b)
-    pi-covered = C.pi-term q (C.check-at (covered (index (sort-of p))) level-type)
-      (C.check-at (covered (index (sort-of r))) level-type) (domain p) (domain r)
-      (kind (pi-kind (sort-of p) (sort-of r)))
-
-    @0 pi-result : ∀ {t} → runTCM (inferTypeF {{fl = More {{fl}}}} Γ (TPi q x a b)) ρ ≡ Right t →
-      fst t ≡ sortType (piSort (typeSort a) (typeSort b))
-    pi-result e with runTCM (checkTypeF {{fl = fl}} Γ (annotationLevel (typeSort a)) levelType) ρ
-    ... | Left _ = case e of λ ()
-    ... | Right _ with runTCM (checkTypeF {{fl = fl}} (Γ , x ∶ a) (annotationLevel (typeSort b)) levelType) ρ
-    ...   | Left _ = case e of λ ()
-    ...   | Right _ with runTCM (checkTypeF {{fl = fl}} Γ (unType a) (sortType (typeSort a))) ρ
-    ...     | Left _ = case e of λ ()
-    ...     | Right _ with runTCM (checkTypeF {{fl = fl}} (Γ , x ∶ a) (unType b) (sortType (typeSort b))) ρ
-    ...       | Left _ = case e of λ ()
-    ...       | Right _ = case e of λ where refl → refl
 
 open import Agda.Core.Metatheory.CoreTypingMetatheory using (ctxWk-let)
 open import Agda.Core.Metatheory.PolySubstitution using (wk-poly)

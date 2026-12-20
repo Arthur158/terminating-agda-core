@@ -109,3 +109,15 @@ opaque
 
   @0 both : Accepted budget CtxEmpty twice levelType
   both = obtain (check budget CtxEmpty twice levelType) tt
+
+  -- Substitution exposes a second arrow even when the result is used
+  -- as a level argument. The first application checks a bare lambda.
+  @0 twice-used : Inferred budget CtxEmpty (TApp poly-id twice)
+  twice-used = obtain (infer budget CtxEmpty (TApp poly-id twice)) tt
+
+  -- A let in higher-rank argument position also survives weakening.
+  @0 rank-outer-ok : ok (runTCM (inferType CtxEmpty (TApp poly-id rank-call)) budget)
+  rank-outer-ok = tt
+
+  @0 rank-outer : Inferred budget CtxEmpty (TApp poly-id rank-call)
+  rank-outer = obtain (infer budget CtxEmpty (TApp poly-id rank-call)) tt
