@@ -68,6 +68,7 @@ jobs:
             agda -i src src/Agda/Core/Metatheory/BranchAudit.agda
             agda -i src src/Agda/Core/Metatheory/OpenCycle.agda
             agda -i src src/Agda/Core/Metatheory/ConversionValidityAudit.agda
+            agda -i src src/Agda/Core/Metatheory/RecursiveValidityAudit.agda
             agda -i src src/Agda/Core/Metatheory/ConversionCompletenessAudit.agda
             agda -i src src/Agda/Core/Metatheory/TypedCompletenessAudit.agda
             agda -i src src/Agda/Core/Metatheory/ArithmeticAudit.agda
