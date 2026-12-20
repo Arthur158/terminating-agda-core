@@ -10,7 +10,7 @@ Baseline on 2026-12-19 at `73511b7` on `proofs/termination-spines`. The [theorem
 | Reduction and confluence | 95% | Parallel reduction is confluent and connected to operational evaluation. Extend the bridges across all intended open judgments. |
 | Universes | 80% | Numeric conversion is covered. General symbolic levels and their constraints remain. |
 | Dependent substitution | 84% | Selected branches can instantiate open call proofs under dependent field substitutions. Extend coverage to arbitrary branches, projections and introductions. |
-| Typing foundations | 64% | Checked outputs have formation evidence. Constructor result formation follows from certified spines and declaration evidence. Generalize recursive validity, preservation and principality. |
+| Typing foundations | 65% | Open synthesis uniqueness covers stable eliminations and exact lets. Checked outputs have formation evidence. Constructor result formation follows from certified spines and declaration evidence. Generalize recursive validity, preservation and principality. |
 | Conversion and unification | 67% | Conversion can resume after substitution for shared closures and structural chains. Generalize to distinct convertible arguments, branch replay and completeness. |
 | Verified type checker | 65% | Derivation production and fragment completeness work. Cover the full intended declarative system. |
 | Size-change graph mathematics | 95% | Graph accessibility is proved given a simulation. Maintain full coverage of the production graph invariants. |
@@ -20,6 +20,10 @@ Baseline on 2026-12-19 at `73511b7` on `proofs/termination-spines`. The [theorem
 | Canonicity and consistency | 15% | Canonical-form lemmas cover selected heads. Establish general closed canonicity and exclude closed inhabitants of the empty type under explicit signature assumptions. |
 | Verified erasure and compilation | 75% | Conservative translation covers all accepted signatures through Core-Haskell. Generalize correctness of the optimizing path. |
 | Reflection and MetaAgda | 80% | Practical workflows include indexed families, nested patterns, explicit small types, group installation, local conversion and proof extraction. General translation fidelity, broader syntax and cross-signature equivalence remain open. |
+
+## Research priorities
+
+Prioritize practical MetaRocq parity across syntax, reduction, typing, conversion, checking, compilation and reflection. The next allocation of proof effort is 25% typing validity and principality, 25% conversion, 20% subject reduction, 20% semantic termination needed by checking and 10% checker completeness. Review downstream gaps in compilation and reflection after each batch. Defer independent extensions beyond parity. These weights describe time allocation. The estimates above track our own proof goals separately.
 
 ## Reporting rules
 
@@ -76,3 +80,5 @@ Count a general theorem only with usable premises. A fragment earns partial cred
 - 2026-12-20 · e791868 and bb73254 · Semantic termination 83% → 84% (+1 point). [Mixed producers and checked head evaluation](metatheory-status.md#mixed-producers-and-checked-head-evaluation) covers distinct recursive updates and automates selection after reversal. The incrementing update needs a registered mapping proof. Other areas +0 points.
 
 - 2026-12-20 · fdea746 · Semantic termination 84% → 85% (+1 point). [Mapped updates and mixed selection](metatheory-status.md#mixed-producers-and-checked-head-evaluation) now use a derived transformation proof. The mixed test supplies a registry and a proved head sequence equation. Other estimates unchanged.
+
+- 2026-12-20 · 546100d, f19519f · Typing foundations 64% → 65% (+1 point). [Stable principality in open contexts](metatheory-status.md#stable-principality-in-open-contexts) extends uniqueness through eliminations and lets under local hypotheses, and proves formation before final casts for intrinsic trees. Conversion 67% → 67% (+0), checker 65% → 65% (+0). The audit exercises existing conversion and checker coverage. General anchors and hidden parameters remain open. Other areas unchanged. [Papers](../papers/) collected at 6e23e24.

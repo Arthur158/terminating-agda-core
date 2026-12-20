@@ -88,6 +88,7 @@ See the [progress tracker](progress.md) for estimates by research area and chang
 | Public checking of arithmetic universes | **Proved** | [ArithmeticChecker](../src/Agda/Core/Metatheory/ArithmeticChecker.agda) | For expressions over zero, successor and maximum, checking `Set u` against `Set (suc v)` succeeds for sufficiently large fuel exactly when the two level expressions have equal values. Existence uses a valid context. |
 | Executable checker | **Raw soundness and eventual certified success on a fragment** | [TypedCheckerCompleteness](../src/Agda/Core/Metatheory/TypedCheckerCompleteness.agda) and [ConversionFragment](../src/Agda/Core/Metatheory/ConversionFragment.agda) | The public theorems use certified bidirectional derivations in valid contexts with covered formation and conversion sites. General conversion completeness remains open. |
 | Recursive checker certificates | **Partial** | [CheckerCoverage](../src/Agda/Core/Metatheory/CheckerCoverage.agda) and [CheckerTransfer](../src/Agda/Core/Metatheory/CheckerTransfer.agda) | Local coverage or a certified bidirectional reference derivation suffices for the corresponding successful calls. |
+| Open synthesis through eliminations and lets | **Proved for two covered derivations** | `StablePrincipality.unique`, `formation`, `infer-check-agree` | Stable joins on major premises, exact let types. Final comparison needs matching sorts and joins to synthesis. |
 | Unique synthesized type before final conversions | **Proved on the bidirectional fragment** | `CheckerCompleteness.unique-synthesis` | Only the first derivation needs coverage. No conversion hypothesis. |
 | Conversion substitution and closed conversion algebra | Raw substitution refuted, closed algebra open | [ObligationAudit.agda](../src/Agda/Core/Metatheory/ObligationAudit.agda) | Replacement statements remain open. |
 | Full dependent-type strong normalization & full-kernel consistency | **Research track** | Fragment proved in `Normalization.agda`; dependent-type extension open | Reducibility candidates for indexed inductive families + universes |
@@ -119,6 +120,16 @@ The [certificate](../src/Agda/Core/Metatheory/ErasureCertificate.agda) covers ev
 The former closed counterexample relied on treating a defined identity `idP : P → P` as stuck. This let raw conversion compare `idP (D yes)` with `idP (D no)` by proof irrelevance, even though neither argument inhabits `P`. Unfolding exposes the distinct indices. The rules now require evidence that a neutral variable has no let binding and a neutral global has no body. The checker and independent verifier enforce both conditions. [BranchAudit.agda](../src/Agda/Core/Metatheory/BranchAudit.agda) proves `wrong-index-impossible` for the checked example signature. Every typing of `wrap yes` retains an index reducing to `yes`, even across arbitrary conversion chains.
 
 ---
+
+### Stable principality in open contexts
+
+[StablePrincipality](../src/Agda/Core/Metatheory/StablePrincipality.agda) compares two derivations of the same term. Removing final conversions gives equal types when both derivations satisfy `Covered`. This proof does not assume a global conversion algebra. For example, two typings of an application may cast its function differently. If each cast connects the synthesized type of the function to its exposed Π by a stable join, determinism and rigidity force the same domain and codomain. Substituting the same argument then gives the same result type. Record projections and dependent cases use the corresponding record and data heads.
+
+Let bindings require exact synthesized types for both premises. A bare lambda has no domain in its syntax, and constructor parameters may be hidden. The proof covers constructors with empty parameter scope and allows arbitrary checked terms behind annotations. Only premises that determine the resulting type are inspected.
+
+For any intrinsically certified derivation, `strip` preserves its certificate through final conversions, so `formation` gives validity before those casts. To compare final types, `Anchored` additionally requires unchanged sorts and a stable join to each result. `infer-check-agree` gets endpoint formation from successful public runs. The resulting `TypeEq` yields a conversion after context substitution via `StableConversion.stable`. Deriving these anchors for arbitrary conversions remains open.
+
+[Audit](../src/Agda/Core/Metatheory/StablePrincipalityAudit.agda) compares actual runs on level zero at Level and an annotated copy of Level, strips a double cast, and checks a dependent application in an open let.
 
 ### What public typing guarantees
 
@@ -779,6 +790,8 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `DeclarativeUnification.agda` | 83 | Substitution-invariant declarative index constraints (`DeclEqTel`) & head conflicts (`DeclConflict`) |
 | `ParallelReduction.agda` | 936 | Unconditional `parRed-weaken`, `parRed-subst`, Takahashi `completeDev`, `parRed-triangle`, `parRed-diamond`, **Church-Rosser `parRed*-confluence`**, `declConflict-subst`, `declTermConflict-not-joinable` |
 | `ConfluenceBridge.agda` | 341 | Unconditional Krivine-machine `step-closed-parRed*`, `reducesTo-closed-parRed*`, `evalC-parRed*`, `reducesTo-parRed*-confluence`, `evalC-parRed*-confluence` |
+| `StablePrincipality.agda` | 162 | Open synthesis, intrinsic stripping and stable endpoint agreement. |
+| `StablePrincipalityAudit.agda` | 72 | Public runs, open dependent application, let and lambda boundary. |
 | `PrincipalTypes.agda` | 428 | Complete `TyConv`-stripping typing inversion (`inv-Ty*`, `inv-Ty*-open`) & closed + **open-context** Principal Types (`principal-type-unique`, `principal-type-unique-open`, 15/20 forms incl. `TVar`, `TProj`, `TCase`) |
 | `TypingValidity.agda` | 388 | Sort and lookup lemmas, legacy validity with a refuted premise |
 | `Intrinsic.agda` | 165 | Recursive formation and typing premises in Rules |
