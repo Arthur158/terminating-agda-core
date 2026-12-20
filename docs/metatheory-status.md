@@ -390,6 +390,16 @@ For an open argument u and closing substitution θ, `Unary.instantiate` uses sub
 
 [OpenIndexedCalls.specialize](../src/Agda/Core/Metatheory/OpenIndexedCalls.agda) combines this preservation proof with the separate finite-tree plan. It substitutes the parameters and indices chosen in the open type. [IndexedResultAudit.shifted-input](../src/Agda/Core/Metatheory/IndexedResultAudit.agda) obtains `Box (suc t)` for every intrinsically typed finite natural t. The annotation example keeps the syntax of t in the index while its tree witnesses evaluation to zero. This route needs no closed checker invocation. The bounded check remains useful for a separately requested index. Automatic extraction of stability from general accepted bodies remains open.
 
+### Dependent case branches
+
+[IntrinsicCases](../src/Agda/Core/Metatheory/IntrinsicCases.agda) connects open branch typing with the branch selected by evaluation. Given a closing substitution θ and constructor fields us, `branch-type` proves that closing under the field binders and then substituting us has the same effect on a type as extending θ with us. The corresponding term equation and lookup under substitution justify `Selected.run` for any evaluation of the instantiated branch.
+
+`Selected.specialize` uses a typed field spine and stability of the branch body to obtain intrinsic typing at the motive applied to the constructor and its declared indices. For a visible constructor, `Direct.close` derives the substituted field spine and index equation from an open field proof. It requires source typing, branch lookup, a typed closing environment and a branch result that evaluates to itself. Intrinsic validity supplies result formation.
+
+For a computed scrutinee, `Selected.computed` uses an evaluation witness, a typed field spine, explicit conversion between motive instances and regular typing of the closed source. Both preservation rules currently require a self-evaluating branch result. Deriving these premises for arbitrary accepted cases and continuing through recursive branch bodies remain open.
+
+[IndexedResultAudit](../src/Agda/Core/Metatheory/IndexedResultAudit.agda) matches n with zero returning box zero and successor j returning box (successor j). The motive is Box n. Both branches share stability proofs across direct and computed tests. For an annotated successor the audit proves the indexed result for every intrinsically typed finite predecessor. Conversion retains the original annotated scrutinee in the result type.
+
 ### Ordinary acceptance and result certification
 
 The [premise map](termination-acceptance.md) separates graph facts from value assumptions. A successful head check gives the edge needed by a semantic call plan once arguments are realized. Raw acceptance now yields local runs on selected traversal paths, including both recursive sites of walk. Closed let replay recovers one class of missed definitions. The acceptance audit rules out unrestricted constructor-tree output and unrestricted evaluation with axioms.
@@ -733,7 +743,8 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `OpenResultAudit.agda` | 140 | Recursive list traversal, nested calls and arity controls |
 | `ConstructorCalls.agda` | 54 | Preservation under substitution for unary constructor bodies |
 | `OpenIndexedCalls.agda` | 63 | Preparation, index validation and typed specialization |
-| `IndexedResultAudit.agda` | 272 | Dependent packing for every typed finite natural and wrong-index rejection |
+| `IntrinsicCases.agda` | 141 | Selected branch substitution and motive conversion |
+| `IndexedResultAudit.agda` | 406 | Dependent packing, direct and computed cases, wrong-index rejection |
 | `NestedCallAudit.agda` | 169 | Nested recursion, output mismatches and separate descent tests |
 | `InlineCaseAudit.agda` | 139 | Computed heads, nested cases and an inline recursive argument |
 | `SpineTermination.agda` | 260 | Mixed arities and automatic coverage of the scoped definition table |
