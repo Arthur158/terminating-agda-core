@@ -304,7 +304,7 @@ inferTypeF Γ u   = Right (A,d) ⇒ Simple A × Certified d
 
 The checking direction assumes `Simple A`. Inference establishes it for the result, so the proof can extend the context at a let and substitute into an application result. Reduction determinism identifies the exposed function components. Weakening and substitution preserve their shapes. The public corollaries derive `CheckPath.Below`, recover certified formation at any selected premise in its own context, and certify both witnesses from the regular entry points.
 
-[SimpleRecognition](../src/Agda/Core/Metatheory/SimpleRecognition.agda) recognizes all three conditions. The erased Agda wrappers return `Nothing` outside the fragment. Inside it, `check-exact` and `infer-exact` prove that projecting away the extra evidence returns the original derivation or error at the same fuel. For example, the public checker accepts `Level` with a stored universe level `max(0,0)` when checking zero, while the recognizer requires the canonical level `0`. Recognition completeness concerns the syntactic fragment. General dependent certification and declarative checker completeness remain open.
+[SimpleRecognition](../src/Agda/Core/Metatheory/SimpleRecognition.agda) recognizes all three conditions. The public wrappers also accept the weaker variable requirement described below. The erased Agda wrappers return `Nothing` outside the fragment. Inside it, `check-exact` and `infer-exact` prove that projecting away the extra evidence returns the original derivation or error at the same fuel. For example, the public checker accepts `Level` with a stored universe level `max(0,0)` when checking zero, while the recognizer requires the canonical level `0`. Recognition completeness concerns the syntactic fragment. General dependent certification and declarative checker completeness remain open.
 
 ### Exact dependent applications
 
@@ -416,9 +416,19 @@ The first call stores k as the level of the result type Level. The second infers
 
 When structural recognition misses an application, `spine` looks for a recognized prefix with a remaining parameter. [PolyComputedArguments](../src/Agda/Core/Metatheory/PolyComputedArguments.agda) uses its residual to establish the domain and recover the function sort. It transports the checker conversion through context weakening. Level and universe codes get separate formation proofs. A public target at a finite universe can use the checker's independent validation of its stored level and type code.
 
-[PolyRecognitionComplete.level-complete](../src/Agda/Core/Metatheory/PolyRecognitionComplete.agda) covers a ready, synthesizable body whose next domain is Level, in a simple context with an argument in the simple fragment. Removing the recursive certificate recovers the exact public inference result for every environment, including failures. The more general `extend-hit` proves that recognition continues whenever a prior spine has a remaining Pi and the argument recognizer succeeds.
+[PolyRecognitionComplete.computed-complete](../src/Agda/Core/Metatheory/PolyRecognitionComplete.agda) covers a ready, synthesizable body whose next domain is Level, with a simple-fragment argument whose free variables have simple lookup types. The earlier `level-complete` theorem follows for wholly simple contexts. Removing the recursive certificate recovers the exact public inference result for every environment, including failures. The more general `extend-hit` proves that recognition continues whenever a prior spine has a remaining Pi and the argument recognizer succeeds.
 
-The [audit](../src/Agda/Core/Metatheory/PolyComputedAudit.agda) checks exact inferred types, conversion, a beta redex, shadowing, invalid inputs, wrong targets and fuel exhaustion. It also checks a limit. With a polymorphic function variable in the context, applying that variable to a let-computed level succeeds in the core checker but misses the simple-context fallback. This is a coverage gap. No executable checker rule changed.
+The [audit](../src/Agda/Core/Metatheory/PolyComputedAudit.agda) checks exact inferred types, conversion, a beta redex, shadowing, invalid inputs, wrong targets and fuel exhaustion. The mixed-context call described below now succeeds through the fallback. No executable checker rule changed.
+
+### Computed arguments in mixed contexts
+
+Suppose f has polymorphic identity type and k is `let i = 0 in i`. The application `f k` needs the type of f to recognize the head. Certifying k uses only the local binding of i. The recognizer now treats these as separate questions, so a polymorphic declaration elsewhere in scope no longer blocks k.
+
+[SimpleAccess](../src/Agda/Core/Metatheory/SimpleAccess.agda) defines `Input Γ u` as a fragment witness together with evidence that each free variable used by u has a simple lookup type. The proof follows scoped positions, including beneath lambdas and lets. The syntax scan admits a new local position. The worker establishes the actual simple type of that binder before using the position. Simple type annotations and numeric universe indices are closed by construction.
+
+[SimpleValidity](../src/Agda/Core/Metatheory/SimpleValidity.agda) proves both worker results under this weaker premise, including typing after weakening. The regular entry points also certify the returned formation witness. [SimpleRecognition](../src/Agda/Core/Metatheory/SimpleRecognition.agda) proves that the scan finds every such input and that removing the added evidence recovers the original checker result. Whole-context clients retain their original theorems.
+
+[SimpleAccessAudit](../src/Agda/Core/Metatheory/SimpleAccessAudit.agda) uses a simple level and a polymorphic function with identical names. It reads the older level through a lambda and a let, checks scope-sensitive misses, and preserves fuel and type errors. [PolyComputedAudit](../src/Agda/Core/Metatheory/PolyComputedAudit.agda) certifies the original mixed-context example, a complete application and a computed Set target. The remaining miss is a computation that itself calls a polymorphic variable inside a let. The core checker accepts that example. The simple fragment requires a simple type for the variable it actually reads.
 
 ### Universe levels in explicit annotations
 
@@ -1273,17 +1283,19 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `PolyHigherRank.agda` | 52 | Specialization of a polymorphic function argument |
 | `PolyAuditSupport.agda` | 35 | Shared witnesses for concrete successful runs |
 | `PolyApplyAudit.agda` | 107 | Application, composition and higher-rank regression checks |
-| `PolyComputedArguments.agda` | 156 | Converted arguments, residual advancement and computed targets |
-| `PolyComputedAudit.agda` | 106 | Computed calls, retained levels, rejections and a context limit |
-| `PolyRecognition.agda` | 266 | Bidirectional body recognition and certified public results |
-| `PolyRecognitionComplete.agda` | 166 | Recognition completeness and preservation of checker output |
+| `PolyComputedArguments.agda` | 174 | Converted arguments, residual advancement and computed targets |
+| `PolyComputedAudit.agda` | 131 | Computed calls, retained levels, rejections and a context limit |
+| `PolyRecognition.agda` | 262 | Bidirectional body recognition and certified public results |
+| `PolyRecognitionComplete.agda` | 177 | Recognition completeness and preservation of checker output |
 | `PolyRecognitionAudit.agda` | 96 | Automatic certificates, annotation boundaries and misses |
 | `PolyCheckingAudit.agda` | 105 | Open, computed, higher-order and rejected calls |
 | `TypeSchemes.agda` | 115 | Formation and lifted substitution for Set 0 variables |
 | `SchemeChecking.agda` | 119 | Certified type and value applications |
 | `SchemeCheckingAudit.agda` | 135 | Open and closed identity and two-type constant function |
-| `SimpleValidity.agda` | 289 | Recursive certification and weakening from successful simple worker runs |
-| `SimpleRecognition.agda` | 166 | Complete syntax recognition and exact public result projection |
+| `SimpleAccess.agda` | 158 | Scoped lookup requirements, binder lifting and scan completeness |
+| `SimpleAccessAudit.agda` | 83 | Mixed contexts, repeated names and checker failures |
+| `SimpleValidity.agda` | 330 | Recursive certification and weakening from successful simple worker runs |
+| `SimpleRecognition.agda` | 186 | Complete syntax recognition and exact public result projection |
 | `SimpleValidityAudit.agda` | 114 | Higher-order iteration, check-only binders and recognition boundaries |
 | `WorkerFormation.agda` | 159 | Exact formation evidence at checker boundaries |
 | `TraceValidity.agda` | 142 | Shared obligations and certificate transfer through nested lets |
