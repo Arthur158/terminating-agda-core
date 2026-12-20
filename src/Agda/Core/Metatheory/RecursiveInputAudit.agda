@@ -147,7 +147,7 @@ opaque
         (_ , vs) , hs , ps = elements ns
     in
       (_ , D.node (EvCAnn EvCDataCon) (D.cons v (D.cons vs D.nil))) , (tt , h , hs , tt) ,
-      TyAnn (TyData {d = L} TyNil TyNil)
+      TyAnn TyLZero (TyData {d = L} TyNil TyNil)
         (TyDataCon {pars = TSNil} (TyCons p (TyCons ps TyNil)))
 
   @0 all-literals : ∀ n ns → X.Indexed (invoke (numeral n) (encode ns)) num none indices

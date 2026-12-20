@@ -138,7 +138,7 @@ inv-TyLit CI (TyConv d conv) = ci-convType-trans CI (inv-TyLit CI d) conv
   : (CI : ConvInvHyp) {u : Term ε} {a A : Type ε}
   → CtxEmpty ⊢ TAnn u a ∶ A
   → CtxEmpty ⊢ a ≅ᵀ A
-inv-TyAnn _  (TyAnn _ _)       = CTypeRefl
+inv-TyAnn _  (TyAnn _ _ _)       = CTypeRefl
 inv-TyAnn CI (TyConv d conv) = ci-convType-trans CI (inv-TyAnn CI d) conv
 
 opaque
@@ -333,7 +333,7 @@ inv-TyLit-open OC (TyConv d conv) = oc-trans OC (inv-TyLit-open OC d) conv
 @0 inv-TyAnn-open
   : (OC : OpenConvAlg) {@0 α : Scope Name} {Γ : Context α} {u : Term α} {a A : Type α}
   → Γ ⊢ TAnn u a ∶ A → Γ ⊢ a ≅ᵀ A
-inv-TyAnn-open _  (TyAnn _ _)       = CTypeRefl
+inv-TyAnn-open _  (TyAnn _ _ _)       = CTypeRefl
 inv-TyAnn-open OC (TyConv d conv) = oc-trans OC (inv-TyAnn-open OC d) conv
 
 @0 inv-TyApp-open

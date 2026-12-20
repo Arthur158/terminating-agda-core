@@ -1899,7 +1899,7 @@ DirectTy (TyLMax tu tv)          = DirectTy tu ∧ DirectTy tv
 DirectTy (TyPrimTy _)            = ⊤
 DirectTy (TyLit _)               = ⊤
 DirectTy (TyLet tu tv)           = DirectTy tu ∧ DirectTy tv
-DirectTy (TyAnn ta tu)           = DirectTy ta ∧ DirectTy tu
+DirectTy (TyAnn dl ta tu)           = DirectTy dl ∧ (DirectTy ta ∧ DirectTy tu)
 DirectTy (TyConv tu _)           = DirectTy tu
 
 DirectTyS TyNil                  = ⊤
@@ -1947,6 +1947,14 @@ DirectTyBranches (TyBsCons tb tbs)  = DirectTyBranch tb ∧ DirectTyBranches tbs
                  → TyBranches Δ dt (weakenTermS p pars) (weakenTermS p ixs) (weakenTerm p u)
                               (weakenType (subBindKeep {y = x} (subExtScopeKeep ri p)) rt)
                               (weakenBranches p bs)
+
+@0 weaken-annotationLevel : (p : α ⊆ β) (s : Sort α) → weakenTerm p (annotationLevel s) ≡ annotationLevel (weakenSort p s)
+weaken-annotationLevel p (STyp _) = refl
+weaken-annotationLevel p (SProp _) = refl
+weaken-annotationLevel p (SSSet _) = refl
+weaken-annotationLevel p (SInf _) = refl
+weaken-annotationLevel p (SPropInf _) = refl
+weaken-annotationLevel p (SSSetInf _) = refl
 
 @0 weaken-sortType : (p : α ⊆ β) (s : Sort α) → weakenType p (sortType s) ≡ sortType (weakenSort p s)
 weaken-sortType p s = cong (λ s' → El s' (TSort (weakenSort p s))) (weakenSort-sucSort p s)
@@ -2039,8 +2047,9 @@ TyTerm-wk {p = p} {Γ = Γ} {Δ = Δ} {u = TLet x u _} cw (TyLet {a = a} {b = b}
   transport (λ ty → Δ ⊢ TLet x _ _ ∶ ty)
             (sym (weakenType-substTop {x = x} p (singScope Γ) (singScope Δ) u b))
             (TyLet (TyTerm-wk cw tu dtu) (TyTerm-wk (ctxWk-keep-let {x = x} cw u a) tv dtv))
-TyTerm-wk {p = p} {Δ = Δ} cw (TyAnn {a = El s v} ta tu) (da , du) =
-  TyAnn (transport (λ ty → Δ ⊢ weakenTerm p v ∶ ty) (weaken-sortType p s) (TyTerm-wk cw ta da))
+TyTerm-wk {p = p} {Δ = Δ} cw (TyAnn {a = El s v} dl ta tu) (dd , da , du) =
+  TyAnn (transport (λ l → Δ ⊢ l ∶ levelType) (weaken-annotationLevel p s) (TyTerm-wk cw dl dd))
+    (transport (λ ty → Δ ⊢ weakenTerm p v ∶ ty) (weaken-sortType p s) (TyTerm-wk cw ta da))
         (TyTerm-wk cw tu du)
 TyTerm-wk cw (TyConv tu cv) dtu         = TyConv (TyTerm-wk cw tu dtu) (ConvType-wk cw cv)
 

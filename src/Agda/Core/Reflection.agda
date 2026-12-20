@@ -261,7 +261,7 @@ module VerifiedTransform
   @0 stripTopAnn-sound : ∀ {@0 α} {@0 Γ : Context α} {@0 t : Term α} {@0 a : Type α}
                        → Γ ⊢ t ∶ a
                        → Γ ⊢ stripTopAnn t ∶ a
-  stripTopAnn-sound (TyAnn _ tu)     = stripTopAnn-sound tu
+  stripTopAnn-sound (TyAnn _ _ tu)     = stripTopAnn-sound tu
   stripTopAnn-sound (TyConv tu c)  = TyConv (stripTopAnn-sound tu) c
   stripTopAnn-sound d@TyTVar                 = d
   stripTopAnn-sound d@TyDef                  = d
@@ -316,7 +316,7 @@ module VerifiedTransform
   @0 deepStripHeadAnns-sound
     : ∀ {@0 α} {@0 Γ : Context α} {@0 t : Term α} {@0 a : Type α}
     → Γ ⊢ t ∶ a → Γ ⊢ deepStripHeadAnns t ∶ a
-  deepStripHeadAnns-sound (TyAnn _ d)            = deepStripHeadAnns-sound d
+  deepStripHeadAnns-sound (TyAnn _ _ d)            = deepStripHeadAnns-sound d
   deepStripHeadAnns-sound (TyLam d)            = TyLam (deepStripHeadAnns-sound d)
   deepStripHeadAnns-sound (TyLet du db)        = TyLet du (deepStripHeadAnns-sound db)
   deepStripHeadAnns-sound (TyConv d conv)      = TyConv (deepStripHeadAnns-sound d) conv

@@ -25,6 +25,7 @@ import Agda.Core.Metatheory.IntrinsicInversion as Inv
 open import Agda.Core.Rules.Intrinsic using (_⊢ⁱ_∶_)
 open import Agda.Core.Metatheory.IntrinsicUniverses using (level-kind)
 import Agda.Core.Metatheory.IntrinsicLets as L
+import Agda.Core.Metatheory.IntrinsicSubstitution as IS
 import Agda.Core.Metatheory.StructuralSubstitution as S
 import Agda.Core.Metatheory.ConstructorCalls as U
 import Agda.Core.Metatheory.IntrinsicCases as IC
@@ -265,8 +266,8 @@ opaque
 
   @0 annotated-typed : CtxEmpty ⊢ⁱ annotated ∶ natural
   annotated-typed = S.derive {Γ = CtxEmpty} {u = annotated} 2
-    (TyAnn (TyData {d = N} TyNil TyNil) (TyDataCon {d = N} {c = z} {pars = TSNil} TyNil))
-    (((λ _ → level-kind) , tt , tt) ,
+    (TyAnn TyLZero (TyData {d = N} TyNil TyNil) (TyDataCon {d = N} {c = z} {pars = TSNil} TyNil))
+    (tt , ((λ _ → level-kind) , tt , tt) ,
       (λ _ → level-kind) , S.prepare 0 TyNil tt , (TyNil , tt) , tt)
     {σ = SNil} L.empty
 
@@ -400,7 +401,7 @@ opaque
   computed-step-annotation v q tree =
     let wf = S.derive {Γ = ctx} 1 (TyData {d = N} {pars = TSNil} {ixs = TSNil} TyNil TyNil)
                ((λ _ → level-kind) , tt , tt)
-        p = L.annotate {Γ = ctx} {u = shifted} {a = substType SNil natural} wf arg-stable
+        p = L.annotate {Γ = ctx} {u = shifted} {a = substType SNil natural} (λ _ → IS.zero-level) wf arg-stable
           {σ = SNil ▹ "i" ↦ v} {Δ = CtxEmpty}
           (L.extend {x = "i"} {σ = SNil} {Γ = CtxEmpty} {a = natural} L.empty q)
     in computes-step (TAnn (step v) natural) v p (EvCAnn EvCDataCon) q tree
@@ -494,7 +495,7 @@ opaque
     let q = TyDataCon {d = N} {c = s} {pars = TSNil} (TyCons p TyNil)
         wf = TyData {d = N} {pars = TSNil} {ixs = TSNil} TyNil TyNil
     in dispatch-all (TAnn (step v) natural)
-      (SR.certified wf (TyAnn wf q) (step v) (EvCAnn EvCDataCon) q)
+      (SR.certified wf (TyAnn TyLZero wf q) (step v) (EvCAnn EvCDataCon) q)
       (suc n , D.node (EvCAnn EvCDataCon) (D.cons tree D.nil))
 
   -- The old self-evaluation premise cannot cover either instantiated arm.

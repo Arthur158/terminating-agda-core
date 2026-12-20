@@ -172,7 +172,9 @@ set-at (d , n , p) =
 @0 set-stable : Stable Γ u levelType → Stable Γ (TSort (STyp u)) (sortType (STyp (TLSuc u)))
 set-stable p e = set-at (p e)
 
-@0 annotate : Γ ⊢ⁱ unType a ∶ sortType (typeSort a) → Γ ⊢ⁱ u ∶ a → Γ ⊢ⁱ TAnn u a ∶ a
-annotate {Γ = Γ} {a = a} (w , n , h) (d , suc m , wf , c) with H.merge n (suc m)
-... | suc k , l , H.next r = TyAnn w d , suc (suc k) ,
-  H.form (more k) Γ a (H.form r Γ a wf) , H.inspect l w h , H.inspect (H.next r) d (wf , c)
+@0 annotate : Γ ⊢ⁱ annotationLevel (typeSort a) ∶ levelType → Γ ⊢ⁱ unType a ∶ sortType (typeSort a) → Γ ⊢ⁱ u ∶ a → Γ ⊢ⁱ TAnn u a ∶ a
+annotate {Γ = Γ} {a = a} (dl , j , z) (w , n , h) (d , suc m , wf , c) with H.merge j n
+... | i , f , g with H.merge i (suc m)
+... | suc k , l , H.next r = TyAnn dl w d , suc (suc k) ,
+  H.form (more k) Γ a (H.form r Γ a wf) , H.inspect l dl (H.inspect f dl z) ,
+  H.inspect l w (H.inspect g w h) , H.inspect (H.next r) d (wf , c)

@@ -81,7 +81,7 @@ unique (TySSet _) (TySSet _) _ _ = refl
 unique TyInf TyInf _ _ = refl
 unique TyPropInf TyPropInf _ _ = refl
 unique TySSetInf TySSetInf _ _ = refl
-unique (TyAnn _ _) (TyAnn _ _) _ _ = refl
+unique (TyAnn _ _ _) (TyAnn _ _ _) _ _ = refl
 unique (TyLam _) _ ()
 unique (TyDataCon {pars = ps} _) (TyDataCon {pars = qs} _) p _ with empty-args p ps qs
 ... | refl = refl
@@ -122,7 +122,7 @@ strip d@(TySSet _) c = d , c
 strip d@TyInf c = d , c
 strip d@TyPropInf c = d , c
 strip d@TySSetInf c = d , c
-strip d@(TyAnn _ _) c = d , c
+strip d@(TyAnn _ _ _) c = d , c
 strip d@(TyLam _) c = d , c
 strip d@(TyDataCon _) c = d , c
 strip d@(TyRecCon _) c = d , c

@@ -138,7 +138,7 @@ Children n (TyLMax l k) = Tree n l × Tree n k
 Children n (TyPrimTy _) = ⊤
 Children n (TyLit _) = ⊤
 Children n (TyLet t v) = Tree n t × Tree n v
-Children n (TyAnn w t) = Tree n w × Tree n t
+Children n (TyAnn l w t) = Tree n l × (Tree n w × Tree n t)
 Children n (TyConv t _) = Tree n t
 
 Fields n TyNil = ⊤

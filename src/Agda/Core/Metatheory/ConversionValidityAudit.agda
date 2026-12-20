@@ -79,7 +79,7 @@ cannot-persist p = not-regular (RS.now p)
 good = P.typing TyLZero tt , P.typing TyLevel tt
 
 @0 good-again : CtxEmpty ⊢ʳ TAnn TLZero levelType ∶ levelType
-good-again = RS.now (RS.specialize P.empty (RS.annotation good))
+good-again = RS.now (RS.specialize P.empty (RS.annotation (fst good) good))
 
 import Agda.Core.Rules.Intrinsic as I
 

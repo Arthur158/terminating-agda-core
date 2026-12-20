@@ -227,7 +227,9 @@ necessary {σ = σ} {Γ} {Δ} extend-env {w} k {σ = τ} {Θ} e
 
 -- Both the annotation and the argument may depend on local equations.
 @0 annotate : ∀ {Γ : Context α} {u : Term α} {a : Type α} →
+  Stable Γ (annotationLevel (typeSort a)) levelType →
   Stable Γ (unType a) (sortType (typeSort a)) → Stable Γ u a → Stable Γ (TAnn u a) a
-annotate {a = El s v} wf d {σ = σ} {Δ} e =
+annotate {a = El s v} lev wf d {σ = σ} {Δ} e =
   I.annotate {Γ = Δ} {a = El (substSort σ s) (substTerm σ v)}
+    (transport (λ l → Δ ⊢ⁱ l ∶ levelType) (Agda.Core.Metatheory.CoreSubjectReduction.subst-annotationLevel σ s) (lev e))
     (transport (λ b → Δ ⊢ⁱ substTerm σ v ∶ b) (subst-sortType σ s) (wf e)) (d e)

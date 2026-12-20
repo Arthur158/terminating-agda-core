@@ -416,7 +416,7 @@ opaque
   annotated-no = TAnn ff bool
   @0 guard-only : GC.Satisfied (fn-actual annotated-no)
     (UR.guards (singScope (CtxExtend fn-ctx "x" bool)) right-eq)
-  guard-only = terms (TyData TyNil TyNil) (TyDataCon TyNil) (TyAnn (TyData TyNil TyNil) (TyDataCon TyNil))
+  guard-only = terms (TyData TyNil TyNil) (TyDataCon TyNil) (TyAnn TyLZero (TyData TyNil TyNil) (TyDataCon TyNil))
     (common ReducesTo-refl-DataCon (evalC-reduces (EvCAnn EvCDataCon)) tt) , tt
 
   @0 not-exact : TF.Plan.Exact (TF.trace fn-steps) (fn-actual annotated-no) → ⊥
@@ -507,7 +507,7 @@ opaque
 
   @0 far : TermEq CtxEmpty bool thrice twice
   far = terms (TyData TyNil TyNil)
-    (TyAnn (TyData TyNil TyNil) (TyAnn (TyData TyNil TyNil) (TyAnn (TyData TyNil TyNil) (TyDataCon TyNil)))) (TyAnn (TyData TyNil TyNil) (TyAnn (TyData TyNil TyNil) (TyDataCon TyNil)))
+    (TyAnn TyLZero (TyData TyNil TyNil) (TyAnn TyLZero (TyData TyNil TyNil) (TyAnn TyLZero (TyData TyNil TyNil) (TyDataCon TyNil)))) (TyAnn TyLZero (TyData TyNil TyNil) (TyAnn TyLZero (TyData TyNil TyNil) (TyDataCon TyNil)))
     (common (evalC-reduces (EvCAnn (EvCAnn (EvCAnn EvCDataCon))))
             (evalC-reduces (EvCAnn (EvCAnn EvCDataCon))) tt)
 
@@ -516,7 +516,7 @@ opaque
 
   @0 middle : TermEq CtxEmpty bool twice annotated-no
   middle = terms (TyData TyNil TyNil)
-    (TyAnn (TyData TyNil TyNil) (TyAnn (TyData TyNil TyNil) (TyDataCon TyNil))) (TyAnn (TyData TyNil TyNil) (TyDataCon TyNil))
+    (TyAnn TyLZero (TyData TyNil TyNil) (TyAnn TyLZero (TyData TyNil TyNil) (TyDataCon TyNil))) (TyAnn TyLZero (TyData TyNil TyNil) (TyDataCon TyNil))
     (common (evalC-reduces (EvCAnn (EvCAnn EvCDataCon)))
             (evalC-reduces (EvCAnn EvCDataCon)) tt)
 

@@ -111,7 +111,7 @@ opaque
   record-success = tt
 
   @0 record-tree : Certified (snd (extract (runTCM (inferType CtxEmpty annotated-record) env) record-success))
-  record-tree = public-infer {Γ = CtxEmpty} {u = annotated-record} (annotated {Γ = CtxEmpty} {a = record-type} {u = rec-value} record-domain record-ok) env
+  record-tree = public-infer {Γ = CtxEmpty} {u = annotated-record} (annotated {Γ = CtxEmpty} {a = record-type} {u = rec-value} lzero record-domain record-ok) env
     (returned (runTCM (inferType CtxEmpty annotated-record) env) record-success)
 
   @0 arrow : Type mempty
@@ -150,13 +150,14 @@ opaque
   term = TAnn (TLMax TLZero (TLSuc TLZero)) levelType
 
   @0 ref : CtxEmpty ⊢ term ∶ levelType
-  ref = TyConv (TyConv (TyAnn TyLevel (TyLMax TyLZero (TyLSuc TyLZero))) CTypeRefl) CTypeRefl
+  ref = TyConv (TyConv (TyAnn TyLZero TyLevel (TyLMax TyLZero (TyLSuc TyLZero))) CTypeRefl) CTypeRefl
 
   @0 ref-covered : BidirComplete ref
-  ref-covered = tt , tt , tt
+  ref-covered = tt , tt , tt , tt
 
   @0 ref-tree : Certified ref
   ref-tree = 6 , (TyLevel , tt) , (TyLevel , tt) , (TyLevel , tt) ,
+    ((TyLevel , tt) , tt) ,
     ((TyType TyLZero , ((TyLevel , tt) , tt) , (TyLSuc TyLZero , (TyLevel , tt) , (TyLevel , tt) , tt) ,
       (TyLZero , (TyLevel , tt) , tt)) , tt) ,
     (TyLevel , tt) , ((TyLevel , tt) , tt) , (TyLevel , tt) , (TyLevel , tt) , tt
@@ -173,7 +174,7 @@ opaque
   binding = TAnn constructor-term family
 
   @0 binding-ok : Synthesizes CtxEmpty binding
-  binding-ok = fst (annotated {Γ = CtxEmpty} {a = family} {u = constructor-term} family-ok k-ok)
+  binding-ok = fst (annotated {Γ = CtxEmpty} {a = family} {u = constructor-term} lzero family-ok k-ok)
 
   @0 unused : Term mempty
   unused = TLet "unused" binding TLZero

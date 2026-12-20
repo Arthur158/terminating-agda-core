@@ -70,6 +70,7 @@ factor Γ (TPrimTy pt) _ _ _ _ = refl
 factor Γ (TLit lit) _ _ _ _ = refl
 factor Γ (TLet _ _ _) ()
 factor Γ (TAnn u a) _ fl ρ b = ann-eq {Γ = Γ} {u} {a} b ρ
+  (runTCM (checkTypeF {{fl = fl}} Γ (annotationLevel (typeSort a)) levelType) ρ)
   (runTCM (checkTypeF {{fl = fl}} Γ (unType a) (sortType (typeSort a))) ρ)
   (runTCM (checkTypeF {{fl = fl}} Γ u a) ρ)
 

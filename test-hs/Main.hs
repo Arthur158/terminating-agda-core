@@ -426,12 +426,42 @@ allTests = introductionTests ++ neutralTests ++ [forgedNeutral] ++
   , let goodTy = REl s0 (RLet RLZero RLevel)
     in expectPassBoth "positive: formed reducible annotation" $
       MkRawSignature [mkDef "goodAnn" rawLevelTy (RFunctionDef (RAnn RLZero goodTy))] [] []
+  , let badTy = REl (RSTyp (RLet (RApp RLZero RLZero) RLZero)) RLevel
+    in expectRejectTier1 "negative T1: malformed universe in annotation" $
+      MkRawSignature [mkDef "badSort" rawLevelTy (RFunctionDef (RAnn RLZero badTy))] [] []
+  , let badTy = REl (RSTyp (RLet (RApp RLZero RLZero) RLZero)) RLevel
+    in expectRejectTier1 "negative T1: malformed inferred universe in let" $
+      MkRawSignature [mkDef "badSortLet" rawLevelTy
+        (RFunctionDef (RLet (RAnn RLZero badTy) RLZero))] [] []
+  , let goodTy = REl (RSTyp (RLet RLZero RLZero)) RLevel
+    in expectPassBoth "positive: well-typed reducible annotation level" $
+      MkRawSignature [mkDef "goodSort" rawLevelTy (RFunctionDef (RAnn RLZero goodTy))] [] []
   , let name = "forged T2: invalid formation evidence for annotation"
         raw = MkRawSignature [mkDef "ann" rawLevelTy (RFunctionDef (RAnn RLZero rawLevelTy))] [] []
     in case SC.checkRawSignature raw fuel of
       Right (_, SC.MkWfFullSignature pr dt ranks ct rt
-        (SC.WDFTCons (W.MkWfFunDef idx w (T.TyConv (T.TyAnn _ d) cv)) SC.WDFTNil) term) ->
-        let fake = T.TyConv (T.TyAnn T.TyLZero d) cv
+        (SC.WDFTCons (W.MkWfFunDef idx w (T.TyConv (T.TyAnn dl _ d) cv)) SC.WDFTNil) term) ->
+        let fake = T.TyConv (T.TyAnn dl T.TyLZero d) cv
+            defs = SC.WDFTCons (W.MkWfFunDef idx w fake) SC.WDFTNil
+        in expectRejectTier2 name raw (SC.MkWfFullSignature pr dt ranks ct rt defs term)
+      _ -> Fail name "unexpected certificate shape"
+
+  , let name = "forged T2: invalid level evidence for annotation"
+        raw = MkRawSignature [mkDef "ann" rawLevelTy (RFunctionDef (RAnn RLZero rawLevelTy))] [] []
+    in case SC.checkRawSignature raw fuel of
+      Right (_, SC.MkWfFullSignature pr dt ranks ct rt
+        (SC.WDFTCons (W.MkWfFunDef idx w (T.TyConv (T.TyAnn _ da d) cv)) SC.WDFTNil) term) ->
+        let fake = T.TyConv (T.TyAnn T.TyLevel da d) cv
+            defs = SC.WDFTCons (W.MkWfFunDef idx w fake) SC.WDFTNil
+        in expectRejectTier2 name raw (SC.MkWfFullSignature pr dt ranks ct rt defs term)
+      _ -> Fail name "unexpected certificate shape"
+
+  , let name = "forged T2: invalid level evidence without outer conversion"
+        raw = MkRawSignature [mkDef "ann" rawLevelTy (RFunctionDef (RAnn RLZero rawLevelTy))] [] []
+    in case SC.checkRawSignature raw fuel of
+      Right (_, SC.MkWfFullSignature pr dt ranks ct rt
+        (SC.WDFTCons (W.MkWfFunDef idx w (T.TyConv (T.TyAnn _ da d) _)) SC.WDFTNil) term) ->
+        let fake = T.TyAnn T.TyLevel da d
             defs = SC.WDFTCons (W.MkWfFunDef idx w fake) SC.WDFTNil
         in expectRejectTier2 name raw (SC.MkWfFullSignature pr dt ranks ct rt defs term)
       _ -> Fail name "unexpected certificate shape"
@@ -1517,7 +1547,7 @@ allTests = introductionTests ++ neutralTests ++ [forgedNeutral] ++
                  (T.TyCase Zero S.BsNil natS (T.TyData Zero T.TyNil T.TyNil)
                    (T.TyBsCons (T.TyBAbsurdRed Zero (Suc Zero))
                      (T.TyBsCons (T.TyBAbsurdRed (Suc Zero) (Suc Zero)) T.TyBsNil))
-                   (T.TyAnn (T.TyData Zero T.TyNil T.TyNil) (T.TyDataCon Zero (Suc Zero) (T.TyCons (T.TyDataCon Zero Zero T.TyNil) T.TyNil))))
+                   (T.TyAnn T.TyLZero (T.TyData Zero T.TyNil T.TyNil) (T.TyDataCon Zero (Suc Zero) (T.TyCons (T.TyDataCon Zero Zero T.TyNil) T.TyNil))))
                okTerm = SC.MkWfTermination [] (SC.WTTCons (TM.DCCFun Zero (TM.PLBody
                  (TM.TCCaseTerm Zero []
                    (TM.TCAnn (TM.TCDataCon Zero (Suc Zero) (TM.TCSCons (TM.TCDataCon Zero Zero TM.TCSNil) TM.TCSNil))
@@ -1583,7 +1613,7 @@ allTests = introductionTests ++ neutralTests ++ [forgedNeutral] ++
          Right (_, SC.MkWfFullSignature _ wDatas _ wCons _ _ _) ->
            let natS = S.El (S.STyp S.TLZero) (S.TData Zero S.TSNil S.TSNil)
                forgedDef = W.MkWfFunDef Zero (T.TyPi (T.TyData Zero T.TyNil T.TyNil) (T.TyData Zero T.TyNil T.TyNil))
-                 (T.TyLam (T.TyApp natS (T.TyAnn (T.TyPi (T.TyData Zero T.TyNil T.TyNil) (T.TyData Zero T.TyNil T.TyNil)) (T.TyLam (T.TyApp natS (T.TyDef Zero) (T.TyTVar Zero)))) (T.TyTVar Zero)))
+                 (T.TyLam (T.TyApp natS (T.TyAnn T.TyLZero (T.TyPi (T.TyData Zero T.TyNil T.TyNil) (T.TyData Zero T.TyNil T.TyNil)) (T.TyLam (T.TyApp natS (T.TyDef Zero) (T.TyTVar Zero)))) (T.TyTVar Zero)))
                -- Forge empty call graph + SCSDone on non-empty argRows `[unitRow 0 1]`!
                forgedTerm = SC.MkWfTermination [] (SC.WTTCons (TM.DCCFun Zero (TM.PLLam (TM.PLBody
                  (TM.TCSpine (TM.TCLCons (TM.TCVar Zero) TM.TCLNil)

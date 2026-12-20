@@ -97,11 +97,12 @@ module Replay {@0 δ : Scope Name} (@0 θ : δ ⇒ mempty) (@0 gs : GC.Guards δ
         tf′ ← replay f tf
         tx′ ← replay x tx
         cast a (TyApp tf′ tx′)
-      descend {Γ = Γ} (TAnn v b) (TyAnn {a = a} _ t) = do
+      descend {Γ = Γ} (TAnn v b) (TyAnn {a = a} _ _ t) = do
+        l ← checkType Γ (annotationLevel (typeSort b)) levelType
         tb ← checkType Γ (unType b) (sortType (typeSort b))
         t′ ← replay v t
         w ← BT.retarget certify b t′
-        cast a (TyAnn tb w)
+        cast a (TyAnn l tb w)
       descend {a = a} (TDataCon {d = e} k vs) (TyDataCon {d} {c} {pars = ps} ts) with decNamesIn d e
       ... | False ⟨ _ ⟩ = tcError "Different datatypes"
       ... | True ⟨ refl ⟩ with decNamesInR c k

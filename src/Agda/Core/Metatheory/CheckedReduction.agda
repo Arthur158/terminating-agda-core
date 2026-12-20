@@ -115,7 +115,7 @@ inspect-typing (TyLMax tu tv) = pair (inspect-typing tu) (inspect-typing tv)
 inspect-typing (TyPrimTy _) = return (tt , tt)
 inspect-typing (TyLit _) = return (tt , tt)
 inspect-typing (TyLet tu tv) = pair (inspect-typing tu) (inspect-typing tv)
-inspect-typing (TyAnn ta tu) = pair (inspect-typing ta) (inspect-typing tu)
+inspect-typing (TyAnn dl ta tu) = pair (inspect-typing dl) (pair (inspect-typing ta) (inspect-typing tu))
 inspect-typing (TyConv tu cv) = do
   d , h ← inspect-typing tu
   k ← recover-cast cv
@@ -186,10 +186,12 @@ certify-typing t@(TyConv tu cv) = do
   p ← certify-typing tu
   k ← recover-cast cv
   return (P.valid t (λ cs → TyConv (P.later p cs) (k cs)))
-certify-typing t@(TyAnn {a = El s v} ta tu) = do
+certify-typing t@(TyAnn {a = El s v} dl ta tu) = do
+  lev ← certify-typing dl
   kind ← certify-typing ta
   p ← certify-typing tu
   return (P.valid t (λ {@0 β} {σ} {Δ} cs → TyAnn
+    (transport (λ l → Δ ⊢ l ∶ levelType) (Agda.Core.Metatheory.CoreSubjectReduction.subst-annotationLevel σ s) (P.later lev cs))
     (transport (λ ty → Δ ⊢ substTerm σ v ∶ ty) (subst-sortType σ s) (P.later kind cs))
     (P.later p cs)))
 certify-typing t = do

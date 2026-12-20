@@ -221,7 +221,7 @@ opaque
     (TyDataCon {pars = TSNil}
       (TyCons (TyApp {c = boolTy} {b = boolTy}
         (TyLam {q = QOmega} TyTVar) (TyDataCon TyNil))
-        (TyCons (TyConv (TyAnn (TyData TyNil TyNil) (TyDataCon TyNil)) (CType CSortRefl (CTRedR chosen CTRefl))) TyNil)))
+        (TyCons (TyConv (TyAnn TyLZero (TyData TyNil TyNil) (TyDataCon TyNil)) (CType CSortRefl (CTRedR chosen CTRefl))) TyNil)))
     (CType CSortRefl (CTData D CSNil (CSCons (CRedL selector-red CRefl)
       (CSCons (CTyRed chosen (CRedL (evalC-reduces (EvCAnn EvCDataCon)) CRefl)) CSNil))))
 

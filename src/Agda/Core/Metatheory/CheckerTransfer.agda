@@ -38,16 +38,18 @@ private
   widen (suc n) = H.next (up (widen n))
 
 @0 ann-eq : ∀ {Γ : Context α} {u a} (b : Type α) (env : TCEnv)
+  (l : Either TCError (Γ ⊢ annotationLevel (typeSort a) ∶ levelType))
   (w : Either TCError (Γ ⊢ unType a ∶ sortType (typeSort a)))
   (d : Either TCError (Γ ⊢ u ∶ a)) →
-  either Left (λ wf → either Left
+  either Left (λ dl → either Left (λ wf → either Left
     (λ t → runTCM (checkCoerce Γ (TAnn u a) (a , t) b) env)
-    (TyAnn wf <$> d)) w ≡
+    (TyAnn dl wf <$> d)) w) l ≡
   either Left (λ r → runTCM (checkCoerce Γ (TAnn u a) r b) env)
-    (either Left (λ wf → (_,_) a <$> (TyAnn wf <$> d)) w)
-ann-eq _ _ (Left _) _ = refl
-ann-eq _ _ (Right _) (Left _) = refl
-ann-eq _ _ (Right _) (Right _) = refl
+    (either Left (λ dl → either Left (λ wf → (_,_) a <$> (TyAnn dl wf <$> d)) w) l)
+ann-eq _ _ (Left _) _ _ = refl
+ann-eq _ _ (Right _) (Left _) _ = refl
+ann-eq _ _ (Right _) (Right _) (Left _) = refl
+ann-eq _ _ (Right _) (Right _) (Right _) = refl
 
 @0 bind-ok : ∀ {A B P : Set} (x : Either TCError A) {f : A → Either TCError B} {y}
   → either Left f x ≡ Right y → ((a : A) → x ≡ Right a → f a ≡ Right y → P) → P
@@ -80,8 +82,9 @@ private
   factor fl env TySSetInf b p = refl
   factor fl env (TyLit _) b p = refl
   factor fl env (TyPrimTy _) b p = refl
-  factor {Γ = Γ} {u = TAnn u a} fl env (TyAnn _ _) b p =
+  factor {Γ = Γ} {u = TAnn u a} fl env (TyAnn _ _ _) b p =
     ann-eq {Γ = Γ} {u} {a} b env
+      (runTCM (checkTypeF {{fl = fl}} Γ (annotationLevel (typeSort a)) levelType) env)
       (runTCM (checkTypeF {{fl = fl}} Γ (unType a) (sortType (typeSort a))) env)
       (runTCM (checkTypeF {{fl = fl}} Γ u a) env)
   factor fl env (TyDataCon _) b ()
@@ -170,13 +173,16 @@ inferred {Γ = Γ} {u = TPi m x (El s u) (El k v)} (More {{fl}}) env (TyPi d e) 
   bind-ok (runTCM (checkTypeF {{fl = fl}} (Γ , x ∶ El s u) v (sortType k)) env)
     {f = λ r → Right (_ , TyPi {q = m} t r)} e₁ λ r er e₂ →
   result {n = n} (TyPi t r) e₂ w (checked fl env d b n p et , checked fl env e c n q er)
-inferred {Γ = Γ} {u = TAnn u a} (More {{fl}}) env (TyAnn d e) (b , c) n (w , p , q) eq =
+inferred {Γ = Γ} {u = TAnn u a} (More {{fl}}) env (TyAnn l d e) (a₀ , b , c) n (w , z , p , q) eq
+  with runTCM (checkTypeF {{fl = fl}} Γ (annotationLevel (typeSort a)) levelType) env in el
+... | Left _ = case eq of λ ()
+... | Right dl =
   bind-ok (runTCM (checkTypeF {{fl = fl}} Γ (unType a) (sortType (typeSort a))) env)
-    {f = λ t → (_,_) a <$> (TyAnn t <$> runTCM (checkTypeF {{fl = fl}} Γ u a) env)} eq λ t et e₁ →
-  map-ok (TyAnn t <$> runTCM (checkTypeF {{fl = fl}} Γ u a) env) ((_,_) a) e₁ λ r er e₂ →
-  map-ok (runTCM (checkTypeF {{fl = fl}} Γ u a) env) (TyAnn t) er λ v ev h →
-  result {n = n} (TyAnn t v) (cong Right (trans (cong ((_,_) a) h) e₂)) w
-    (checked fl env d b n p et , checked fl env e c n q ev)
+    {f = λ t → (_,_) a <$> (TyAnn dl t <$> runTCM (checkTypeF {{fl = fl}} Γ u a) env)} eq λ t et e₁ →
+  map-ok (TyAnn dl t <$> runTCM (checkTypeF {{fl = fl}} Γ u a) env) ((_,_) a) e₁ λ r er e₂ →
+  map-ok (runTCM (checkTypeF {{fl = fl}} Γ u a) env) (TyAnn dl t) er λ v ev h →
+  result {n = n} (TyAnn dl t v) (cong Right (trans (cong ((_,_) a) h) e₂)) w
+    (checked fl env l a₀ n z el , checked fl env d b n p et , checked fl env e c n q ev)
 inferred {Γ = Γ} {u = TData d ps is} (More {{fl}}) env@(MkTCEnv (sing sig) fuel)
   (TyData tp ti) (b , c) n (w , p , q) eq =
   let dt = sigData sig d

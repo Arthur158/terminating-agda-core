@@ -73,7 +73,7 @@ casts (TyProp _) (suc n , w , _) = start (n , w)
 casts (TySSet _) (suc n , w , _) = start (n , w)
 casts (TyRec _) (suc n , w , _) = start (n , w)
 casts (TyPi _ _) (suc n , w , _) = start (n , w)
-casts (TyAnn _ _) (suc n , w , _) = start (n , w)
+casts (TyAnn _ _ _) (suc n , w , _) = start (n , w)
 casts (TyLMax _ _) (suc n , w , _) = start (n , w)
 casts (TyData _ _) (suc n , w , _) = start (n , w)
 casts (TyDataCon _) (suc n , w , _) = start (n , w)
@@ -112,8 +112,8 @@ children g (TyProp d) b (suc n , _ , p) = typed g d b (n , p)
 children g (TySSet d) b (suc n , _ , p) = typed g d b (n , p)
 children g (TyPi d e) (b , c) (suc n , _ , p , q) =
   typed g d b (n , p) , typed (extend g d (n , p)) e c (n , q)
-children g (TyAnn d e) (b , c) (suc n , _ , p , q) =
-  typed g d b (n , p) , typed g e c (n , q)
+children g (TyAnn l d e) (a , b , c) (suc n , _ , z , p , q) =
+  typed g l a (n , z) , typed g d b (n , p) , typed g e c (n , q)
 children g (TyLMax d e) (b , c) (suc n , _ , p , q) =
   typed g d b (n , p) , typed g e c (n , q)
 
@@ -148,7 +148,7 @@ module Solve {rsig : Singleton sig} (R : Relation) (solve : Solver rsig R) where
   subs (TyProp d) = sites d
   subs (TySSet d) = sites d
   subs (TyPi d e) (p , q) (r , s) = sites d p r , sites e q s
-  subs (TyAnn d e) (p , q) (r , s) = sites d p r , sites e q s
+  subs (TyAnn l d e) (o , p , q) (a , r , s) = sites l o a , sites d p r , sites e q s
   subs (TyLMax d e) (p , q) (r , s) = sites d p r , sites e q s
 
   @0 check : Valid Γ → (d : Γ ⊢ u ∶ a) → BidirComplete d → Certified d → Sites R d

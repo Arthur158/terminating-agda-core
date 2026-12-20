@@ -799,8 +799,8 @@ module WithRawSig (rs : RawSignature) where
           mapRight (λ p → ELet x eu (fst p) , TELet ru (snd p)) (eraseFromTyTerm fl (CtxLet Γ x u a) (QEExtend QOmega qenv) dv)
         (Left _) →
           mapRight (λ p → ELet x EBox (fst p) , TELet0 du (snd p)) (eraseFromTyTerm fl (CtxLet Γ x u a) (QEExtend Q0 qenv) dv)
-    eraseFromTyTermBody fl Γ qenv (TyAnn ta du) =
-      mapRight (λ p → fst p , TEAnn ta (snd p)) (eraseFromTyTerm fl Γ qenv du)
+    eraseFromTyTermBody fl Γ qenv (TyAnn dl ta du) =
+      mapRight (λ p → fst p , TEAnn dl ta (snd p)) (eraseFromTyTerm fl Γ qenv du)
     eraseFromTyTermBody fl Γ qenv (TyConv du cv) =
       mapRight (λ p → fst p , TEConv (snd p) cv) (eraseFromTyTerm fl Γ qenv du)
     eraseFromTyTermBody _ _ _ (TyPi _ _)     = Left "typed erasure: unreduced type TPi in relevant position"

@@ -444,8 +444,9 @@ TyTerm-subst-full CS OUS {σ = σ} {Γ = Γ} {Δ = Δ} {u = TLet x u _} cs (TyLe
   transport (λ ty → Δ ⊢ TLet x _ _ ∶ ty)
             (sym (substType-substTop {x = x} σ (singScope Γ) (singScope Δ) u b))
             (TyLet (TyTerm-subst-full CS OUS cs tu) (TyTerm-subst-full CS OUS (ctxSubst-keep-let {x = x} cs u a) tv))
-TyTerm-subst-full CS OUS {σ = σ} {Δ = Δ} cs (TyAnn {a = El s v} ta tu) =
-  TyAnn (transport (λ ty → Δ ⊢ substTerm σ v ∶ ty) (subst-sortType σ s) (TyTerm-subst-full CS OUS cs ta))
+TyTerm-subst-full CS OUS {σ = σ} {Δ = Δ} cs (TyAnn {a = El s v} dl ta tu) =
+  TyAnn (transport (λ l → Δ ⊢ l ∶ levelType) (Agda.Core.Metatheory.CoreSubjectReduction.subst-annotationLevel σ s) (TyTerm-subst-full CS OUS cs dl))
+    (transport (λ ty → Δ ⊢ substTerm σ v ∶ ty) (subst-sortType σ s) (TyTerm-subst-full CS OUS cs ta))
         (TyTerm-subst-full CS OUS cs tu)
 TyTerm-subst-full CS OUS cs (TyConv tu cv) = TyConv (TyTerm-subst-full CS OUS cs tu) (cs-convType-subst CS cs cv)
 
@@ -792,7 +793,7 @@ closed-SpineHeadSafe _  (TyLMax _ _)            = tt
 closed-SpineHeadSafe _  (TyPrimTy _)            = tt
 closed-SpineHeadSafe _  (TyLit _)               = tt
 closed-SpineHeadSafe _  (TyLet _ _)             = tt
-closed-SpineHeadSafe _  (TyAnn _ _)               = tt
+closed-SpineHeadSafe _  (TyAnn _ _ _)               = tt
 
 opaque
   unfolding ScopeThings RScope subToSubst _≈S_

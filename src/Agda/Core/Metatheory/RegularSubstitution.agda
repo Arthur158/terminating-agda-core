@@ -70,10 +70,11 @@ specialize {σ = σ} {Δ = Δ} {a = El s v} e (t , wf) =
 @0 cast : Stable Γ u a → DT.Bridge Γ a b → Formed Γ b → Stable Γ u b
 cast (t , _) cv wb = DT.reusable cv t , wb
 
-@0 annotation : Stable Γ u a → Stable Γ (TAnn u a) a
-annotation {a = a} (t , wf) =
-  P.valid (TyAnn (P.now wf) (P.now t))
-    (λ cs → TyAnn (formation {a = a} cs wf) (P.later t cs)) , wf
+@0 annotation : P.Valid Γ (P.has (annotationLevel (typeSort a)) levelType) → Stable Γ u a → Stable Γ (TAnn u a) a
+annotation {a = a@(El s v)} l (t , wf) =
+  P.valid (TyAnn (P.now l) (P.now wf) (P.now t))
+    (λ {@0 β} {σ} {Δ} cs → TyAnn (transport (λ v → Δ ⊢ v ∶ levelType)
+      (Agda.Core.Metatheory.CoreSubjectReduction.subst-annotationLevel σ (typeSort a)) (P.later l cs)) (formation {a = a} cs wf) (P.later t cs)) , wf
 
 @0 change-domain : ∀ {@0 x} {old new : Type α} {Γ : Context α}
   {v : Term (α ▸ x)} {c} → DT.Bridge Γ new old

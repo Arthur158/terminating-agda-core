@@ -53,7 +53,7 @@ Supports {Γ = Γ} (suc n) (TyDataCon {d = d} {c} {ps} args) =
   DataKind d × (Indices c × ((Σ[ p ∈ (Γ ⊢ˢ ps ∶ instDataParTel (sigData sig d)) ] Arguments n p) × Arguments n args))
 Supports {Γ = Γ} (suc n) (TyRecCon {rn = rn} {pars = ps} args) =
   RecordKind rn × ((Σ[ p ∈ (Γ ⊢ˢ ps ∶ instRecParTel (sigRecs sig rn)) ] Arguments n p) × Arguments n args)
-Supports (suc n) (TyAnn w d) = Supports n w × Supports n d
+Supports (suc n) (TyAnn l w d) = Supports n l × (Supports n w × Supports n d)
 Supports (suc n) (TyConv d CTypeRefl) = Supports n d
 Supports {Γ = Γ} {a = a} (suc n) (TyConv d cv@(CType _ _)) =
   Supports n d × (C.TypesOK cv × Formation n Γ a)
@@ -116,8 +116,8 @@ derive {Γ = Γ} {u = TDataCon c us} (suc n) (TyDataCon {d = d} {pars = ps} args
 derive {Γ = Γ} {u = TRecCon rn us} (suc n) (TyRecCon {pars = ps} args)
   (k , (p , hp) , h) = stable-record {Γ = Γ} {rn} {ps} {us} k
     (p , derive-args n p hp) (args , derive-args n args h)
-derive {Γ = Γ} {u = TAnn u _} {a = a} (suc n) (TyAnn w d) (p , q) =
-  annotate {Γ = Γ} {u = u} {a = a} (derive n w p) (derive n d q)
+derive {Γ = Γ} {u = TAnn u _} {a = a} (suc n) (TyAnn l w d) (z , p , q) =
+  annotate {Γ = Γ} {u = u} {a = a} (derive n l z) (derive n w p) (derive n d q)
 derive (suc n) (TyConv d CTypeRefl) h = derive n d h
 derive (suc n) (TyType l) h e = I.set-at (derive n l h e)
 derive (suc n) (TyProp l) h e with derive n l h e
@@ -188,4 +188,4 @@ spine-safe (suc _) (TyLMax _ _) _ = tt
 spine-safe (suc _) (TyPrimTy _) _ = tt
 spine-safe (suc _) (TyLit _) _ = tt
 spine-safe (suc _) (TyLet _ _) _ = tt
-spine-safe (suc _) (TyAnn _ _) _ = tt
+spine-safe (suc _) (TyAnn _ _ _) _ = tt

@@ -38,6 +38,17 @@ propProjOk : Sort α → Sort α → Bool
 propProjOk rs fs = not (isPropSort rs) || isPropSort fs
 {-# COMPILE AGDA2HS propProjOk #-}
 
+-- A finite universe carries a level to check. Infinite universes have
+-- only a natural number tag and use the canonical trivial witness.
+annotationLevel : Sort α → Term α
+annotationLevel (STyp l) = l
+annotationLevel (SProp l) = l
+annotationLevel (SSSet l) = l
+annotationLevel (SInf _) = TLZero
+annotationLevel (SPropInf _) = TLZero
+annotationLevel (SSSetInf _) = TLZero
+{-# COMPILE AGDA2HS annotationLevel #-}
+
 data TyTerm  (@0 Γ : Context α) : @0 Term α     → @0 Type α         → Set
 
 data TyTermS (@0 Γ : Context α) : @0 TermS α rβ → @0 Telescope α rβ → Set
@@ -239,7 +250,8 @@ data TyTerm {α} Γ where
 
   -- An annotation introduces a type from syntax. Validate it independently.
   TyAnn :
-      Γ ⊢ unType a ∶ sortType (typeSort a)
+      Γ ⊢ annotationLevel (typeSort a) ∶ levelType
+    → Γ ⊢ unType a ∶ sortType (typeSort a)
     → Γ ⊢ u ∶ a
     ------------------
     → Γ ⊢ TAnn u a ∶ a

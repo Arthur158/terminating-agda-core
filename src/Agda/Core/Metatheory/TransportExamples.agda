@@ -362,7 +362,7 @@ opaque
   source = addContextTel CtxEmpty input
   @0 substitutions : TS.Pair source CtxEmpty (extSubst SNil args) (extSubst SNil other-args)
   substitutions = TS.telescope TS.empty (witness (SCG.derive-fields input) tt)
-    checked-input (tt , ((tt , tt) , tt) , tt , tt , tt)
+    checked-input (tt , (tt , (tt , tt) , tt) , tt , tt , tt)
 
   -- f : (k : B) → D k → Set remains bound. Replay f i x across
   -- i ↦ no and i ↦ (no : B), x ↦ only. Both images must be typed.
@@ -392,10 +392,10 @@ opaque
   @0 open-call : Type (mempty ◂▸ recFieldScope pair)
   open-call = El levelSort (inner open-index)
   @0 call-typed : source ⊢ unType open-call ∶ sortType levelSort
-  call-typed = TyApp (TyAnn (TyPi (TyData TyNil TyNil) (TyType TyLZero)) (TyLam (TyData TyNil (TyCons TyTVar TyNil)))) TyTVar
+  call-typed = TyApp (TyAnn (TyLMax TyLZero (TyLSuc TyLZero)) (TyPi (TyData TyNil TyNil) (TyType TyLZero)) (TyLam (TyData TyNil (TyCons TyTVar TyNil)))) TyTVar
   @0 call-formed : TS.Formed CtxEmpty (El levelSort (inner no)) (El levelSort (inner annotated-no))
   call-formed = witness (TS.checked-images (fuel 8) substitutions open-call call-typed
-    ((((tt , tt) , tt) , tt , tt , tt) , tt)) tt
+    (((tt , tt) , ((tt , tt) , tt) , tt , tt , tt) , tt)) tt
 
   -- Compute the no branch with an open index still in its body.
   @0 choose-no : ∀ {@0 α} → Term α → Term α

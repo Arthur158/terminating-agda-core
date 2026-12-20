@@ -250,7 +250,7 @@ ValidityCovered (TyLMax _ _)        = ⊤
 ValidityCovered (TyPrimTy _)        = ⊤
 ValidityCovered (TyLit _)           = ⊤
 ValidityCovered (TyLet du dv)       = ValidityCovered du × ValidityCovered dv
-ValidityCovered (TyAnn _ _)         = ⊤
+ValidityCovered (TyAnn _ _ _)         = ⊤
 ValidityCovered (TyConv du _)       = ValidityCovered du
 ValidityCovered _                   = ⊥
 
@@ -383,6 +383,6 @@ typing-validity VH {Γ = Γ} {t = TLet _ u _} wfΓ (TyLet {a = a} {b = b} du dv)
   in  subst0 (λ t → WfType Γ (substType (idSubst (singScope Γ) ▹ _ ↦ t) b))
         (substTerm-id (singScope Γ) u)
         (wfType-subst (vhCS VH) (vhOUS VH) b csub wfB)
-typing-validity _ _ (TyAnn ta _) _ = ta
+typing-validity _ _ (TyAnn _ ta _) _ = ta
 typing-validity VH wfΓ (TyConv du conv) covU =
   vhConvWf VH (typing-validity VH wfΓ du covU) conv

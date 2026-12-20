@@ -266,7 +266,7 @@ opaque
     (CSCons (CRedL (evalC-reduces (EvCAnn EvCDataCon)) CRefl) CSNil)
 
   @0 positive-field : TermEq CtxEmpty result annotated zeroN
-  positive-field = field-equation (TyAnn (TyData TyNil TyNil) (TyDataCon TyNil)) (RI.more refl erase-annotation RI.stop)
+  positive-field = field-equation (TyAnn TyLZero (TyData TyNil TyNil) (TyDataCon TyNil)) (RI.more refl erase-annotation RI.stop)
 
   @0 positive-case : CtxEmpty ⊢ bad-con ∶ one-index annotated
   positive-case = TyConv
@@ -280,7 +280,7 @@ opaque
 
   @0 no-parameter : ∀ {a} → CtxEmpty ⊢ invalid-parameter ∶ a → ⊥
   no-parameter (TyConv t _) = no-parameter t
-  no-parameter (TyAnn _ t) = cycle-unreachable t
+  no-parameter (TyAnn _ _ t) = cycle-unreachable t
 
   @0 invalid-family : Type mempty
   invalid-family = El (STyp TLZero)

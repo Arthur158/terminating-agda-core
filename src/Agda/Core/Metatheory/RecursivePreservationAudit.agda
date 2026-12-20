@@ -181,7 +181,7 @@ opaque
   concrete zero _ = stop (TyDataCon {pars = TSNil} TyNil) EvCDataCon
   concrete (suc k) p =
     let tail = concrete k p
-    in cell (TyAnn (TyData {d = L} TyNil TyNil)
+    in cell (TyAnn TyLZero (TyData {d = L} TyNil TyNil)
       (TyDataCon {pars = TSNil} (TyCons (SR.Preserved.original p) (TyCons (typed tail) TyNil))))
       (EvCAnn EvCDataCon) p tail
 

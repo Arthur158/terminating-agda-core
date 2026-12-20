@@ -113,8 +113,8 @@ opaque
   @0 accepted : CtxEmpty ⊢ wrapped annotated-type annotated-no ∶ target
   accepted = TyConv
     (TyDataCon {pars = TSNil}
-      (TyCons (TyAnn (TyType TyLZero) (TyData TyNil TyNil))
-        (TyCons (TyConv (TyAnn (TyData TyNil TyNil) (TyDataCon TyNil))
+      (TyCons (TyAnn (TyLSuc TyLZero) (TyType TyLZero) (TyData TyNil TyNil))
+        (TyCons (TyConv (TyAnn TyLZero (TyData TyNil TyNil) (TyDataCon TyNil))
           (CType CSortRefl (CTRedR type-red CTRefl))) TyNil)))
     (CType CSortRefl (CTData D CSNil
       (CSCons (CDataCon pack

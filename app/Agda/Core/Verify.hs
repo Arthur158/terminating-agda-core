@@ -363,6 +363,16 @@ verifyLevelLeq sig ctx u 0 v (C.LLNeu cn) = do
 verifyLevelLeq _ _ u k v _ =
   Left $ "[Verify] LevelLeq rule mismatch on " <> show u <> " + " <> show k <> " <= " <> show v
 
+-- Replay the level proof even if conversion discarded its redexes.
+-- Infinite sorts have no level expression and carry the trivial zero.
+annotationLevelV :: RawSort -> RawTerm
+annotationLevelV (RSTyp l) = l
+annotationLevelV (RSProp l) = l
+annotationLevelV (RSSSet l) = l
+annotationLevelV (RSInf _) = RLZero
+annotationLevelV (RSPropInf _) = RLZero
+annotationLevelV (RSSSetInf _) = RLZero
+
 -- | Independent verification of WfSort
 verifyWfSort :: RawSignature -> VCtx -> RawSort -> W.WfSort -> VResult ()
 verifyWfSort sig ctx (RSTyp l)     (W.WfSortTyp dl)  = verifyTyTermWithConv sig ctx l levelTypeV dl
@@ -743,7 +753,8 @@ verifyTyTerm sig ctx (RLet u v) expected (T.TyLet du dv) = do
   a <- inferTyFromDeriv sig ctx u du
   verifyTyTermWithConv sig (VLet u a : ctx) v (shiftTypeS sig 1 0 expected) dv
 
-verifyTyTerm sig ctx (RAnn u a) expected (T.TyAnn da du) = do
+verifyTyTerm sig ctx (RAnn u a) expected (T.TyAnn dl da du) = do
+  verifyTyTermWithConv sig ctx (annotationLevelV (rawTypeSort a)) levelTypeV dl
   verifyTyTermWithConv sig ctx (rawUnType a) (sortTypeV (rawTypeSort a)) da
   unless (expected == a) $ Left "[Verify] TyAnn type mismatch"
   verifyTyTermWithConv sig ctx u a du
@@ -848,7 +859,8 @@ inferTyFromDeriv sig ctx (RLet u v) (T.TyLet du dv) = do
   a <- inferTyFromDeriv sig ctx u du
   b <- inferTyFromDeriv sig (VLet u a : ctx) v dv
   Right (substTop1 sig u b)
-inferTyFromDeriv sig ctx (RAnn u a) (T.TyAnn da du) = do
+inferTyFromDeriv sig ctx (RAnn u a) (T.TyAnn dl da du) = do
+  verifyTyTermWithConv sig ctx (annotationLevelV (rawTypeSort a)) levelTypeV dl
   verifyTyTermWithConv sig ctx (rawUnType a) (sortTypeV (rawTypeSort a)) da
   verifyTyTermWithConv sig ctx u a du
   Right a

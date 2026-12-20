@@ -31,11 +31,11 @@ validity = snd
 @0 convert : Γ ⊢ʳ u ∶ a → Γ ⊢ a ≅ᵀ b → WfType Γ b → Γ ⊢ʳ u ∶ b
 convert (t , _) cv wb = TyConv t cv , wb
 
-@0 annotate : Γ ⊢ʳ u ∶ a → Γ ⊢ʳ TAnn u a ∶ a
-annotate (t , wa) = TyAnn wa t , wa
+@0 annotate : Γ ⊢ annotationLevel (typeSort a) ∶ levelType → Γ ⊢ʳ u ∶ a → Γ ⊢ʳ TAnn u a ∶ a
+annotate l (t , wa) = TyAnn l wa t , wa
 
 @0 annotation-formed : ∀ {b} → Γ ⊢ TAnn u a ∶ b → WfType Γ a
-annotation-formed (TyAnn wa _) = wa
+annotation-formed (TyAnn _ wa _) = wa
 annotation-formed (TyConv t _) = annotation-formed t
 
 @0 lambda : ∀ {@0 x q} {v : Term (α ▸ x)} {c : Type (α ▸ x)}

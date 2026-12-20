@@ -279,6 +279,7 @@ data TErases {α} Γ qenv where
 
   TEAnn :
       {eu : ETerm α}
+    → Γ ⊢ annotationLevel (typeSort a) ∶ levelType
     → Γ ⊢ unType a ∶ sortType (typeSort a)
     → TErases Γ qenv u a eu
     → TErases Γ qenv (TAnn u a) a eu
@@ -409,7 +410,7 @@ TErases-to-TyTerm (TECaseForced _ pe tm fb tu)   = TyCase pe tm (TForcedBranch-t
 TErases-to-TyTerm (TELit lit)                = TyLit lit
 TErases-to-TyTerm (TELet eru erv)            = TyLet (TErases-to-TyTerm eru) (TErases-to-TyTerm erv)
 TErases-to-TyTerm (TELet0 tu erv)            = TyLet tu (TErases-to-TyTerm erv)
-TErases-to-TyTerm (TEAnn ta er)              = TyAnn ta (TErases-to-TyTerm er)
+TErases-to-TyTerm (TEAnn dl ta er)              = TyAnn dl ta (TErases-to-TyTerm er)
 TErases-to-TyTerm (TEConv er cv)             = TyConv (TErases-to-TyTerm er) cv
 
 TErasesTermS-to-TyTermS TENil            = TyNil
@@ -467,7 +468,7 @@ TErases-to-Erases (TECaseForced d _ _ fb _)   = ErCaseForced d (TForcedBranch-to
 TErases-to-Erases (TELit lit)                 = ErLit lit
 TErases-to-Erases (TELet eru erv)             = ErLet (TErases-to-Erases eru) (TErases-to-Erases erv)
 TErases-to-Erases (TELet0 _ erv)              = ErLet0 (TErases-to-Erases erv)
-TErases-to-Erases (TEAnn _ eru)               = ErAnn (TErases-to-Erases eru)
+TErases-to-Erases (TEAnn _ _ eru)               = ErAnn (TErases-to-Erases eru)
 TErases-to-Erases (TEConv er _)               = TErases-to-Erases er
 
 TErasesTermS-to-Erases TENil = ErNil
@@ -915,8 +916,9 @@ opaque
     transport (λ ty → TErases Δ q₂ (TLet x _ _) ty (ELet x EBox _))
               (sym (substType-substTop {x = x} σ (singScope Γ) (singScope Δ) u b))
               (TELet0 (TyTerm-subst-full CS OUS (tsCtx ts) tu) (TErases-subst CS OUS (tSubstRel-keep-let {x = x} {q = Q0} ts u a) erv))
-  TErases-subst CS OUS {Δ = Δ} {σ = σ} ts (TEAnn {a = El s v} ta eru) =
-    TEAnn (transport (λ ty → Δ ⊢ substTerm σ v ∶ ty) (subst-sortType σ s)
+  TErases-subst CS OUS {Δ = Δ} {σ = σ} ts (TEAnn {a = El s v} dl ta eru) =
+    TEAnn (transport (λ l → Δ ⊢ l ∶ levelType) (Agda.Core.Metatheory.CoreSubjectReduction.subst-annotationLevel σ s) (TyTerm-subst-full CS OUS (tsCtx ts) dl))
+    (transport (λ ty → Δ ⊢ substTerm σ v ∶ ty) (subst-sortType σ s)
             (TyTerm-subst-full CS OUS (tsCtx ts) ta)) (TErases-subst CS OUS ts eru)
   TErases-subst CS OUS ts (TEConv er cv) = TEConv (TErases-subst CS OUS ts er) (cs-convType-subst CS (tsCtx ts) cv)
 
@@ -1562,7 +1564,7 @@ opaque
   TErases-sim _ _ hEr (EvCDefNone {f = f} eqN) (TEDef _ eqΩ) =
     EDef f , (EvDefNone (TDefErased-nothing (hEr f) eqΩ eqN) , TEDef f eqΩ)
   -- 5. Annotations:
-  TErases-sim wf M hEr (EvCAnn ev) (TEAnn _ er) = TErases-sim wf M hEr ev er
+  TErases-sim wf M hEr (EvCAnn ev) (TEAnn _ _ er) = TErases-sim wf M hEr ev er
   -- 6. Local `let` (`QOmega` & `Q0`):
   TErases-sim wf M hEr (EvCLet {y = y} {u = u} {body = body} ev) (TELet {a = a} {b = b} {eu = eu} {ev = evBody} eru erv) =
     let CS  = convSubst M

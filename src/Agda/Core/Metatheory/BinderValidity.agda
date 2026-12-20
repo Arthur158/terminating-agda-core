@@ -41,7 +41,7 @@ BoundaryTypes {Γ = Γ} {a = a} (TyApp {x = x} {c = c} {b = b} _ _) =
 BoundaryTypes {Γ = Γ} {u = TLet x u _} {a = a} (TyLet {a = b} {b = c} _ _) =
   ValidType Γ b × (ValidType (CtxLet Γ x u b) c × ValidType Γ a)
 BoundaryTypes {Γ = Γ} {a = a} (TyConv {a = b} _ _) = ValidType Γ b × ValidType Γ a
-BoundaryTypes {Γ = Γ} {a = a} (TyAnn _ _) = ValidType Γ a
+BoundaryTypes {Γ = Γ} {a = a} (TyAnn _ _ _) = ValidType Γ a
 BoundaryTypes _ = ⊤
 
 @0 recover : (t : Γ ⊢ u ∶ a) → Certified t → BoundaryTypes t
@@ -51,7 +51,7 @@ recover d@(TyApp f _) h@(suc n , _ , p , _) = function (f , n , p) , result-type
 recover d@(TyLet t s) h@(suc n , _ , p , r) =
   result-type t (n , p) , result-type s (n , r) , result-type d h
 recover d@(TyConv t _) h@(suc n , _ , p) = result-type t (n , p) , result-type d h
-recover d@(TyAnn _ _) h = result-type d h
+recover d@(TyAnn _ _ _) h = result-type d h
 recover (TyDataCon _) _ = tt
 recover (TyRecCon _) _ = tt
 recover TyTVar _ = tt

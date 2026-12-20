@@ -530,6 +530,14 @@ subst-typeSort _ (El _ _) = refl
 @0 subst-unType : (σ : α ⇒ β) (a : Type α) → substTerm σ (unType a) ≡ unType (substType σ a)
 subst-unType _ (El _ _) = refl
 
+@0 subst-annotationLevel : (σ : α ⇒ β) (s : Sort α) → substTerm σ (annotationLevel s) ≡ annotationLevel (substSort σ s)
+subst-annotationLevel σ (STyp _) = refl
+subst-annotationLevel σ (SProp _) = refl
+subst-annotationLevel σ (SSSet _) = refl
+subst-annotationLevel σ (SInf _) = refl
+subst-annotationLevel σ (SPropInf _) = refl
+subst-annotationLevel σ (SSSetInf _) = refl
+
 @0 subst-sortType : (σ : α ⇒ β) (s : Sort α) → substType σ (sortType s) ≡ sortType (substSort σ s)
 subst-sortType σ s = cong (λ s' → El s' (TSort (substSort σ s))) (substSort-sucSort σ s)
 
@@ -1778,7 +1786,7 @@ SR-Def wf eqB (TyConv tu cv) = TyConv (SR-Def wf eqB tu) cv
 -- | Theorem 3.2 (Unconditional Type-Annotation Subject Reduction for `TAnn`):
 @0 SR-Ann : {Γ : Context α} {u : Term α} {ty a : Type α}
           → Γ ⊢ TAnn u ty ∶ a → Γ ⊢ u ∶ a
-SR-Ann (TyAnn _ tu)     = tu
+SR-Ann (TyAnn _ _ tu)     = tu
 SR-Ann (TyConv tu cv) = TyConv (SR-Ann tu) cv
 
 -- 3.2 Kripke-Style Context Substitution (`CtxSubst`) & Core Typing Substitution (`TyTerm-subst`)!
@@ -2167,7 +2175,7 @@ SubstDirectTy (TyLMax tu tv)      = SubstDirectTy tu ∧ SubstDirectTy tv
 SubstDirectTy (TyPrimTy _)        = ⊤
 SubstDirectTy (TyLit _)           = ⊤
 SubstDirectTy (TyLet tu tv)       = SubstDirectTy tu ∧ SubstDirectTy tv
-SubstDirectTy (TyAnn ta tu)       = SubstDirectTy ta ∧ SubstDirectTy tu
+SubstDirectTy (TyAnn dl ta tu)       = SubstDirectTy dl ∧ (SubstDirectTy ta ∧ SubstDirectTy tu)
 SubstDirectTy {Γ = Γ} (TyConv {a = a} {b = b} tu _) = SubstDirectTy tu ∧ CastStable Γ a b
 
 SubstDirectTyS TyNil              = ⊤
@@ -2255,8 +2263,9 @@ TyTerm-subst {σ = σ} {Γ = Γ} {Δ = Δ} {u = TLet x u _} cs (TyLet {a = a} {b
   transport (λ ty → Δ ⊢ TLet x _ _ ∶ ty)
             (sym (substType-substTop {x = x} σ (singScope Γ) (singScope Δ) u b))
             (TyLet (TyTerm-subst cs tu dtu) (TyTerm-subst (ctxSubst-keep-let {x = x} cs u a) tv dtv))
-TyTerm-subst {σ = σ} {Δ = Δ} cs (TyAnn {a = El s v} ta tu) (da , du) =
-  TyAnn (transport (λ ty → Δ ⊢ substTerm σ v ∶ ty) (subst-sortType σ s) (TyTerm-subst cs ta da))
+TyTerm-subst {σ = σ} {Δ = Δ} cs (TyAnn {a = El s v} dl ta tu) (dd , da , du) =
+  TyAnn (transport (λ l → Δ ⊢ l ∶ levelType) (subst-annotationLevel σ s) (TyTerm-subst cs dl dd))
+    (transport (λ ty → Δ ⊢ substTerm σ v ∶ ty) (subst-sortType σ s) (TyTerm-subst cs ta da))
         (TyTerm-subst cs tu du)
 TyTerm-subst cs (TyConv tu cv) (dtu , stable) = TyConv (TyTerm-subst cs tu dtu) (stable cs)
 

@@ -63,13 +63,13 @@ check-at {u = u} {rs = rs} {Γ = Γ} {b = b} p syn cv =
       in TyConv d c , trans (factor Γ u p j (MkTCEnv rs i) b)
         (either-right ed (map-right (TyConv d) ec))
 
-@0 annotate : Forms rs Γ a → Checks rs Γ u a → Infers rs Γ (TAnn u a) a
-annotate {a = a} w t =
-  let n , h = pair w t
+@0 annotate : Checks rs Γ (annotationLevel (typeSort a)) levelType → Forms rs Γ a → Checks rs Γ u a → Infers rs Γ (TAnn u a) a
+annotate {a = a} z w t =
+  let n , h = pair z (pair w t)
   in More {{n}} , λ where
     i (More {{j}}) l (FLeMore r) →
-      let (d , ed) , e , ee = h i j (fLe-trans (fLe-step n) l) r
-      in TyAnn d e , either-right ed (map-right (_,_ a) (map-right (TyAnn d) ee))
+      let (dl , el) , (d , ed) , e , ee = h i j (fLe-trans (fLe-step n) l) r
+      in TyAnn dl d e , either-right el (either-right ed (map-right (_,_ a) (map-right (TyAnn dl d) ee)))
 
 -- A successful reduction to a function type stays successful at larger
 -- evaluation budgets, including when a local definition hides the Pi.

@@ -79,7 +79,9 @@ worker (More {{fl}}) ρ Γ (TLMax u v) eq with runTCM (checkTypeF {{fl = fl}} Γ
 ...   | Left _ = case eq of λ ()
 ...   | Right _ with eq
 ...     | refl = tt , refl
-worker (More {{fl}}) ρ Γ (TAnn u a) eq with runTCM (checkTypeF {{fl = fl}} Γ (unType a) (sortType (typeSort a))) ρ
+worker (More {{fl}}) ρ Γ (TAnn u a) eq with runTCM (checkTypeF {{fl = fl}} Γ (annotationLevel (typeSort a)) levelType) ρ
+... | Left _ = case eq of λ ()
+... | Right _ with runTCM (checkTypeF {{fl = fl}} Γ (unType a) (sortType (typeSort a))) ρ
 ... | Left _ = case eq of λ ()
 ... | Right _ with runTCM (checkTypeF {{fl = fl}} Γ u a) ρ
 ...   | Left _ = case eq of λ ()

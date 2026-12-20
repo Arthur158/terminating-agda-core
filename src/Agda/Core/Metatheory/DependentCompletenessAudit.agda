@@ -72,7 +72,7 @@ opaque
     (via tt (universe var-ok) (same refl)) (equal-sort refl)
 
   @0 fun-ok : Synth CtxEmpty fun fn
-  fun-ok = ann fn-ok lambda-ok
+  fun-ok = ann zero-ok fn-ok lambda-ok
 
   @0 app-ok : Synth ctx (TApp top TLZero) output
   app-ok = app {s = SInf 0} {q = QOmega} {x = "l"} {a = levelType} {b = cod}

@@ -172,23 +172,29 @@ level-domain fl env eq = level-type , check-at level (sort-formed {s = levelSort
 universe-domain {s = s} k h fl env eq =
   sort-formed {s = s} k , check-at h (sort-formed {s = sucSort s} (next-kind {s = s} k)) fl env eq
 
-@0 annotated : TypeCovered Γ a → (Formed Γ a → Checks Γ u a) → Covered Γ (TAnn u a)
-annotated {Γ = Γ} {a} {u} h k = (λ fl env eq →
+@0 annotated : Covered Γ (annotationLevel (typeSort a)) → TypeCovered Γ a → (Formed Γ a → Checks Γ u a) → Covered Γ (TAnn u a)
+annotated {Γ = Γ} {a} {u} lev h k = (λ fl env eq →
   let raw = runTCM (checkTypeF {{fl = fl}} Γ u a) env
-  in bind-ok (runTCM (checkTypeF {{fl = fl}} Γ (unType a) (sortType (typeSort a))) env)
-    {f = λ t → (_,_) a <$> (TyAnn t <$> raw)} eq λ t et e₁ →
-  map-ok (TyAnn t <$> raw) ((_,_) a) e₁ λ r er e₂ →
-  map-ok raw (TyAnn t) er λ v ev e₃ →
+  in bind-ok (runTCM (checkTypeF {{fl = fl}} Γ (annotationLevel (typeSort a)) levelType) env)
+    {f = λ dl → either Left (λ t → (_,_) a <$> (TyAnn dl t <$> raw))
+      (runTCM (checkTypeF {{fl = fl}} Γ (unType a) (sortType (typeSort a))) env)} eq λ dl el e₀ →
+  bind-ok (runTCM (checkTypeF {{fl = fl}} Γ (unType a) (sortType (typeSort a))) env)
+    {f = λ t → (_,_) a <$> (TyAnn dl t <$> raw)} e₀ λ t et e₁ →
+  map-ok (TyAnn dl t <$> raw) ((_,_) a) e₁ λ r er e₂ →
+  map-ok raw (TyAnn dl t) er λ v ev e₃ →
   let wf , p = h fl env et
       n , ht , hv = join t v p (k wf fl env ev)
-  in finish (TyAnn t v) (cong Right (trans (cong ((_,_) a) e₃) e₂))
-    (attach (TyAnn t v) wf n (ht , hv))) ,
+      m , hl , ht′ = join dl t (check-at lev level-type fl env el) (n , ht)
+      k′ , f , g = H.merge m n
+  in finish (TyAnn dl t v) (cong Right (trans (cong ((_,_) a) e₃) e₂))
+    (attach (TyAnn dl t v) wf k′ (H.inspect f dl hl , H.inspect f t ht′ , H.inspect g v hv))) ,
   (λ fl env b → ann-eq {Γ = Γ} {u} {a} b env
+    (runTCM (checkTypeF {{fl = fl}} Γ (annotationLevel (typeSort a)) levelType) env)
     (runTCM (checkTypeF {{fl = fl}} Γ (unType a) (sortType (typeSort a))) env)
     (runTCM (checkTypeF {{fl = fl}} Γ u a) env))
 
-@0 annotation : TypeCovered Γ a → Covered Γ u → Covered Γ (TAnn u a)
-annotation h k = annotated h (check-at k)
+@0 annotation : Covered Γ (annotationLevel (typeSort a)) → TypeCovered Γ a → Covered Γ u → Covered Γ (TAnn u a)
+annotation l h k = annotated l h (check-at k)
 
 @0 pi-term : ∀ {Γ : Context α} {x} (q : Qty) {a} {b : Type (α ▸ x)}
   → TypeCovered Γ a → TypeCovered (Γ , x ∶ a) b

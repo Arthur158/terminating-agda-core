@@ -43,7 +43,7 @@ opaque
   casted = TyConv TyLZero (CType CSortRefl (CTRedR (⟨ sing sig ⟩ (More {{More {{None}}}} ⟨ refl ⟩)) CTRefl))
 
   @0 converted : CtxEmpty ⊢ⁱ TLZero ∶ annTy
-  converted = S.derive 4 casted (tt , (tt , tt , tt) , tt , TyAnn (TyType TyLZero) TyLevel , tt , tt) empty
+  converted = S.derive 4 casted (tt , (tt , tt , tt) , tt , TyAnn (TyLSuc TyLZero) (TyType TyLZero) TyLevel , tt , tt , tt) empty
 
   -- Instantiate the theorem in a genuinely inhabited substitution
   -- environment. The result universe depends on the argument.

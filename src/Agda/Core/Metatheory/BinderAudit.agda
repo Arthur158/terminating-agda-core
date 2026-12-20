@@ -93,7 +93,7 @@ opaque
   branch-ann = ok (runTCM
     (CR.refined right-solution ((SNil ▹ "y" ↦ ff) ▹ "x" ↦ annotated-no)
       (TAnn ident (endo (TVar (⟨ "x" ⟩ inHere))))
-      (endo (TVar (⟨ "x" ⟩ inHere))) (endo annotated-no) (TyAnn (TyPi (TyData TyNil (TyCons (TyDataCon TyNil) TyNil)) (TyData TyNil (TyCons (TyDataCon TyNil) TyNil))) (TyLam TyTVar)))
+      (endo (TVar (⟨ "x" ⟩ inHere))) (endo annotated-no) (TyAnn (TyLMax TyLZero TyLZero) (TyPi (TyData TyNil (TyCons (TyDataCon TyNil) TyNil)) (TyData TyNil (TyCons (TyDataCon TyNil) TyNil))) (TyLam TyTVar)))
     (MkTCEnv (sing sig) (fuel 48)))
   @0 changed-annotation : branch-ann
   changed-annotation = tt
@@ -121,7 +121,7 @@ opaque
     (SNil ▹ "x" ↦ ff) (SNil ▹ "x" ↦ annotated-no)
   images = TS.pair
     (ctxSubst-cons-extend ctxSubst-empty (TyDataCon TyNil) tt)
-    (ctxSubst-cons-extend ctxSubst-empty (TyAnn (TyData TyNil TyNil) (TyDataCon TyNil)) ((tt , tt) , tt))
+    (ctxSubst-cons-extend ctxSubst-empty (TyAnn TyLZero (TyData TyNil TyNil) (TyDataCon TyNil)) (tt , (tt , tt) , tt))
     (C.extend C.empty (common ReducesTo-refl-DataCon (evalC-reduces (EvCAnn EvCDataCon)) tt))
 
   @0 shape : RScope Name

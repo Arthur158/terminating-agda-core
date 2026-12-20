@@ -75,7 +75,7 @@ Premises P (TyLMax l k) = Every P l × Every P k
 Premises P (TyPrimTy _) = ⊤
 Premises P (TyLit _) = ⊤
 Premises P (TyLet t v) = Every P t × Every P v
-Premises P (TyAnn w t) = Every P w × Every P t
+Premises P (TyAnn l w t) = Every P l × (Every P w × Every P t)
 Premises P (TyConv t _) = Every P t
 
 OnFields P TyNil = ⊤
@@ -129,7 +129,7 @@ module Traverse (@0 P : Property)
   read-kids (TyPrimTy _) n x = tt
   read-kids (TyLit _) n x = tt
   read-kids (TyLet t v) n (x , y) = read-term t n x , read-term v n y
-  read-kids (TyAnn w t) n (x , y) = read-term w n x , read-term t n y
+  read-kids (TyAnn l w t) n (z , x , y) = read-term l n z , read-term w n x , read-term t n y
   read-kids (TyConv t _) n x = read-term t n x
   read-args TyNil n x = tt
   read-args (TyCons t ts) n (x , y) = read-term t n x , read-args ts n y
@@ -166,7 +166,7 @@ hidden (TyLMax l k) n _ = tt
 hidden (TyPrimTy _) n _ = tt
 hidden (TyLit _) n _ = tt
 hidden (TyLet t v) n _ = tt
-hidden (TyAnn w t) n _ = tt
+hidden (TyAnn l w t) n _ = tt
 hidden (TyConv t _) n _ = tt
 
 @0 local : (t : Γ ⊢ u ∶ a) → Certified t → Local t
@@ -234,7 +234,10 @@ build-kids (TyLMax l k) _ (x , y) = pair (λ h → H.inspect h l) (λ h → H.in
 build-kids (TyPrimTy _) _ x = 0 , tt
 build-kids (TyLit _) _ x = 0 , tt
 build-kids (TyLet t v) _ (x , y) = pair (λ h → H.inspect h t) (λ h → H.inspect h v) (build-term t x) (build-term v y)
-build-kids (TyAnn w t) _ (x , y) = pair (λ h → H.inspect h w) (λ h → H.inspect h t) (build-term w x) (build-term t y)
+build-kids (TyAnn l w t) _ (z , x , y) =
+  pair (λ h → H.inspect h l) (λ h p → H.inspect h w (fst p) , H.inspect h t (snd p))
+    (build-term l z)
+    (pair (λ h → H.inspect h w) (λ h → H.inspect h t) (build-term w x) (build-term t y))
 build-kids (TyConv t _) _ x = build-term t x
 build-args TyNil x = 0 , tt
 build-args (TyCons t ts) (x , y) = pair (λ h → H.inspect h t) (λ h → H.fields h ts) (build-term t x) (build-args ts y)

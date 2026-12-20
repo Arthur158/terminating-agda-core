@@ -437,8 +437,9 @@ checkTypeF {{More {{fl}}}} ctx (TLit lit) ty = do
   checkCoerce ctx (TLit lit) tl ty
 checkTypeF {{More {{fl}}}} ctx (TLet x u v) ty = checkLetF {{fl}} ctx x u v ty
 checkTypeF {{More {{fl}}}} ctx (TAnn u t) ty = do
+  dl ← checkTypeF {{fl}} ctx (annotationLevel (typeSort t)) levelType
   wt ← checkTypeF {{fl}} ctx (unType t) (sortType (typeSort t))
-  ct ← TyAnn wt <$> checkTypeF {{fl}} ctx u t
+  ct ← TyAnn dl wt <$> checkTypeF {{fl}} ctx u t
   checkCoerce ctx (TAnn u t) (t , ct) ty
 {-# COMPILE AGDA2HS checkTypeF #-}
 
@@ -463,8 +464,9 @@ inferTypeF {{More {{fl}}}} ctx (TPrimTy pt) = inferPrimTy ctx pt
 inferTypeF {{More {{fl}}}} ctx (TLit lit) = inferLit ctx lit
 inferTypeF {{More {{fl}}}} ctx (TLet x u v) = inferLetF {{fl}} ctx x u v
 inferTypeF {{More {{fl}}}} ctx (TAnn u t) = do
+  dl ← checkTypeF {{fl}} ctx (annotationLevel (typeSort t)) levelType
   wt ← checkTypeF {{fl}} ctx (unType t) (sortType (typeSort t))
-  (_,_) t <$> (TyAnn wt <$> checkTypeF {{fl}} ctx u t)
+  (_,_) t <$> (TyAnn dl wt <$> checkTypeF {{fl}} ctx u t)
 {-# COMPILE AGDA2HS inferTypeF #-}
 
 -- | Public top-level entry points (pulling `Fuel` from `TCEnv`).

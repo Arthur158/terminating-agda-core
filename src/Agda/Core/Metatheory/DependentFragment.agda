@@ -62,7 +62,7 @@ data Synth where
   pi : ∀ {Γ : Context α} {q x a} {b : Type (α ▸ x)} →
     Form Γ a → Form (Γ , x ∶ a) b →
     Synth Γ (TPi q x a b) (sortType (piSort (typeSort a) (typeSort b)))
-  ann : Form Γ a → Check Γ u a → Synth Γ (TAnn u a) a
+  ann : Check Γ (annotationLevel (typeSort a)) levelType → Form Γ a → Check Γ u a → Synth Γ (TAnn u a) a
   app : ∀ {Γ : Context α} {u v s t q x a b} →
     Synth Γ u (El s t) → ReducesTo Γ t (TPi q x a b) →
     Check Γ (TPi q x a b) (sortType s) → Check Γ v a →
@@ -194,7 +194,7 @@ module @0 Solve (rs : Singleton sig) where
   syn (lsuc p) = D.successor (chk p)
   syn (universe p) = D.universe (chk p)
   syn (pi p q) = D.function (chk p) (chk q)
-  syn (ann w t) = D.annotate (chk w) (chk t)
+  syn (ann l w t) = D.annotate (chk l) (chk w) (chk t)
   syn (app f red w t) = D.application (syn f) red (chk w) (chk t)
   syn (let-infer t w d z) = D.binding (syn t) (chk w) (syn d) (chk z)
   syn (family p i) = C.family (args p) (args i)

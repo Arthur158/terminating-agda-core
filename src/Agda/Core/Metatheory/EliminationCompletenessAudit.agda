@@ -68,7 +68,7 @@ opaque
   boxed = TAnn (TRecCon box (TSCons {x = "f"} TLZero TSNil)) box-ty
 
   @0 boxed-ok : Synth CtxEmpty boxed box-ty
-  boxed-ok = ann box-wf (build-record ReducesTo-refl-Rec nil (cons zero-ok nil) (same refl))
+  boxed-ok = ann zero-ok box-wf (build-record ReducesTo-refl-Rec nil (cons zero-ok nil) (same refl))
 
   @0 projected : Synth CtxEmpty (TProj {rn = box} boxed field₀) levelType
   projected = project boxed-ok ReducesTo-refl-Rec box-wf refl
@@ -83,7 +83,7 @@ opaque
   @0 scrut : Term mempty
   scrut = TAnn (TDataCon {d = D} k (TSCons {x = "f"} TLZero TSNil)) dt
   @0 scrut-ok : Synth CtxEmpty scrut dt
-  scrut-ok = ann dt-wf (construct ReducesTo-refl-Data nil (cons zero-ok nil) (same refl))
+  scrut-ok = ann zero-ok dt-wf (construct ReducesTo-refl-Data nil (cons zero-ok nil) (same refl))
 
   -- The motive refers to the index. The selected branch refers to the
   -- constructor field. Both instantiate to level zero along different paths.

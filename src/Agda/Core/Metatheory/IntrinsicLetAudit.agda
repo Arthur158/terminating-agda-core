@@ -122,7 +122,7 @@ opaque
 
   @0 annotated : Stable inside (TAnn arg outerTy) outerTy
   annotated = annotate {Γ = inside} {u = arg} {a = outerTy}
-    (λ e → fst e {w = "A"} (inThere inHere))
+    (λ _ → I.zero-level) (λ e → fst e {w = "A"} (inThere inHere))
     (alias {Γ = inside} {w = "A"} (inThere inHere) {TPrimTy PTString} {arg} {levelSort}
       refl refl tt (λ e → fst e {w = "x"} inHere))
 

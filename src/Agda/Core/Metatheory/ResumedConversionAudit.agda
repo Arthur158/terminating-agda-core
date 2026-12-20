@@ -125,7 +125,7 @@ opaque
     {u = TLevel} {v = TAnn TLevel (sortType levelSort)} {a = TLZero}
     CSortRefl tt (link (annR same)) (ready {Γ = Γ} ReducesTo-refl-Level tt)
     (S.derive {Γ = Γ} 1 TyLZero tt)
-    (S.form {Γ = Γ} {a = wrapped} 3 (tt , TyAnn (TyType TyLZero) TyLevel , tt , tt))
+    (S.form {Γ = Γ} {a = wrapped} 3 (tt , TyAnn (TyLSuc TyLZero) (TyType TyLZero) TyLevel , tt , tt , tt))
 
   @0 actual : CtxEmpty ⊢ⁱ TLZero ∶ wrapped
   actual = uniform {Γ = CtxEmpty} empty

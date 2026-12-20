@@ -30,7 +30,7 @@ module Agda.Core.Metatheory.TypedCompletenessAudit
 alias = El levelSort (TAnn TLevel (sortType levelSort))
 
 @0 wf : WfType CtxEmpty alias
-wf = TyAnn (TyType TyLZero) TyLevel
+wf = TyAnn (TyLSuc TyLZero) (TyType TyLZero) TyLevel
 
 @0 base : Certified (TyLevel {Γ = CtxEmpty})
 base = attach TyLevel (sort-formed {s = levelSort} level-kind) 0 tt
@@ -41,7 +41,8 @@ wf-tree =
             (sort-formed {s = sucSort levelSort} (next-kind {s = levelSort} level-kind))
             1 ((TyLevel , tt) , tt)
       n , h = join (TyType {Γ = CtxEmpty} TyLZero) TyLevel w base
-  in attach wf (sort-formed {s = levelSort} level-kind) n h
+  in attach wf (sort-formed {s = levelSort} level-kind) n
+       (((TyLevel , tt) , (TyLevel , tt) , tt) , h)
 
 @0 cv : CtxEmpty ⊢ levelType ≅ᵀ alias
 cv = CType CSortRefl (CTRedR (evalC-reduces (EvCAnn EvCLevel)) CTRefl)
@@ -60,7 +61,8 @@ unequal = refl
   (runTCM (checkType CtxEmpty TLZero alias) (MkTCEnv rs fl) ≡ Right e) × Certified e)
 checks rs = Complete.check-stored rs empty ref tt tree
   (level (evalC-reduces EvCLevel) (evalC-reduces (EvCAnn EvCLevel)) , tt)
-  (tt , tt) (same refl , (same refl , (same refl , tt)) , (same refl , tt))
+  (tt , tt , tt) (same refl , (same refl , (same refl , tt)) ,
+    (same refl , (same refl , tt)) , (same refl , tt))
 
 -- Inference skips the outer casts and checks formation of Level.
 @0 infers : (rs : Singleton sig) → Σ[ n ∈ Fuel ] (∀ fl → n ≤F fl →
