@@ -3,6 +3,7 @@
 -- Reflection-side visibility metadata and visibility-aware unquoting.
 -- Preserves `visible` vs `hidden` binder and argument structure without
 -- modifying `Agda.Core.Raw` or the Core kernel.
+open import Agda.Primitive using (Level; lzero; lsuc; _⊔_)
 import Agda.Builtin.Reflection as R
 open import Agda.Builtin.String using (primStringFromList)
 open import Agda.Core.Prelude
@@ -194,7 +195,19 @@ module Rebuild (prefix : Nat → Nat) where
       rCod ← unquoteWithVis uEnv vEnv (vAtom ∷ ctx) vAtom cod
       Right (R.pi (R.arg (R.arg-info R.visible (R.modality R.relevant (unquoteQty q))) rDom)
                   (R.abs (primStringFromList "_") rCod))
+    unquoteWithVis _ _ _ _ RLevel = Right (R.def (quote Level) [])
+    unquoteWithVis _ _ _ _ RLZero = Right (R.def (quote lzero) [])
+    unquoteWithVis uEnv vEnv ctx _ (RLSuc l) =
+      (λ rl → R.def (quote lsuc) (visArg vis rl ∷ [])) <$> unquoteWithVis uEnv vEnv ctx vAtom l
+    unquoteWithVis uEnv vEnv ctx _ (RLMax a b) =
+      (λ ra rb → R.def (quote _⊔_) (visArg vis ra ∷ visArg vis rb ∷ []))
+        <$> unquoteWithVis uEnv vEnv ctx vAtom a <*> unquoteWithVis uEnv vEnv ctx vAtom b
     unquoteWithVis _ _ _ _ (RSort (RSTyp RLZero)) = Right (R.agda-sort (R.lit zero))
+    unquoteWithVis uEnv vEnv ctx _ (RSort (RSTyp l)) =
+      (λ rl → R.agda-sort (R.set rl)) <$> unquoteWithVis uEnv vEnv ctx vAtom l
+    unquoteWithVis uEnv vEnv ctx _ (RSort (RSProp l)) =
+      (λ rl → R.agda-sort (R.prop rl)) <$> unquoteWithVis uEnv vEnv ctx vAtom l
+    unquoteWithVis _ _ _ _ (RSort (RSInf n))      = Right (R.agda-sort (R.inf n))
     unquoteWithVis _ _ _ _ (RLit (LChar c))       = Right (R.lit (R.char c))
     unquoteWithVis _ _ _ _ (RLit (LString s))     = Right (R.lit (R.string (primStringFromList s)))
     unquoteWithVis _ _ _ _ _                      = Left "MetaAgda.unquoteWithVis: unsupported RawTerm constructor"

@@ -21,6 +21,7 @@ import Agda.Builtin.Reflection as R
 open import Agda.Builtin.String using (primStringToList; primStringFromList)
 open import Agda.Builtin.Float using (primShowFloat)
 open import Agda.Builtin.Word using (primWord64ToNat)
+open import Agda.Primitive using (Level; lzero; lsuc; _⊔_)
 open import Agda.Core.Prelude
 open import Agda.Core.Name
 open import Agda.Core.Raw
@@ -89,6 +90,15 @@ quoteLit _            = Left "MetaAgda.quoteLit: unsupported literal (nat/name/m
 projectionInput : RawTerm → RawTerm
 projectionInput t@(RRecCon r _) = RAnn t (REl (RSTyp RLZero) (RRec r []))
 projectionInput t = t
+
+-- Universe primitives are translated directly into Core level/sort syntax
+-- and never registered as user-defined dependencies.
+isUniversePrim : R.Name → Bool
+isUniversePrim n =
+  R.primQNameEquality n (quote Level)
+  || R.primQNameEquality n (quote lzero)
+  || R.primQNameEquality n (quote lsuc)
+  || R.primQNameEquality n (quote _⊔_)
 
 -- A discovered application has a known parameter prefix. Keep the
 -- remaining terms as indices even when some indices are variables.
@@ -173,11 +183,45 @@ module QuoteWith (parameterCount : Nat → Nat)
   ...     | Nothing =
             Left ("MetaAgda.reflectTerm: unknown definition " ++ primStringToList (R.primShowQName f))
 
+  checkVisibleRel : R.ArgInfo → Either String ⊤
+  checkVisibleRel (R.arg-info R.visible (R.modality R.relevant _)) = Right tt
+  checkVisibleRel (R.arg-info R.hidden _)                          = Left "MetaAgda.reflectTerm: expected visible level operand"
+  checkVisibleRel (R.arg-info R.instance′ _)                       = Left "MetaAgda.reflectTerm: unsupported instance argument"
+  checkVisibleRel (R.arg-info R.visible (R.modality R.irrelevant _)) = Left "MetaAgda.reflectTerm: unsupported irrelevant argument"
+
+  reflectDefOrPrim : QuoteEnv → R.Name → List (R.Arg R.Term) → Either String RawTerm
+  reflectDefOrPrim env f args with R.primQNameEquality f (quote Level)
+  ... | True with args
+  ...   | [] = Right RLevel
+  ...   | _  = Left "MetaAgda.reflectTerm: Level applied to arguments"
+  reflectDefOrPrim env f args | False with R.primQNameEquality f (quote lzero)
+  ... | True with args
+  ...   | [] = Right RLZero
+  ...   | _  = Left "MetaAgda.reflectTerm: lzero applied to arguments"
+  reflectDefOrPrim env f args | False | False with R.primQNameEquality f (quote lsuc)
+  ... | True with args
+  ...   | R.arg info a ∷ [] = do
+          _  ← checkVisibleRel info
+          ra ← reflectTerm env a
+          Right (RLSuc ra)
+  ...   | _ = Left "MetaAgda.reflectTerm: lsuc expects exactly one argument"
+  reflectDefOrPrim env f args | False | False | False with R.primQNameEquality f (quote _⊔_)
+  ... | True with args
+  ...   | R.arg info1 a ∷ R.arg info2 b ∷ [] = do
+          _  ← checkVisibleRel info1
+          _  ← checkVisibleRel info2
+          ra ← reflectTerm env a
+          rb ← reflectTerm env b
+          Right (RLMax ra rb)
+  ...   | _ = Left "MetaAgda.reflectTerm: _⊔_ expects exactly two arguments"
+  reflectDefOrPrim env f args | False | False | False | False =
+    reflectDefLookup env f args (lookupQName f (qeDefs env))
+
   reflectTerm env (R.var x args) = do
     rargs ← reflectArgs env args
     Right (foldRawApps (RVar x) rargs)
   reflectTerm env (R.con c args) = reflectConLookup env c args (lookupQName c (qeCons env))
-  reflectTerm env (R.def f args) = reflectDefLookup env f args (lookupQName f (qeDefs env))
+  reflectTerm env (R.def f args) = reflectDefOrPrim env f args
   reflectTerm env (R.lam v (R.abs _ body)) = do
     _ ← checkVis v
     RLam <$> reflectTerm env body
@@ -477,6 +521,15 @@ unquoteRawTerm env (RApp f a) = do
     (R.def n args) → Right (R.def n (args ++ (vArg ra ∷ [])))
     (R.con c args) → Right (R.con c (args ++ (vArg ra ∷ [])))
     _              → Left "MetaAgda.unquoteRawTerm: non-neutral RApp head"
+unquoteRawTerm _ RLevel = Right (R.def (quote Level) [])
+unquoteRawTerm _ RLZero = Right (R.def (quote lzero) [])
+unquoteRawTerm env (RLSuc l) = (λ rl → R.def (quote lsuc) (vArg rl ∷ [])) <$> unquoteRawTerm env l
+unquoteRawTerm env (RLMax a b) =
+  (λ ra rb → R.def (quote _⊔_) (vArg ra ∷ vArg rb ∷ [])) <$> unquoteRawTerm env a <*> unquoteRawTerm env b
+unquoteRawTerm _ (RSort (RSTyp RLZero)) = Right (R.agda-sort (R.lit zero))
+unquoteRawTerm env (RSort (RSTyp l)) = (λ rl → R.agda-sort (R.set rl)) <$> unquoteRawTerm env l
+unquoteRawTerm env (RSort (RSProp l)) = (λ rl → R.agda-sort (R.prop rl)) <$> unquoteRawTerm env l
+unquoteRawTerm _ (RSort (RSInf n)) = Right (R.agda-sort (R.inf n))
 unquoteRawTerm _ (RLit (LChar c))   = Right (R.lit (R.char c))
 unquoteRawTerm _ (RLit (LString s)) = Right (R.lit (R.string (primStringFromList s)))
 unquoteRawTerm _ _                  = Left "MetaAgda.unquoteRawTerm: unsupported RawTerm constructor"
