@@ -10,6 +10,7 @@ open import Agda.Core.TCM.Instances
 open import Agda.Core.Checkers.TypeCheck
 open import Agda.Core.Checkers.Converter using (synEqSort; synEqTerm)
 open import Agda.Core.Metatheory.SimpleFormation
+import Agda.Core.Metatheory.SimpleAccess as A
 import Agda.Core.Metatheory.SimpleValidity as V
 import Agda.Core.Metatheory.CheckPath as P
 
@@ -67,6 +68,13 @@ term (TAnn u a) = ann <$> term u <*> shape a
 term (TLet x u v) = let-in <$> term u <*> term v
 term _ = Nothing
 
+-- Inspect only the free variables of the recognized fragment.
+@0 input : (Γ : Context α) (u : Term α) → Maybe (A.Input Γ u)
+input Γ u = do
+  h ← term u
+  r ← A.scan {P = A.Entry Γ} (λ i → shape (lookupVar Γ i)) h
+  Just (h , r)
+
 @0 Inferred : TCEnv → (Γ : Context α) → Term α → Set
 Inferred ρ Γ u = Σ[ r ∈ (Σ[ a ∈ Type _ ] Γ ⊢ u ∶ a) ]
   ((runTCM (inferType Γ u) ρ ≡ Right r) × V.Result r)
@@ -80,21 +88,21 @@ private
   enrich (Right x) f = Right (x , f refl)
 
   @0 check-known : (ρ : TCEnv) (Γ : Context α) (u : Term α) (a : Type α) →
-    Local Γ → Fragment u → Simple a → Either TCError (P.Accepted ρ Γ u a)
-  check-known ρ Γ u a g h p =
-    enrich (runTCM (checkType Γ u a) ρ) (λ eq → eq , V.checked ρ g h p eq)
+    A.Input Γ u → Simple a → Either TCError (P.Accepted ρ Γ u a)
+  check-known ρ Γ u a h p =
+    enrich (runTCM (checkType Γ u a) ρ) (λ eq → eq , V.checked-input ρ h p eq)
 
   @0 infer-known : (ρ : TCEnv) (Γ : Context α) (u : Term α) →
-    Local Γ → Fragment u → Either TCError (Inferred ρ Γ u)
-  infer-known ρ Γ u g h =
-    enrich (runTCM (inferType Γ u) ρ) (λ eq → eq , V.inferred ρ g h eq)
+    A.Input Γ u → Either TCError (Inferred ρ Γ u)
+  infer-known ρ Γ u h =
+    enrich (runTCM (inferType Γ u) ρ) (λ eq → eq , V.inferred-input {Γ = Γ} ρ h eq)
 
 @0 check : (ρ : TCEnv) (Γ : Context α) (u : Term α) (a : Type α) →
   Maybe (Either TCError (P.Accepted ρ Γ u a))
-check ρ Γ u a = check-known ρ Γ u a <$> context Γ <*> term u <*> shape a
+check ρ Γ u a = check-known ρ Γ u a <$> input Γ u <*> shape a
 
 @0 infer : (ρ : TCEnv) (Γ : Context α) (u : Term α) → Maybe (Either TCError (Inferred ρ Γ u))
-infer ρ Γ u = infer-known ρ Γ u <$> context Γ <*> term u
+infer ρ Γ u = infer-known ρ Γ u <$> input Γ u
 
 -- Recognition is complete for the stated syntax, independently of
 -- whether type checking will succeed.
@@ -141,6 +149,10 @@ term-ok (app h k) rewrite term-ok h | term-ok k = refl
 term-ok (ann h p) rewrite term-ok h | shape-ok p = refl
 term-ok (let-in h k) rewrite term-ok h | term-ok k = refl
 
+@0 input-ok : ∀ {Γ : Context α} {u} (p : A.Input Γ u) → input Γ u ≡ Just p
+input-ok {Γ = Γ} (h , r) rewrite term-ok h
+  | A.scan-ok {P = A.Entry Γ} {f = λ i → shape (lookupVar Γ i)} (λ _ → shape-ok) h r = refl
+
 -- Drop only the extra evidence. This preserves even the checker error
 -- or the exact derivation, with the original budget and environment.
 @0 project : ∀ {A : Set} {B : @0 A → Set} →
@@ -155,12 +167,20 @@ private
   project-enrich (Left _) f = refl
   project-enrich (Right _) f = refl
 
+@0 check-input-exact : ∀ {Γ : Context α} {u a} (ρ : TCEnv) → A.Input Γ u → Simple a →
+  project (check ρ Γ u a) ≡ Just (runTCM (checkType Γ u a) ρ)
+check-input-exact {Γ = Γ} {u} {a} ρ h p rewrite input-ok {Γ = Γ} h | shape-ok p
+  = project-enrich (runTCM (checkType Γ u a) ρ) (λ eq → eq , V.checked-input ρ h p eq)
+
+@0 infer-input-exact : ∀ {Γ : Context α} {u} (ρ : TCEnv) → A.Input Γ u →
+  project (infer ρ Γ u) ≡ Just (runTCM (inferType Γ u) ρ)
+infer-input-exact {Γ = Γ} {u} ρ h rewrite input-ok {Γ = Γ} h
+  = project-enrich (runTCM (inferType Γ u) ρ) (λ eq → eq , V.inferred-input {Γ = Γ} ρ h eq)
+
 @0 check-exact : ∀ {Γ : Context α} {u a} (ρ : TCEnv) → Local Γ → Fragment u → Simple a →
   project (check ρ Γ u a) ≡ Just (runTCM (checkType Γ u a) ρ)
-check-exact {Γ = Γ} {u} {a} ρ g h p rewrite context-ok g | term-ok h | shape-ok p
-  = project-enrich (runTCM (checkType Γ u a) ρ) (λ eq → eq , V.checked ρ g h p eq)
+check-exact {Γ = Γ} ρ g h = check-input-exact {Γ = Γ} ρ (A.local-input g h)
 
 @0 infer-exact : ∀ {Γ : Context α} {u} (ρ : TCEnv) → Local Γ → Fragment u →
   project (infer ρ Γ u) ≡ Just (runTCM (inferType Γ u) ρ)
-infer-exact {Γ = Γ} {u} ρ g h rewrite context-ok g | term-ok h
-  = project-enrich (runTCM (inferType Γ u) ρ) (λ eq → eq , V.inferred ρ g h eq)
+infer-exact {Γ = Γ} ρ g h = infer-input-exact {Γ = Γ} ρ (A.local-input g h)
