@@ -74,6 +74,12 @@ Allowed additions are `tools/check_reflection_ci.py` and `tools/test_check_refle
 
 Run `python3 tools/test_check_reflection_ci.py` and `python3 tools/check_reflection_ci.py .`. Report failures without editing CI.
 
+## D07 · Summarize bounded proof checks
+
+Allowed additions are `tools/summarize_proof_logs.py` and `tools/test_summarize_proof_logs.py`. Accept a directory of saved logs as the first argument. Read top-level `*.log` files ending in the timing format `max RSS 844248 KiB, elapsed 8.75 s`. Output one TSV row per filename with peak KiB, elapsed seconds and observed status. Distinguish heap exhaustion, a reported nonzero exit, a timing line with no reported failure, and missing timing data. A log alone cannot certify that a module checked. Read incrementally and never run Agda.
+
+Run `python3 tools/test_summarize_proof_logs.py`. Include fixtures for all four outcomes, a filename with spaces, a large diagnostic, and deterministic ordering. Have the test invoke the script on the temporary fixture directory only.
+
 ## Review before merging
 
 Check that the diff contains only the two allowed additions, including any untracked files. Repeat the fixture tests. An inventory or a passing import check cannot establish that theorem premises are satisfiable. Keep changes to theorem statements, proof assumptions, conversion rules, termination measures, extraction and acceptance criteria out of this queue.

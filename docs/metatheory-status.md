@@ -256,6 +256,18 @@ For every expression a in that grammar and every k, `covers` proves that recogni
 
 [FieldSearchAudit](../src/Agda/Core/Metatheory/FieldSearchAudit.agda) checks nested branch choices producing 0 and 7 on input 7. A branch adding two steps to grow gives 5 on input 3. The audit also covers an annotated identity application, a renamed binder, both search budgets, and an ill-typed dead branch. Additional tests cover grow applied to 1, an annotated let under a successor, and two nested predecessor cases. The latter computes max(n − 2, 0) for every n.
 
+### Certified unary calls
+
+[FiniteCases](../src/Agda/Core/Metatheory/FiniteCases.agda) now supports a table indexed by scoped definition names. Each entry must take any finite input from the chosen datatype to a finite output of that same datatype, with evidence for the actual Core application. An entry can change depth. The recognizer checks the argument recursively and requires an entry at each named call. Closure under substitution, recognition completeness for this syntax and eventual matrix certification carry over. Existing clients use an empty table by default.
+
+[CallTableExtension](../src/Agda/Core/Metatheory/CallTableExtension.agda) proves that extending the set of registered names preserves successful recognition, including calls inside branches and constructor fields. On any shared expression and finite environment two tables give the same depth, even when neither table includes the other. The proof uses evaluation determinism and uniqueness of constructor depth.
+
+[CertifiedNumericCalls](../src/Agda/Core/Metatheory/CertifiedNumericCalls.agda) checks a separate signature containing recursive double and identity. The proof registers double by induction on finite input evidence. For every n, the recognized expression double(suc(double(n))) has depth 4n + 2. At 3 it gives 14. The empty table rejects the same expression. The populated table also rejects double(identity(3)) even though it typechecks.
+
+[DeriveCallTable](../src/Agda/Core/Metatheory/DeriveCallTable.agda) reads a stored lambda and checks its body against the previous table. If the check succeeds, closing the body with any finite input and replaying definition unfolding and beta reduction supplies the new entry. Every round preserves the previous entries. One round recovers identity, so double(identity(3)) now computes 6. Starting from an empty table, two rounds still leave recursive double unavailable. It needs the independent induction proof.
+
+The tree field recognizer takes an optional table for its own signature. The branching fixture retains its original definitions and empty table. The arithmetic example exercises the common finite-expression machinery separately. Turning arbitrary successful signature checks into table entries remains open.
+
 ### Accessibility for arbitrary graph paths
 
 [GraphTermination](../src/Agda/Core/Metatheory/GraphTermination.agda) proves `Certified.accessible` and `Certified.no-run`. Let a finite graph have correctly sized rows, pass `isClosedGraph` and pass `isTerminatingGraph`. Assign each operational state a function name and a vector over a well-founded size domain. If every transition satisfies some graph edge between the corresponding names, every state is accessible. There is no prescribed coordinate or bound on the number of steps between decreases of a particular argument.
@@ -670,7 +682,10 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `FiniteInputs.agda` | 121 | Structural finiteness and eventual matrix certification for a call-free fragment |
 | `ConstructorRankAudit.agda` | 136 | Nested reconstruction, automated case replay and fragment boundaries |
 | `FiniteCalls.agda` | 49 | Derive direct call support from a finite-data frame |
-| `FiniteCases.agda` | 225 | Homogeneous case expressions, branch lookup and finite substitutions |
+| `DeriveCallTable.agda` | 49 | Staged synthesis from unary lambda bodies and retention of earlier entries |
+| `CallTableExtension.agda` | 59 | Recognition under table extension and depth agreement |
+| `CertifiedNumericCalls.agda` | 148 | Checked recursive doubling, nested calls and missing entries |
+| `FiniteCases.agda` | 256 | Homogeneous case expressions, branch lookup and finite substitutions |
 | `UnaryTermination.agda` | 288 | Shared body traversal and unary group certification |
 | `BinaryTermination.agda` | 162 | Binary group certification using both argument heights |
 | `FamilyShapes.agda` | 211 | Uniform datatype heads and inline case expressions |
@@ -723,8 +738,8 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `ClosedTraceAudit.agda` | 82 | Accessibility and exact execution by recursion on closed observation targets |
 | `SignatureTerminationAudit.agda` | 195 | Branching example using the graph stored in the full certificate |
 | `FieldSearch.agda` | 102 | Proof-producing exposure, depth stability and bounded route characterization |
-| `NumericFieldArguments.agda` | 43 | Exact grow ranks from finite natural expressions |
-| `TreeFieldSearch.agda` | 150 | Lambda body analysis, checked certification and height agreement |
+| `NumericFieldArguments.agda` | 48 | Exact grow ranks from finite natural expressions |
+| `TreeFieldSearch.agda` | 155 | Lambda body analysis, checked certification and height agreement |
 | `FieldSearchAudit.agda` | 159 | Nested selections, shifted heights and negative controls |
 | `FieldObservations.agda` | 55 | Rank observations under pending arguments |
 | `TreeFieldAudit.agda` | 107 | Finite chain witnesses and open call measurements |
