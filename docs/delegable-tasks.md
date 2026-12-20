@@ -83,3 +83,12 @@ Run `python3 tools/test_summarize_proof_logs.py`. Include fixtures for all four 
 ## Review before merging
 
 Check that the diff contains only the two allowed additions, including any untracked files. Repeat the fixture tests. An inventory or a passing import check cannot establish that theorem premises are satisfiable. Keep changes to theorem statements, proof assumptions, conversion rules, termination measures, extraction and acceptance criteria out of this queue.
+
+## R01 · Reflection batch composition audit
+
+This independent Agda task has its own instructions. Work from revision `1f73343` in a separate worktree and branch. Add only `src/Agda/Core/Reflection/BatchCompositionAudit.agda`. Use [BatchAudit](../src/Agda/Core/Reflection/BatchAudit.agda) and [Batch](../src/Agda/Core/Reflection/Batch.agda) as references.
+
+1. For a concrete dependency chain, compose two different constant rewrites of the same slot. Prove the result in each order and show that the results differ.
+2. Repeat on disjoint slots and establish that the outputs agree in both orders.
+3. Exercise `recheckAll` and `Group.compareAll` on the examples. Include a rejected out-of-scope reference.
+4. Run `scripts/agda-limited -i src src/Agda/Core/Reflection/BatchCompositionAudit.agda`. Report the command result and local commit. No postulates, holes, shared file edits or pushes. Report unexpected behavior before changing any implementation.
