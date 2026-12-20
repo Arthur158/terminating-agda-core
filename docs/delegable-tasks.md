@@ -92,3 +92,28 @@ This independent Agda task has its own instructions. Work from revision `1f73343
 2. Repeat on disjoint slots and establish that the outputs agree in both orders.
 3. Exercise `recheckAll` and `Group.compareAll` on the examples. Include a rejected out-of-scope reference.
 4. Run `scripts/agda-limited -i src src/Agda/Core/Reflection/BatchCompositionAudit.agda`. Report the command result and local commit. No postulates, holes, shared file edits or pushes. Report unexpected behavior before changing any implementation.
+
+## R02 · Verified reflection pipelines
+
+Build a reusable Agda library for composing and checking arbitrarily many reflection passes. Work in a separate worktree and branch of the fork from `abe31b2` or its documentation-only successor. Keep the existing reflection implementation unchanged. Read [Batch](../src/Agda/Core/Reflection/Batch.agda), [Checked](../src/Agda/Core/Reflection/Checked.agda), [Install](../src/Agda/Core/Reflection/Install.agda) and [the composition audit](../src/Agda/Core/Reflection/BatchCompositionAudit.agda). The Python task instructions above apply only to D tasks.
+
+Add only the following files under `src/Agda/Core/Reflection/` and one guide at `docs/reflection-pipelines.md`. Make separate local commits for the laws, checker, and audited examples with guide.
+
+### 1. BatchLaws.agda
+
+- Prove fusion for arbitrary passes and signatures. Start with `runFrom` at any starting slot and derive `transform (thenPass f g) s ≡ transform g (transform f s)`.
+- Prove identity, associativity, same-slot composition and commutation of edits at unequal slots. State laws pointwise or on transformed signatures so they require no function extensionality.
+- Define sequential execution and fusion of a list of passes. Prove agreement on every raw signature, including the empty pipeline. Derive preservation of the declaration interface using `preserves`.
+
+### 2. CheckedPipeline.agda
+
+- Build a checker using `verify` on the input and each successive signature at one fuel budget. Stop on the first failure. Distinguish invalid input from a failed pass and report the zero-based pass index and original diagnostic.
+- Define an indexed certificate tying every intermediate `Accepted` proof to its actual prefix. From success, recover acceptance for any prefix and construct a `Batch p fl (fuse passes)` from the endpoints and fusion law, without rerunning the checker.
+- Prove that a reported pass failure identifies an actual failing `verify` call with accepted earlier prefixes. Also prove success when all prefixes, including the source, verify. State these results about computed calls. Do not assume a global checker completeness theorem or equality of proof objects.
+
+### 3. CheckedPipelineAudit.agda and guide
+
+- Exercise an empty pipeline, a multi-step success that edits multiple definitions, and an invalid source. Check exact failure positions for an invalid first pass and a later invalid pass.
+- Include a pipeline that introduces an out-of-scope reference and overwrites it with a valid body at the same slot. Prove that final-only `recheckAll` succeeds and the pipeline rejects at the earlier step.
+- Use the derived `Batch` with `Group.compareAll` and `installAll` on a successful example. Prove an observable result for the installed root. Document the API, failure indexing, the cost of checking each prefix, and the limits of source-environment comparison. Do not claim general semantic preservation.
+- From the worktree root, run `scripts/agda-limited -i src src/Agda/Core/Reflection/CheckedPipelineAudit.agda` with both new library modules imported. Run `git diff --check abe31b2 HEAD`. Report commit IDs, theorem signatures, test results and outstanding limitations. No holes, postulates, unsafe pragmas, shared file edits, pushes or changes to the kernel. If a foundation issue arises, report the smallest reproducer and stop before changing shared code.

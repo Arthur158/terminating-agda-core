@@ -57,6 +57,8 @@ Supply one fresh name per function in `ueDefs (backward parity)` order. Installa
 
 [BatchAudit](../src/Agda/Core/Reflection/BatchAudit.agda) changes a helper and observes the effect at the root. Both programs type-check. [Group.compareAll](../src/Agda/Core/Reflection/Compare.agda) rejects the changed value and accepts two constant folds. Its evidence compares each pair at the declared type in the **source** environment. A proof about evaluation across different signatures would need an additional argument.
 
+[BatchCompositionAudit](../src/Agda/Core/Reflection/BatchCompositionAudit.agda) applies two passes to a three-definition program. On the same slot, a constant rewrite overwrites its predecessor, while wrapping the previous body in a call uses that body. The tested edits to separate slots commute in both orders. All eight transformed programs pass rechecking. Four pass the source-environment comparison and four fail it. A failed comparison alone does not establish semantic inequivalence. Three additional compositions that leave a dangling reference fail rechecking.
+
 ## Parameterized datatypes
 
 [ParameterAudit](../src/Agda/Core/Reflection/ParameterAudit.agda) discovers and installs functions over concrete instances of datatypes with visible type parameters in Set. For example, these clauses are written in reverse constructor order.
