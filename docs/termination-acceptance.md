@@ -37,3 +37,7 @@ The broader goal of strong normalization quantifies over reduction sequences. A 
 [LetReplay](../src/Agda/Core/Metatheory/LetReplay.agda) tries the original fetch first. If a nullary definition starts with a let, the fallback substitutes the binding into the body, spending fuel on each leading let. It checks the resulting term under the original caller and graph. The proof transports evaluation back across each let using `local-let`. It produces the same `Total` as before. Substitution can duplicate terms or change guard positions, so success remains conditional.
 
 `Unused.recovered` certifies the missed signature automatically. `LevelResult.still-rejected` confirms the fallback preserves the result restriction. Both checks are proof-side only.
+
+## Higher-order tree fields
+
+The [computed field proof](metatheory-status.md#computed-function-fields) applies to the branching tree signature. For a supplied field contract it derives call accessibility, an exact evaluation and the count of recursive consumer calls. Production checking verifies the open recursive call and two concrete applications. Acceptance alone does not yet construct the field contract. A next test is to synthesize evidence for nested lets and cases from certified primitives, keeping unsupported fields explicit.

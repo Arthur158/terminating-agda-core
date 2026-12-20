@@ -234,6 +234,16 @@ The theorem `no-uniform-rank` rules out a single map from closed tree terms to n
 
 For a fixed positive path length, `Blocks.Tracked.accessible` also permits individual edges with no strict entry. Every path of that length must supply a satisfied graph path whose product decreases the tracked argument. [MatrixAudit](../src/Agda/Core/Metatheory/MatrixAudit.agda) uses the original natural-number API to justify alternating weak and strict calls. Both orders of the two-edge product give strict descent.
 
+### Computed function fields
+
+[FieldObservations](../src/Agda/Core/Metatheory/FieldObservations.agda) defines the rank of a field applied to pending arguments by evaluating the application and ranking the exposed value. A field contract requires every ranked observation to descend and every designated input to produce an observation of the specified rank. Two-way preservation of evaluation transports both obligations under pending arguments.
+
+[TreeFieldAudit](../src/Agda/Core/Metatheory/TreeFieldAudit.agda) instantiates the contract for a field returning a finite chain of height h(n) on numeral n. [FieldExecution](../src/Agda/Core/Metatheory/FieldExecution.agda) reuses the production certificate for the open call. Selection descends from the limit rank to h(n), then each step removes one constructor. Every path from this start to a terminal state has length h(n) + 1.
+
+[ConsumerTrace](../src/Agda/Core/Metatheory/ConsumerTrace.agda) records the constructors exposed by evaluation independently of the graph. The proof of `path` uses determinism at each constructor to recover an edge from the trace. The proof of `sound` builds an exact Core evaluation with h(n) output successors. The count excludes evaluation inside the field and the initial invocation.
+
+[ComputedFieldAudit](../src/Agda/Core/Metatheory/ComputedFieldAudit.agda) transports evidence through a let and through a case with two possibly different height functions. The production type checker accepts both examples at selector 2. Selecting the constant field yields 0 in one recursive transition. Selecting the let-bound grow function yields 2 in three. The constant field descends strictly yet cannot satisfy the identity height specification.
+
 ### Accessibility for arbitrary graph paths
 
 [GraphTermination](../src/Agda/Core/Metatheory/GraphTermination.agda) proves `Certified.accessible` and `Certified.no-run`. Let a finite graph have correctly sized rows, pass `isClosedGraph` and pass `isTerminatingGraph`. Assign each operational state a function name and a vector over a well-founded size domain. If every transition satisfies some graph edge between the corresponding names, every state is accessible. There is no prescribed coordinate or bound on the number of steps between decreases of a particular argument.
@@ -700,6 +710,11 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `SpineAudit.agda` | 115 | Checked branch, argument order and fallback regressions |
 | `ClosedTraceAudit.agda` | 82 | Accessibility and exact execution by recursion on closed observation targets |
 | `SignatureTerminationAudit.agda` | 195 | Branching example using the graph stored in the full certificate |
+| `FieldObservations.agda` | 55 | Rank observations under pending arguments |
+| `TreeFieldAudit.agda` | 107 | Finite chain witnesses and open call measurements |
+| `FieldExecution.agda` | 95 | Field selection, accessibility and exact path length |
+| `ConsumerTrace.agda` | 112 | Constructor traces, exact results and path reconstruction |
+| `ComputedFieldAudit.agda` | 138 | Let and case fields with distinct checked costs |
 | `BranchingRankAudit.agda` | 437 | Unbounded branching, measured execution and exact level computation |
 | `ArithmeticAudit.agda` | 134 | Arithmetic universe acceptance and rejection examples |
 | `ConversionFragment.agda` | 255 | Fuel stability and concrete solver for covered type comparisons |
