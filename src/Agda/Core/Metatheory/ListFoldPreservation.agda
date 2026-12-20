@@ -15,8 +15,8 @@ open import Agda.Core.Metatheory.SizeDomain using (natural; Access; no-chain)
 open import Agda.Core.Metatheory.OptimizePassesCorrectness using (≤ℕ-refl; z≤n; s≤s)
 open import Agda.Core.Metatheory.CoreSyntaxAlgebra using (substType-comp)
 open import Agda.Core.Metatheory.CoreSubjectReduction using (substType-SNil-id)
-open import Agda.Core.Metatheory.ErasureCorrectness using (EvalC)
-open import Agda.Core.Metatheory.SpineReplay using (Same; compose; equal; open-case)
+open import Agda.Core.Metatheory.ErasureCorrectness using (EvalC; EvCDataCon)
+open import Agda.Core.Metatheory.SpineReplay using (Same; backward; compose; equal; open-case)
 import Agda.Core.Metatheory.FoldUpdate as U
 import Agda.Core.Metatheory.CheckedReduction as SR
 import Agda.Core.Metatheory.SignatureTermination as ST
@@ -193,6 +193,126 @@ module Checked {{@0 sig : Signature}} (fl : Fuel) (s : SC.Scoped.WfFullSignature
     @0 preserve : ∀ {k n xs} → SR.Preserved n A → Items xs k →
       SR.Preserved (call n xs) A
     preserve {k} {n} {xs} p ts = Rec.prove access step k (args n xs p ts)
+    -- A preserved term can be passed as a seed. Its finite spine also
+    -- permits it to be consumed as the structural argument.
+    record Finite (t : Term ε) (k : Nat) : Set where
+      constructor finite
+      field
+        kept : SR.Preserved t A
+        items : Items t k
+
+    record Push : Set where
+      constructor push
+      field
+        same-list : A ≡ L
+        adds-cell : ∀ n m → change n m ≡ pair m n
+
+    @0 replay : ∀ {t u k} → CtxEmpty ⊢ t ∶ L → Same t u → Items u k → Items t k
+    replay p sim (stop _ ev) = stop p (backward sim ev)
+    replay p sim (cell _ ev h tail) = cell p (backward sim ev) h tail
+
+    -- Observe the heads without evaluating them. A computed tail is
+    -- traversed through its Items evidence, never by inspecting its syntax.
+    @0 heads : ∀ {xs k} → Items xs k → List (Term ε)
+    heads (stop _ _) = []
+    heads (cell {m = m} _ _ _ ts) = m ∷ heads ts
+
+    @0 replay-heads : ∀ {t u k} (p : CtxEmpty ⊢ t ∶ L) (sim : Same t u)
+      (ts : Items u k) → heads (replay p sim ts) ≡ heads ts
+    replay-heads p sim (stop _ _) = refl
+    replay-heads p sim (cell _ _ _ _) = refl
+
+    @0 reverse-onto : List (Term ε) → List (Term ε) → List (Term ε)
+    reverse-onto [] ys = ys
+    reverse-onto (m ∷ ms) ys = reverse-onto ms (m ∷ ys)
+
+    @0 size : Nat → Nat → Nat
+    size zero j = j
+    size (suc k) j = size k (suc j)
+
+    @0 size-suc : ∀ k j → size k (suc j) ≡ suc (size k j)
+    size-suc zero j = refl
+    size-suc (suc k) j = size-suc k (suc j)
+
+    @0 size-zero : ∀ k → size k zero ≡ k
+    size-zero zero = refl
+    size-zero (suc k) = trans (size-suc k zero) (cong suc (size-zero k))
+
+    module Output (@0 law : Push) where
+      @0 source : ∀ {t} → SR.Preserved t A → CtxEmpty ⊢ t ∶ L
+      source {t} p = transport (λ B → CtxEmpty ⊢ t ∶ B)
+        (Push.same-list law) (SR.Preserved.original p)
+
+      @0 extend : ∀ {n m j} → Finite n j → E m → Finite (change n m) (suc j)
+      extend {n} {m} (finite p ts) h =
+        let q = advance p h
+            ev = backward (equal (Push.adds-cell law n m)) EvCDataCon
+        in finite q (cell (source q) ev h ts)
+
+      @0 accumulate : ∀ {n xs j k} → Finite n j → (ts : Items xs k) →
+        Items (fold ts n) (size k j)
+      accumulate (finite p ns) (stop _ _) = ns
+      accumulate acc (cell _ _ h tail) = accumulate (extend acc h) tail
+
+      @0 produce : ∀ {n xs j k} → Finite n j → Items xs k →
+        Finite (call n xs) (size k j)
+      produce {n} acc ts =
+        let p = preserve (Finite.kept acc) ts
+        in finite p (replay (source p) (simulate ts n) (accumulate acc ts))
+
+      @0 accumulate-heads : ∀ {n xs j k} (acc : Finite n j) (ts : Items xs k) →
+        heads (accumulate acc ts) ≡ reverse-onto (heads ts) (heads (Finite.items acc))
+      accumulate-heads (finite p ns) (stop _ _) = refl
+      accumulate-heads acc (cell _ _ h tail) = accumulate-heads (extend acc h) tail
+
+      @0 produce-heads : ∀ {n xs j k} (acc : Finite n j) (ts : Items xs k) →
+        heads (Finite.items (produce acc ts)) ≡ reverse-onto (heads ts) (heads (Finite.items acc))
+      produce-heads {n} acc ts = trans
+        (replay-heads (source (preserve (Finite.kept acc) ts)) (simulate ts n) (accumulate acc ts))
+        (accumulate-heads acc ts)
+
+      @0 repeat : Nat → Term ε → Term ε
+      repeat zero xs = xs
+      repeat (suc i) xs = call empty (repeat i xs)
+
+      @0 iterations : ∀ {xs k} → Finite empty zero → (i : Nat) → Finite xs k →
+        Finite (repeat i xs) k
+      iterations z zero ts = ts
+      iterations {xs} {k} z (suc i) ts = transport (Finite (repeat (suc i) xs)) (size-zero k)
+        (produce z (Finite.items (iterations z i ts)))
+
+      @0 prepend : ∀ {n m j} → E m → Finite n j → Finite (pair m n) (suc j)
+      prepend {n} {m} h acc = transport (λ t → Finite t _) (Push.adds-cell law n m)
+        (extend acc h)
+
+      -- Only leaves need external evidence. Application nodes reuse the
+      -- inferred output, including when both arguments are computations.
+      module Search (@0 initial : SR.Preserved empty A)
+          (@0 element : (m : Term ε) → Maybe (E m)) where
+        @0 Result : Term ε → Set
+        Result t = Σ[ k ∈ Nat ] Finite t k
+
+        mutual
+          @0 recover : (t : Term ε) → Maybe (Result t)
+          recover (TApp (TApp (TDef g) n) xs) =
+            ifDec (decNamesIn g f) (λ where {{refl}} → do
+              j , acc ← recover n
+              k , ts ← recover xs
+              Just (size k j , produce acc (Finite.items ts))) Nothing
+          recover t@(TDataCon _ us) = scan t us
+          recover _ = Nothing
+
+          @0 scan : ∀ {@0 r} (t : Term ε) → TermS ε r → Maybe (Result t)
+          scan t TSNil = do
+            Erased eq ← synEqTerm t empty
+            Just (zero , transport (λ v → Finite v zero) (sym eq)
+              (finite initial (stop (source initial) EvCDataCon)))
+          scan t (TSCons m (TSCons ms TSNil)) = do
+            Erased eq ← synEqTerm t (pair m ms)
+            h ← element m
+            k , ts ← recover ms
+            Just (suc k , transport (λ v → Finite v (suc k)) (sym eq) (prepend h ts))
+          scan _ _ = Nothing
 
   -- The reader only suggests an update. Reconstruct the entire recursive
   -- arm before accepting it, including the target and the tail argument.
@@ -286,6 +406,8 @@ module Checked {{@0 sig : Signature}} (fl : Fuel) (s : SC.Scoped.WfFullSignature
     field
       acc element rest : Term (scope ◂▸ r)
       vs : Term ε → Term ε → TermS ε r
+      template : TermS U.γ r
+      instantiate : ∀ n m → substTermS (U.env n m) template ≡ vs m n
       acc-law : ∀ n xs m ms → substTerm (extSubst (close n xs) (vs m ms)) acc ≡ n
       element-law : ∀ n xs m ms → substTerm (extSubst (close n xs) (vs m ms)) element ≡ m
       rest-law : ∀ n xs m ms → substTerm (extSubst (close n xs) (vs m ms)) rest ≡ ms
@@ -301,6 +423,7 @@ module Checked {{@0 sig : Signature}} (fl : Fuel) (s : SC.Scoped.WfFullSignature
       { acc = TVar (⟨ "x" ⟩ (inThere (inThere (inThere inHere))))
       ; element = TVar (⟨ a ⟩ (inThere inHere)) ; rest = TVar (⟨ b ⟩ inHere)
       ; vs = λ m ms → TSCons m (TSCons ms TSNil)
+      ; template = TSCons U.item (TSCons U.seed TSNil) ; instantiate = λ _ _ → refl
       ; acc-law = λ _ _ _ _ → refl ; element-law = λ _ _ _ _ → refl
       ; rest-law = λ _ _ _ _ → refl }
 
@@ -478,3 +601,24 @@ module Checked {{@0 sig : Signature}} (fl : Fuel) (s : SC.Scoped.WfFullSignature
       pars ← read-empty (dataParScope d)
       H ← first (instConIndTel (sigCons sig d c) (EmptyLayout.us pars))
       choose H p
+
+    -- Comparing the open expression checks the exact order of the fields.
+    -- A list result type alone cannot justify growth by one cell.
+    @0 detect-push : (H : Type ε) (E : Term ε → Set)
+      (ty : ∀ {m} → E m → CtxEmpty ⊢ m ∶ H)
+      (sel : Maybe (∀ {m} → E m → SR.Preserved m H))
+      (p : Synthesis.Certificate H E ty sel) →
+      Maybe (Run.Push (Synthesis.Certificate.scheme p))
+    detect-push H E ty sel p = do
+      let r = Synthesis.Certificate.parsed p
+          k = Discover.Found.k (Parser.Result.evidence r)
+          c = Parser.Result.cons r
+          con = TDataCon {d = Parser.Result.d r} c
+      Erased eq ← same-type (Parser.Result.A r) (Parser.Result.L r)
+      Erased code ← synEqTerm (Parser.Result.operation r) (con (CellLayout.template k))
+      Just (Run.push eq (λ n m → trans (cong (λ u → U.apply u n m) code)
+        (cong (TDataCon {d = Parser.Result.d r} c) (CellLayout.instantiate k n m))))
+
+    @0 output : (r : Result) → Maybe (Run.Push (scheme r))
+    output (typing-only H p) = detect-push H _ _ _ p
+    output (evaluated H p) = detect-push H _ _ _ p
