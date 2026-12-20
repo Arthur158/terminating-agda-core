@@ -176,6 +176,20 @@ sigLevelIndices second = MkRawSignature [split] [family] []
       (RFunctionDef (RLam (RCase 0 (RVar 0)
         [RBBranch 0 RLZero, second] rawLevelTy)))
 
+-- The first comparison eliminates y after two swaps. A later level
+-- mismatch discards that partial solution, so the body may still use y.
+sigDelayedStuck :: RawBranch -> RawSignature
+sigDelayedStuck branch = MkRawSignature [split] [nat, family] []
+  where
+    natTy = REl s0 (RData 0 [] [])
+    nat = mkData "N" s0 [] []
+      [mkCon "base" [] [], mkCon "next" [natTy] []]
+    family = mkData "D" s0 [] [natTy, rawLevelTy]
+      [mkCon "wrap" [natTy] [RDataCon 0 1 [RVar 0], RLSuc RLZero]]
+    atZero = REl s0 (RData 1 [] [RVar 0, RLZero])
+    split = mkDef "split" (REl s0 (rPi natTy (REl s0 (rPi atZero natTy))))
+      (RFunctionDef (RLam (RLam (RCase 1 (RVar 0) [branch] natTy))))
+
 -- Solve g = y, delete y = y and solve f = next base. The last
 -- equation exposes a conflict only when the last index repeats f.
 sigDelayedConflict :: Bool -> RawSignature
@@ -379,6 +393,9 @@ allTests = introductionTests ++ neutralTests ++ [forgedNeutral] ++
   , expectPassBoth "positive: convertible and stuck level indices" (sigLevelIndices (RBBranch 1 RLZero))
   , expectRejectTier1 "negative T1: stuck level index marked absurd" (sigLevelIndices (RBAbsurd 1))
   , expectRejectTier1 "negative T1: ill-typed body at stuck level index" (sigLevelIndices (RBBranch 1 RLevel))
+  , expectPassBoth "positive: original binder after delayed stuck" (sigDelayedStuck (RBBranch 0 (RVar 2)))
+  , expectRejectTier1 "negative T1: delayed stuck marked absurd" (sigDelayedStuck (RBAbsurd 0))
+  , expectRejectTier1 "negative T1: wrong binder after delayed stuck" (sigDelayedStuck (RBBranch 0 (RVar 1)))
   , expectPassBoth "positive: delayed conflict after variable pair" (sigDelayedConflict False)
   , expectRejectTier1 "negative T1: reachable branch after variable pair" (sigDelayedConflict True)
   , expectPassBoth "positive: 0-field eta Unit record + etaUnit" (sigEtaUnit True)
