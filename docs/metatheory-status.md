@@ -88,6 +88,7 @@ See the [progress tracker](progress.md) for estimates by research area and chang
 | Public checking of arithmetic universes | **Proved** | [ArithmeticChecker](../src/Agda/Core/Metatheory/ArithmeticChecker.agda) | For expressions over zero, successor and maximum, checking `Set u` against `Set (suc v)` succeeds for sufficiently large fuel exactly when the two level expressions have equal values. Existence uses a valid context. |
 | Executable checker | **Raw soundness and eventual certified success on a fragment** | [TypedCheckerCompleteness](../src/Agda/Core/Metatheory/TypedCheckerCompleteness.agda) and [ConversionFragment](../src/Agda/Core/Metatheory/ConversionFragment.agda) | The public theorems use certified bidirectional derivations in valid contexts with covered formation and conversion sites. General conversion completeness remains open. |
 | Recursive checker certificates | **Partial** | [CheckerCoverage](../src/Agda/Core/Metatheory/CheckerCoverage.agda) and [CheckerTransfer](../src/Agda/Core/Metatheory/CheckerTransfer.agda) | Local coverage or a certified bidirectional reference derivation suffices for the corresponding successful calls. |
+| Dependent fragment | **Soundness, synthesis uniqueness and eventual public success** | `DependentFragment.principal`, `sound`, `unique`, `compatible`, `Solve.inference`, `Solve.checking` | Public success requires formation of the result or requested type in the fragment. Conversion compatibility covers non-let heads. |
 | Successful inference across fuel budgets | **Exact type equality for all successful runs** | `InferencePrincipality.agreement`, `CrossFuelAgreement.explain` | Fixed globals, signature, context and term. Checking may construct a different proof. No guarantee of success. |
 | Public inference and checking in one environment | **Exact trace in both directions** | `CheckerAgreement.explain`, `reconstruct`, `public-conversion`, `TraceConversion.image` | Given inference success, checking is equivalent to target formation by the worker plus a trace. Direct endpoint conversion for non-let heads. Nested lets admit transport for safe inner casts. |
 | Open synthesis through eliminations and lets | **Proved for two covered derivations** | `StablePrincipality.unique`, `formation`, `infer-check-agree` | Stable joins on major premises, exact let types. Final comparison needs matching sorts and joins to synthesis. |
@@ -122,6 +123,22 @@ The [certificate](../src/Agda/Core/Metatheory/ErasureCertificate.agda) covers ev
 The former closed counterexample relied on treating a defined identity `idP : P → P` as stuck. This let raw conversion compare `idP (D yes)` with `idP (D no)` by proof irrelevance, even though neither argument inhabits `P`. Unfolding exposes the distinct indices. The rules now require evidence that a neutral variable has no let binding and a neutral global has no body. The checker and independent verifier enforce both conditions. [BranchAudit.agda](../src/Agda/Core/Metatheory/BranchAudit.agda) proves `wrong-index-impossible` for the checked example signature. Every typing of `wrap yes` retains an index reducing to `yes`, even across arbitrary conversion chains.
 
 ---
+
+### Eventual success for dependent terms
+
+[DependentFragment](../src/Agda/Core/Metatheory/DependentFragment.agda) defines mutually inductive synthesis and checking rules without a premise that the checker succeeds. The rules cover variables, levels, universes, dependent functions, annotations, applications, lambda checking and both modes of let. A certified leaf can import the previous bidirectional fragment with a valid context and local conversion witnesses.
+
+The application rule requires a reduction exposing the function type, a check of that type at its sort, and a checked argument. Its result uses the actual argument in the dependent codomain. A lambda checks the renamed codomain in the extended context. A let checks its body against a weakened target, while inference synthesizes the body type and substitutes the bound term. Conversion uses `ConversionFragment.Fragment` and sort comparison uses `LevelComparison.SortPath`.
+
+[DependentCompleteness](../src/Agda/Core/Metatheory/DependentCompleteness.agda) combines thresholds by taking maxima and reserving fuel for the parent call. Worker recursion and evaluation budgets may independently exceed the threshold. For public checking, the result or requested type must also have a formation derivation. Every greater budget then succeeds. The proof does not show that success below the threshold persists or that all declarative programs have fragment derivations.
+
+The worker proofs yield ordinary typing derivations and uniqueness of synthesized types even without the public formation premise. For non-let heads, synthesis and checking in the fragment entail a conversion between the two types. The [audit](../src/Agda/Core/Metatheory/DependentCompletenessAudit.agda) proves both public calls succeed for all independent budgets of at least 11 on
+
+```agda
+let f = (λ k → Set k : (l : Level) → Set (lsuc l)) in f lzero
+```
+
+The example checks renaming from l to k. The synthesized result is Set (lsuc lzero). Inference fails at budget 1. The proof supplies a sufficient bound without claiming minimality.
 
 ### Agreement across fuel budgets
 
@@ -816,6 +833,9 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `DeclarativeUnification.agda` | 83 | Substitution-invariant declarative index constraints (`DeclEqTel`) & head conflicts (`DeclConflict`) |
 | `ParallelReduction.agda` | 936 | Unconditional `parRed-weaken`, `parRed-subst`, Takahashi `completeDev`, `parRed-triangle`, `parRed-diamond`, **Church-Rosser `parRed*-confluence`**, `declConflict-subst`, `declTermConflict-not-joinable` |
 | `ConfluenceBridge.agda` | 341 | Unconditional Krivine-machine `step-closed-parRed*`, `reducesTo-closed-parRed*`, `evalC-parRed*`, `reducesTo-parRed*-confluence`, `evalC-parRed*-confluence` |
+| `DependentCompleteness.agda` | 181 | Thresholds for application, renamed lambda, dependent function types, annotations and lets. |
+| `DependentFragment.agda` | 131 | Structural synthesis and checking with soundness, uniqueness and eventual completeness. |
+| `DependentCompletenessAudit.agda` | 118 | Uniform threshold for a dependent let with distinct binder names. |
 | `InferencePrincipality.agda` | 183 | All successful inference runs return principal derivations with a unique result type. |
 | `CrossFuelAgreement.agda` | 118 | Recover checking traces at the independently inferred type. |
 | `CrossFuelAudit.agda` | 62 | Different budgets and a fuel exhaustion control. |
