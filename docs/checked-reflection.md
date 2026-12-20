@@ -59,6 +59,8 @@ Supply one fresh name per function in `ueDefs (backward parity)` order. Installa
 
 [BatchCompositionAudit](../src/Agda/Core/Reflection/BatchCompositionAudit.agda) applies two passes to a three-definition program. On the same slot, a constant rewrite overwrites its predecessor, while wrapping the previous body in a call uses that body. The tested edits to separate slots commute in both orders. All eight transformed programs pass rechecking. Four pass the source-environment comparison and four fail it. A failed comparison alone does not establish semantic inequivalence. Three additional compositions that leave a dangling reference fail rechecking.
 
+For a sequence of edits, [verified reflection pipelines](reflection-pipelines.md) check the source and every intermediate signature. The checker reports the first failing pass by its zero-based index. Use `toBatch` to reuse the endpoint certificates for comparison or installation.
+
 ## Parameterized datatypes
 
 [ParameterAudit](../src/Agda/Core/Reflection/ParameterAudit.agda) discovers and installs functions over concrete instances of datatypes with visible type parameters in Set. For example, these clauses are written in reverse constructor order.

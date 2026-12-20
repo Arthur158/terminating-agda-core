@@ -2,6 +2,7 @@
 
 -- Verified multi-pass reflection pipeline checker with intermediate acceptance
 -- certificates, precise failure reporting, and `Batch` recovery via fusion.
+open import Agda.Builtin.String using (primShowNat; primStringToList)
 open import Agda.Core.Prelude
 open import Agda.Core.Raw
 open import Agda.Core.Reflection.Checked
@@ -49,7 +50,8 @@ data PipelineFailure : Set where
 
 reportPipelineFailure : PipelineFailure → String
 reportPipelineFailure (sourceFailed err) = "original signature rejected: " ++ err
-reportPipelineFailure (passFailed _ err) = "pipeline pass rejected: " ++ err
+reportPipelineFailure (passFailed idx err) =
+  "pipeline pass " ++ primStringToList (primShowNat idx) ++ " rejected: " ++ err
 
 PipelineSucceeded : ∀ {A : Set} → Either PipelineFailure A → Set
 PipelineSucceeded (Left _) = ⊥

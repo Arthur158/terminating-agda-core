@@ -140,6 +140,7 @@ jobs:
             agda -i src src/Agda/Core/Reflection/EvidenceAudit.agda
             agda -i src src/Agda/Core/Reflection/BatchAudit.agda
             agda -i src src/Agda/Core/Reflection/BatchCompositionAudit.agda
+            agda -i src src/Agda/Core/Reflection/CheckedPipelineAudit.agda
             agda -i src src/Agda/Core/Reflection/GroupAudit.agda
             agda -i src src/Agda/Core/Reflection/PolyAudit.agda
             agda -i src src/Agda/Core/Reflection/IndexAudit.agda

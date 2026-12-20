@@ -180,3 +180,12 @@ installed-folded-root-low = refl
 
 installed-changed-root-high : changedRoot ≡ high
 installed-changed-root-high = refl
+
+-- Keep the zero-based index and the verifier's original diagnostic.
+report-index : reportPipelineFailure (passFailed 12 "bad reference") ≡
+               "pipeline pass 12 rejected: bad reference"
+report-index = refl
+
+report-source : reportPipelineFailure (sourceFailed "bad reference") ≡
+                "original signature rejected: bad reference"
+report-source = refl

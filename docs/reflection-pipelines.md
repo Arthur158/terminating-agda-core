@@ -52,8 +52,10 @@ The library consists of two modules and one mechanized audit:
 Failure indices are **zero-based** on the pass list `fs`:
 
 - `sourceFailed err` means the input signature (`stage 0 fs s`) failed before any pass ran.
-- `passFailed 0 err` means `stage 0 fs s` succeeded and the first pass (`fs` element 0) produced an invalid signature at `stage 1 fs s`.
+- `passFailed 0 err` means `stage 0 fs s` succeeded and the first pass (`fs` element 0) produced a signature rejected by the checker at `stage 1 fs s`.
 - In general, `passFailed k err` means prefixes `0, 1, …, k` all passed `verify`, and pass `k` produced a signature `stage (suc k) fs s` that failed `verify` with diagnostic `err`.
+
+`reportPipelineFailure` includes the index and original diagnostic, for example `pipeline pass 2 rejected: bad reference`. A rejection describes this checker run at its chosen fuel budget. Fuel exhaustion can also cause rejection.
 
 Because `checkPipeline` checks every intermediate signature, it is strictly stronger than final-only `recheckAll p fl (fuse fs)`: a pipeline that introduces an ill-scoped or ill-typed intermediate term (such as an out-of-scope `RDef 3`) and later overwrites the same slot with a valid term is **rejected** at the offending pass index by `checkPipeline`, even though `recheckAll` on the fused pass accepts the final signature (demonstrated by `overwriteBad` in `CheckedPipelineAudit.agda`).
 
@@ -79,9 +81,8 @@ Once `cp : CheckedPipeline (whole p) fl fs` is obtained, `b = toBatch cp : Batch
 
 ---
 
-## 5. Limits & Non-Claims
+## 5. Scope of the guarantee
 
-1. **No general semantic preservation**: `CheckedPipeline` certifies **well-formedness / typing** of the source and every intermediate signature at fuel `fl`, not semantic equivalence between the original and transformed programs.
-2. **Limits of `Group.compareAll`**: `Group.compareAll (toBatch cp)` compares each original body `t` against `fuse fs i t` **inside the source signature's environment** (`Batch.before`), not via a bisimulation between the source and target global environments. It only checks local definitional conversion of each slot against the original definitions; a pipeline that changes a helper definition can still typecheck (`checkPipeline` succeeds) while failing `Group.compareAll`, or two mutually-dependent changes that preserve whole-program behavior while changing an individual helper's meaning will be rejected by `Group.compareAll`.
-3. **Single fuel budget**: `checkPipeline` uses one fixed `fl : Fuel` for all `n + 1` prefixes; a pass that increases reduction depth may exhaust `fl` even if it would succeed at a larger budget.
-4. **No global checker completeness assumption**: `checkPipeline-succeeds` is stated strictly about the computed `verify` calls for the given prefixes and fuel budget, without assuming completeness of `checkCore` with respect to declarative typing or proof irrelevance/equality of `Accepted` objects.
+A successful pipeline certifies acceptance of the input and each successive signature at the chosen fuel budget. The success theorem assumes that the concrete verifier accepts each prefix at that budget. It requires no global completeness theorem for Agda Core.
+
+Rewriting a helper can change the installed root even when the pipeline succeeds. In the audit, the original root evaluates to `low` and the changed root evaluates to `high`. The separate `Group.compareAll` checks bodies in the source environment. Failure of that local comparison alone cannot establish semantic inequivalence across signatures.
