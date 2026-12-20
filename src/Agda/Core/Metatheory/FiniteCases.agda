@@ -92,134 +92,165 @@ module Family (d : NameData) where
     enter {θ = θ} (sing (Erased x ∷ xs)) (TSCons t ts) ρ (cons p ps) =
       enter {θ = θ ▹ x ↦ t} (sing xs) ts (extend {θ = θ} {x = x} ρ (_ , p)) ps
 
-  mutual
-    data Expr {@0 α : Scope Name} : Term α → Set where
-      var : ∀ i → Expr (TVar i)
-      con : ∀ {c : NameDataCon d} {ts} → Fields ts → Expr (TDataCon {d = d} c ts)
-      ann : ∀ {e A} → Expr e → Expr (TAnn e A)
-      local-bind : ∀ {x e b} → Expr e → Expr b → Expr (TLet x e b)
-      app : ∀ {x b e} → Expr e → Expr b → Expr (TApp (TLam x b) e)
-      match : ∀ {x r e m} {bs : Branches α d (AllNameCon d)} → Expr e → Arms bs → Expr (TCase {x = x} d r e bs m)
+  -- A table entry proves evaluation for every finite input of this
+  -- family. In particular it must handle suspended constructor fields.
+  @0 Action : NameIn defScope → Set
+  Action f = ∀ u → Value u → Value (TApp (TDef f) u)
 
-    data Fields {@0 α : Scope Name} : ∀ {@0 β} → TermS α β → Set where
-      none : Fields TSNil
-      more : ∀ {@0 β x} {e} {es : TermS α β} →
-        Expr e → Fields es → Fields (TSCons {x = x} e es)
+  @0 Table : Set
+  Table = (f : NameIn defScope) → Maybe (Action f)
 
-    data Arms {@0 α : Scope Name} : ∀ {@0 cs : RScope (NameDataCon d)} → Branches α d cs → Set where
-      end : Arms {α = α} BsNil
-      arm : ∀ {c : NameDataCon d} {@0 cs : RScope (NameDataCon d)} {r : Singleton (dataFieldScope c)} {b : Term (α ◂▸ dataFieldScope c)} {bs : Branches α d cs} →
-        Expr b → Arms bs → Arms (BsCons (BBranch (sing c) r b) bs)
+  data Registered {@0 A : Set} : @0 Maybe A → Set where
+    present-entry : ∀ {@0 a} → Registered (Just a)
 
+  @0 registered? : ∀ {A : Set} (m : Maybe A) → Maybe (Registered m)
+  registered? Nothing = Nothing
+  registered? (Just _) = Just present-entry
 
-  opaque
-    unfolding RScope
-    @0 skip : ∀ {h c : NameDataCon d} {cs : RScope (NameDataCon d)} →
-      (h ≡ c → ⊥) → Member c (h ◂ cs) → Member c cs
-    skip neq here = ⊥-elim (neq refl)
-    skip _ (there p) = p
-    @0 absent : ∀ {c : NameDataCon d} → Member c mempty → ⊥
-    absent ()
-  mutual
-    @0 close : (θ : Subst α mempty) → Inputs θ → ∀ e → Expr e → Value (substTerm θ e)
-    close θ ρ (TVar i) (var _) = ρ i
-    close θ ρ (TDataCon c ts) (con h) with close-fields θ ρ ts h
-    ... | n , ps = n , node EvCDataCon ps
-    close θ ρ (TAnn e A) (ann p) = rewind annotation (close θ ρ e p)
-    close θ ρ (TLet x e b) (local-bind p q) = rewind (local-let θ e b)
-      (close (θ ▹ x ↦ substTerm θ e) (extend {θ = θ} {x = x} ρ (close θ ρ e p)) b q)
-    close θ ρ (TApp (TLam x b) e) (app p q) = rewind (beta θ b (substTerm θ e))
-      (close (θ ▹ x ↦ substTerm θ e) (extend {θ = θ} {x = x} ρ (close θ ρ e p)) b q)
-    close θ ρ (TCase {x = x} _ r e bs m) (match p arms) with close θ ρ e p
-    ... | n , node {c} {ts} ev kids =
-      close-arm θ ρ c ts kids bs arms (present c)
-        (λ rf b hit → rewind (open-case {x = x} {r = r} {m = m} {bs = bs} θ e c ev hit))
+  @0 registered-complete : ∀ {A : Set} (m : Maybe A) (p : Registered m) →
+    registered? m ≡ Just p
+  registered-complete (Just _) present-entry = refl
 
-    @0 close-fields : (θ : Subst α mempty) → Inputs θ → (es : TermS α β) → Fields es →
-      Σ[ n ∈ Nat ] Trees (substTermS θ es) n
-    close-fields θ ρ TSNil none = zero , nil
-    close-fields θ ρ (TSCons e es) (more p ps) with close θ ρ e p | close-fields θ ρ es ps
-    ... | m , h | n , hs = maxNat (suc m) n , cons h hs
+  @0 apply-entry : ∀ {A : Set} (m : Maybe A) → Registered m → A
+  apply-entry (Just a) present-entry = a
 
-    private
-      @0 close-arm : ∀ {A : Set} {cs : RScope (NameDataCon d)} (θ : Subst α mempty) →
-        Inputs θ → (c : NameDataCon d) (ts : TermS mempty (dataFieldScope c)) → Trees ts n →
-        (bs : Branches α d cs) → Arms bs → Member c cs →
-        (∀ rf b → lookupBranch bs c ≡ Just (rf , b) → Value (substTerm (extSubst θ ts) b) → A) → A
-      close-arm θ ρ c ts kids BsNil end member k = ⊥-elim (absent member)
-      close-arm θ ρ c ts kids (BsCons (BBranch (sing h) r b) bs) (arm q rest) member k
-        with decNamesInR h c
-      ... | False ⟨ neq ⟩ = close-arm θ ρ c ts kids bs rest (skip neq member) k
-      ... | True ⟨ refl ⟩ = k r b refl
-        (close (extSubst θ ts) (enter {θ = θ} r ts ρ kids) b q)
+  module WithCalls (@0 table : Table) where
+    mutual
+      data Expr {@0 α : Scope Name} : Term α → Set where
+        var : ∀ i → Expr (TVar i)
+        con : ∀ {c : NameDataCon d} {ts} → Fields ts → Expr (TDataCon {d = d} c ts)
+        ann : ∀ {e A} → Expr e → Expr (TAnn e A)
+        local-bind : ∀ {x e b} → Expr e → Expr b → Expr (TLet x e b)
+        app : ∀ {x b e} → Expr e → Expr b → Expr (TApp (TLam x b) e)
+        invoke : ∀ {f e} → Registered (table f) → Expr e → Expr (TApp (TDef f) e)
+        match : ∀ {x r e m} {bs : Branches α d (AllNameCon d)} → Expr e → Arms bs → Expr (TCase {x = x} d r e bs m)
+
+      data Fields {@0 α : Scope Name} : ∀ {@0 β} → TermS α β → Set where
+        none : Fields TSNil
+        more : ∀ {@0 β x} {e} {es : TermS α β} →
+          Expr e → Fields es → Fields (TSCons {x = x} e es)
+
+      data Arms {@0 α : Scope Name} : ∀ {@0 cs : RScope (NameDataCon d)} → Branches α d cs → Set where
+        end : Arms {α = α} BsNil
+        arm : ∀ {c : NameDataCon d} {@0 cs : RScope (NameDataCon d)} {r : Singleton (dataFieldScope c)} {b : Term (α ◂▸ dataFieldScope c)} {bs : Branches α d cs} →
+          Expr b → Arms bs → Arms (BsCons (BBranch (sing c) r b) bs)
 
 
-  -- Check every arm structurally, even those skipped on a particular
-  -- input. An absurd branch needs separate unreachability evidence.
-  mutual
-    @0 inspect : (e : Term α) → Maybe (Expr e)
-    inspect (TVar i) = Just (var i)
-    inspect (TDataCon {d = h} c ts) with decNamesIn d h
-    ... | False ⟨ _ ⟩ = Nothing
-    ... | True ⟨ refl ⟩ = con <$> inspect-fields ts
-    inspect (TAnn e A) = ann <$> inspect e
-    inspect (TLet _ e b) = local-bind <$> inspect e <*> inspect b
-    inspect (TApp (TLam _ b) e) = app <$> inspect e <*> inspect b
-    inspect (TCase h r e bs m) with decNamesIn d h
-    ... | False ⟨ _ ⟩ = Nothing
-    ... | True ⟨ refl ⟩ = match <$> inspect e <*> inspect-arms bs
-    inspect _ = Nothing
+    opaque
+      unfolding RScope
+      @0 skip : ∀ {h c : NameDataCon d} {cs : RScope (NameDataCon d)} →
+        (h ≡ c → ⊥) → Member c (h ◂ cs) → Member c cs
+      skip neq here = ⊥-elim (neq refl)
+      skip _ (there p) = p
+      @0 absent : ∀ {c : NameDataCon d} → Member c mempty → ⊥
+      absent ()
+    mutual
+      @0 close : (θ : Subst α mempty) → Inputs θ → ∀ e → Expr e → Value (substTerm θ e)
+      close θ ρ (TVar i) (var _) = ρ i
+      close θ ρ (TDataCon c ts) (con h) with close-fields θ ρ ts h
+      ... | n , ps = n , node EvCDataCon ps
+      close θ ρ (TAnn e A) (ann p) = rewind annotation (close θ ρ e p)
+      close θ ρ (TLet x e b) (local-bind p q) = rewind (local-let θ e b)
+        (close (θ ▹ x ↦ substTerm θ e) (extend {θ = θ} {x = x} ρ (close θ ρ e p)) b q)
+      close θ ρ (TApp (TLam x b) e) (app p q) = rewind (beta θ b (substTerm θ e))
+        (close (θ ▹ x ↦ substTerm θ e) (extend {θ = θ} {x = x} ρ (close θ ρ e p)) b q)
+      close θ ρ (TApp (TDef f) e) (invoke hit p) =
+        apply-entry (table f) hit (substTerm θ e) (close θ ρ e p)
+      close θ ρ (TCase {x = x} _ r e bs m) (match p arms) with close θ ρ e p
+      ... | n , node {c} {ts} ev kids =
+        close-arm θ ρ c ts kids bs arms (present c)
+          (λ rf b hit → rewind (open-case {x = x} {r = r} {m = m} {bs = bs} θ e c ev hit))
 
-    @0 inspect-fields : (ts : TermS α β) → Maybe (Fields ts)
-    inspect-fields TSNil = Just none
-    inspect-fields (TSCons e es) = more <$> inspect e <*> inspect-fields es
+      @0 close-fields : (θ : Subst α mempty) → Inputs θ → (es : TermS α β) → Fields es →
+        Σ[ n ∈ Nat ] Trees (substTermS θ es) n
+      close-fields θ ρ TSNil none = zero , nil
+      close-fields θ ρ (TSCons e es) (more p ps) with close θ ρ e p | close-fields θ ρ es ps
+      ... | m , h | n , hs = maxNat (suc m) n , cons h hs
 
-    @0 inspect-arms : ∀ {cs : RScope (NameDataCon d)} (bs : Branches α d cs) → Maybe (Arms bs)
-    inspect-arms BsNil = Just end
-    inspect-arms (BsCons (BAbsurd _ _) _) = Nothing
-    inspect-arms (BsCons (BBranch (sing _) _ b) bs) = arm <$> inspect b <*> inspect-arms bs
+      private
+        @0 close-arm : ∀ {A : Set} {cs : RScope (NameDataCon d)} (θ : Subst α mempty) →
+          Inputs θ → (c : NameDataCon d) (ts : TermS mempty (dataFieldScope c)) → Trees ts n →
+          (bs : Branches α d cs) → Arms bs → Member c cs →
+          (∀ rf b → lookupBranch bs c ≡ Just (rf , b) → Value (substTerm (extSubst θ ts) b) → A) → A
+        close-arm θ ρ c ts kids BsNil end member k = ⊥-elim (absent member)
+        close-arm θ ρ c ts kids (BsCons (BBranch (sing h) r b) bs) (arm q rest) member k
+          with decNamesInR h c
+        ... | False ⟨ neq ⟩ = close-arm θ ρ c ts kids bs rest (skip neq member) k
+        ... | True ⟨ refl ⟩ = k r b refl
+          (close (extSubst θ ts) (enter {θ = θ} r ts ρ kids) b q)
 
-  mutual
-    @0 complete : ∀ {e : Term α} (p : Expr e) → inspect e ≡ Just p
-    complete (var _) = refl
-    complete (con ps) with decNamesIn d d
-    ... | False ⟨ neq ⟩ = ⊥-elim (neq refl)
-    ... | True ⟨ refl ⟩ rewrite complete-fields ps = refl
-    complete (ann p) rewrite complete p = refl
-    complete (local-bind p q) rewrite complete p | complete q = refl
-    complete (app p q) rewrite complete p | complete q = refl
-    complete (match p ps) with decNamesIn d d
-    ... | False ⟨ neq ⟩ = ⊥-elim (neq refl)
-    ... | True ⟨ refl ⟩ rewrite complete p | complete-arms ps = refl
 
-    @0 complete-fields : ∀ {ts : TermS α β} (ps : Fields ts) → inspect-fields ts ≡ Just ps
-    complete-fields none = refl
-    complete-fields (more p ps) rewrite complete p | complete-fields ps = refl
+    -- Check every arm structurally, even those skipped on a particular
+    -- input. An absurd branch needs separate unreachability evidence.
+    mutual
+      @0 inspect : (e : Term α) → Maybe (Expr e)
+      inspect (TVar i) = Just (var i)
+      inspect (TDataCon {d = h} c ts) with decNamesIn d h
+      ... | False ⟨ _ ⟩ = Nothing
+      ... | True ⟨ refl ⟩ = con <$> inspect-fields ts
+      inspect (TAnn e A) = ann <$> inspect e
+      inspect (TLet _ e b) = local-bind <$> inspect e <*> inspect b
+      inspect (TApp (TLam _ b) e) = app <$> inspect e <*> inspect b
+      inspect (TApp (TDef f) e) = invoke <$> registered? (table f) <*> inspect e
+      inspect (TCase h r e bs m) with decNamesIn d h
+      ... | False ⟨ _ ⟩ = Nothing
+      ... | True ⟨ refl ⟩ = match <$> inspect e <*> inspect-arms bs
+      inspect _ = Nothing
 
-    @0 complete-arms : ∀ {cs : RScope (NameDataCon d)} {bs : Branches α d cs}
-      (ps : Arms bs) → inspect-arms bs ≡ Just ps
-    complete-arms end = refl
-    complete-arms (arm p ps) rewrite complete p | complete-arms ps = refl
+      @0 inspect-fields : (ts : TermS α β) → Maybe (Fields ts)
+      inspect-fields TSNil = Just none
+      inspect-fields (TSCons e es) = more <$> inspect e <*> inspect-fields es
 
-  @0 Prefix : Index → List (Term α) → Set
-  Prefix Zero _ = ⊤
-  Prefix (Suc _) [] = ⊤
-  Prefix (Suc k) (e ∷ es) = Expr e × Prefix k es
+      @0 inspect-arms : ∀ {cs : RScope (NameDataCon d)} (bs : Branches α d cs) → Maybe (Arms bs)
+      inspect-arms BsNil = Just end
+      inspect-arms (BsCons (BAbsurd _ _) _) = Nothing
+      inspect-arms (BsCons (BBranch (sing _) _ b) bs) = arm <$> inspect b <*> inspect-arms bs
 
-  module Call {@0 α : Scope Name} (ar : Index) (env : SizeEnv α) (ps : List (PatEq α))
-    (θ : Subst α mempty) (v : VecVal) (f : H.Frame env ps θ v) (@0 ρ : Inputs θ) where
-    module A = H.At ar env ps θ v f
+    mutual
+      @0 complete : ∀ {e : Term α} (p : Expr e) → inspect e ≡ Just p
+      complete (var _) = refl
+      complete (con ps) with decNamesIn d d
+      ... | False ⟨ neq ⟩ = ⊥-elim (neq refl)
+      ... | True ⟨ refl ⟩ rewrite complete-fields ps = refl
+      complete (ann p) rewrite complete p = refl
+      complete (local-bind p q) rewrite complete p | complete q = refl
+      complete (app p q) rewrite complete p | complete q = refl
+      complete (invoke {f} hit p) rewrite registered-complete (table f) hit | complete p = refl
+      complete (match p ps) with decNamesIn d d
+      ... | False ⟨ neq ⟩ = ⊥-elim (neq refl)
+      ... | True ⟨ refl ⟩ rewrite complete p | complete-arms ps = refl
 
-    @0 heights : ∀ k es → Prefix k es → Σ[ ns ∈ List Nat ] A.Samples k es ns
-    heights Zero _ _ = [] , A.stop
-    heights (Suc k) [] _ = [] , A.missing
-    heights (Suc k) (e ∷ es) (p , rest) with close θ ρ e p | heights k es rest
-    ... | n , q | ns , qs = (n ∷ ns) , A.next (finite q) qs
+      @0 complete-fields : ∀ {ts : TermS α β} (ps : Fields ts) → inspect-fields ts ≡ Just ps
+      complete-fields none = refl
+      complete-fields (more p ps) rewrite complete p | complete-fields ps = refl
 
-    @0 eventual : ∀ k es → Prefix k es → ∀ gd guard (g : SatOrd gd guard (v Zero)) →
-      Σ[ bound ∈ Fuel ] Σ[ w ∈ VecVal ] ∀ fl → bound ≤F fl →
-        Σ[ p ∈ SatMat (buildCallMat gd ar k env ps es) w v ]
-          A.certify fl gd guard g k es ≡ Just (w , p)
-    eventual k es ok gd guard g with heights k es ok
-    ... | ns , qs = A.sample-cost qs , A.read (guard ∷ ns) ,
-      λ fl le → A.certified qs le gd guard g
+      @0 complete-arms : ∀ {cs : RScope (NameDataCon d)} {bs : Branches α d cs}
+        (ps : Arms bs) → inspect-arms bs ≡ Just ps
+      complete-arms end = refl
+      complete-arms (arm p ps) rewrite complete p | complete-arms ps = refl
+
+    @0 Prefix : Index → List (Term α) → Set
+    Prefix Zero _ = ⊤
+    Prefix (Suc _) [] = ⊤
+    Prefix (Suc k) (e ∷ es) = Expr e × Prefix k es
+
+    module Call {@0 α : Scope Name} (ar : Index) (env : SizeEnv α) (ps : List (PatEq α))
+      (θ : Subst α mempty) (v : VecVal) (f : H.Frame env ps θ v) (@0 ρ : Inputs θ) where
+      module A = H.At ar env ps θ v f
+
+      @0 heights : ∀ k es → Prefix k es → Σ[ ns ∈ List Nat ] A.Samples k es ns
+      heights Zero _ _ = [] , A.stop
+      heights (Suc k) [] _ = [] , A.missing
+      heights (Suc k) (e ∷ es) (p , rest) with close θ ρ e p | heights k es rest
+      ... | n , q | ns , qs = (n ∷ ns) , A.next (finite q) qs
+
+      @0 eventual : ∀ k es → Prefix k es → ∀ gd guard (g : SatOrd gd guard (v Zero)) →
+        Σ[ bound ∈ Fuel ] Σ[ w ∈ VecVal ] ∀ fl → bound ≤F fl →
+          Σ[ p ∈ SatMat (buildCallMat gd ar k env ps es) w v ]
+            A.certify fl gd guard g k es ≡ Just (w , p)
+      eventual k es ok gd guard g with heights k es ok
+      ... | ns , qs = A.sample-cost qs , A.read (guard ∷ ns) ,
+        λ fl le → A.certified qs le gd guard g
+
+  -- Existing clients keep the original syntax unless they supply a table.
+  open WithCalls (λ _ → Nothing) public
