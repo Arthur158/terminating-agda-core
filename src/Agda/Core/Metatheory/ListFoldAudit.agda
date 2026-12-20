@@ -2,6 +2,7 @@
 open import Agda.Core.Prelude
 open import Haskell.Prim.Maybe using (maybe)
 open import Agda.Core.Name
+open import Agda.Core.Checkers.Converter using (synEqTerm)
 open import Agda.Core.Syntax
 open import Agda.Core.Rules.Termination
 open import Agda.Core.Rules.Typing
@@ -10,7 +11,7 @@ open import Agda.Core.Metatheory.AuditSupport using (fuel; extract; ok)
 open import Agda.Core.Metatheory.OpenResultAudit using
   (audit-raw; sig; checked; accepted; last-name; count-name; N; L; nil; more; module C; total)
 open import Agda.Core.Metatheory.RecursivePreservationAudit using
-  (num; list; empty; pair; Items; stop; cell; graph; scope; base; scr; close; motive)
+  (num; list; empty; pair; Items; stop; cell; motive)
 open import Agda.Core.Metatheory.ErasureCorrectness using (EvalC; EvalC-det; EvCAnn; EvCData; EvCDataCon)
 open import Agda.Core.Metatheory.SpineReplay using (Same; compose; equal; backward)
 open import Agda.Core.Metatheory.RecursivePreservationAudit using (module D; module X; none; indices)
@@ -45,7 +46,7 @@ data Update : Set where
 
 opaque
   unfolding ScopeThings RScope SC.Scoped.ScopeCheckThings SC.listToRScope sig
-    N L nil more extScope subExtScope G.AllNameCon num list close
+    N L nil more extScope subExtScope G.AllNameCon num list
 
   @0 next : ∀ {@0 α} → Term α → Term α
   next t = TDataCon {d = N} (⟨ "s" ⟩ (Suc Zero ⟨ IsSucR (IsZeroR refl) ⟩)) (TSCons t TSNil)
@@ -64,139 +65,101 @@ opaque
               (TyCons (SR.Preserved.original (advance op p q)) TyNil)
     in SR.certified (TyData {d = N} TyNil TyNil) t _ EvCDataCon t
 
-  @0 update : Update → Term (scope ◂▸ dataFieldScope more)
-  update op = change op (TVar (⟨ "x" ⟩ (inThere (inThere (inThere inHere)))))
-    (TVar (⟨ "f" ⟩ (inThere inHere)))
-
-  @0 fields : Term ε → Term ε → TermS ε (dataFieldScope more)
-  fields m ms = TSCons m (TSCons ms TSNil)
-
-  @0 instantiate : ∀ op n xs m ms →
-    substTerm (extSubst (close n xs) (fields m ms)) (update op) ≡ change op n m
-  instantiate seed n xs m ms = refl
-  instantiate item n xs m ms = refl
-  instantiate (inc op) n xs m ms = cong next (instantiate op n xs m ms)
+  @0 stable : ∀ op {@0 α} (σ : Subst α ε) n m →
+    substTerm σ (change op n m) ≡ change op (substTerm σ n) (substTerm σ m)
+  stable seed σ n m = refl
+  stable item σ n m = refl
+  stable (inc op) σ n m = cong next (stable op σ n m)
 
   @0 call : ∀ {@0 α} → NameIn defScope → Term α → Term α → Term α
   call f n xs = TApp (TApp (TDef f) n) xs
 
-  @0 again : NameIn defScope → Update → Term (scope ◂▸ dataFieldScope more)
-  again f op = call f (update op) (TVar (⟨ "f" ⟩ inHere))
+  module @0 Layout (f : NameIn defScope) =
+    LF.Checked audit-raw {{sig}} (fuel 24) checked accepted f
+      using (empty-layout; cell-layout; read-empty; read-cell; module Standard; module Auto; module Discover)
 
-  @0 arms : NameIn defScope → Update → Branches scope L (AllNameCon L)
-  arms f op = BsCons (BBranch (sing nil) (sing (dataFieldScope {d = L} nil)) base)
-    (BsCons (BBranch (sing more) (sing (dataFieldScope {d = L} more)) (again f op)) BsNil)
+  @0 empty-scope : dataFieldScope nil ≡ mempty
+  empty-scope = refl
+  @0 cell-scope : dataFieldScope more ≡ ("f" ◂ "f" ◂ mempty)
+  cell-scope = refl
 
-  @0 body : NameIn defScope → Update → Term scope
-  body f op = TCase {x = "x"} L (sing (dataIxScope L)) scr (arms f op) motive
+  module @0 Recognize (f : NameIn defScope) =
+    Layout.Standard f num list L nil more (Layout.empty-layout f empty-scope)
+      (Layout.cell-layout f cell-scope) motive Update change
 
--- The changing argument has coordinate zero. Its comparison to the
--- previous list can be strict (head) or unknown (successor).
-@0 matrix : Order → CallMat
-matrix o = (OLe ∷ OUn ∷ OUn ∷ []) ∷
-           (OUn ∷ OUn ∷ o ∷ []) ∷
-           (OUn ∷ OUn ∷ OLt ∷ []) ∷ []
+@0 Matches : NameIn defScope → Update → Set
+Matches = Recognize.Match
 
-record Matches (f : NameIn defScope) (op : Update) : Set where
-  constructor matches
-  field
-    declaration : getType {α = ε} sig f ≡ getType sig last-name
-    definition : getBody sig f ≡ Just (TLam "x" (TLam "x" (body f op)))
-    order : Order
-    present : edgeInBool (MkCallEdge (nameInNat f) (Suc (Suc (Suc Zero)))
-      (nameInNat f) (matrix order)) graph ≡ True
-
--- Read a candidate from the recursive argument. An arbitrary unary
--- constructor may suggest inc. Only the exact stored body equality in
--- Matches can authorize the resulting interpretation.
+-- A unary constructor suggests inc. The recognizer independently
+-- compares the reconstructed call with the stored recursive arm.
 opaque
   unfolding ScopeThings RScope
   mutual
-    @0 read-update : ∀ {@0 α} → Term α → Maybe Update
-    read-update (TVar i) with nameInNat i
-    ... | 1 = Just item
-    ... | 3 = Just seed
-    ... | _ = Nothing
-    read-update (TDataCon _ us) = read-fields us
-    read-update _ = Nothing
+    @0 read-update : ∀ {@0 α} → Term α → Term α → Term α → Maybe Update
+    read-update n m v@(TVar _) with synEqTerm v m
+    ... | Just _ = Just item
+    ... | Nothing with synEqTerm v n
+    ...   | Just _ = Just seed
+    ...   | Nothing = Nothing
+    read-update n m (TDataCon _ us) = read-fields n m us
+    read-update _ _ _ = Nothing
 
-    @0 read-fields : ∀ {@0 α} {@0 r : RScope Name} → TermS α r → Maybe Update
-    read-fields (TSCons v TSNil) = inc <$> read-update v
-    read-fields _ = Nothing
+    @0 read-fields : ∀ {@0 α} {@0 r : RScope Name} → Term α → Term α → TermS α r → Maybe Update
+    read-fields n m (TSCons v TSNil) = inc <$> read-update n m v
+    read-fields _ _ _ = Nothing
 
-  @0 read-arms : ∀ {@0 α} {@0 d : NameData} {@0 cs : RScope (NameDataCon d)} → Branches α d cs → Maybe Update
-  read-arms (BsCons _ (BsCons (BBranch _ _ (TApp (TApp (TDef _) v) _)) BsNil)) =
-    read-update v
-  read-arms _ = Nothing
+module @0 Auto (f : NameIn defScope) = Layout.Auto f Update change
 
-  @0 candidate : NameIn defScope → Maybe Update
-  candidate f with getBody sig f
-  ... | Just (TLam _ (TLam _ (TCase _ _ _ bs _))) = read-arms bs
-  ... | _ = Nothing
-
--- Search the stored graph for the accumulator comparison. The guard
--- and the strict tail entry must match exactly for every candidate.
-@0 find-edge : ∀ f op → getType {α = ε} sig f ≡ getType sig last-name →
-  getBody sig f ≡ Just (TLam "x" (TLam "x" (body f op))) → Maybe (Matches f op)
-find-edge f op ty def = (λ where (o , h) → matches ty def o h) <$>
-  LF.Checked.find-edge audit-raw {{sig}} (fuel 24) checked accepted f
+@0 scan : ∀ f → Maybe (Auto.Result f)
+scan f = Auto.Scan.run f read-update
 
 opaque
   unfolding ScopeThings RScope SC.Scoped.ScopeCheckThings SC.listToRScope sig checked
     last-name count-name N L nil more extScope subExtScope G.AllNameCon
-    body arms again call update next change base scr motive extendSizeEnvR lookupSizeEnv rScopeVars
-    candidate read-arms read-update read-fields
+    num list Layout.empty-layout Layout.cell-layout empty-scope cell-scope next change motive extendSizeEnvR lookupSizeEnv rScopeVars
+    read-update read-fields Layout.read-empty Layout.read-cell
 
-  -- Exhaustive for the checked table. Reduction checks the declaration,
-  -- both lambdas, the motive, both branches and the recursive target.
-  @0 table : ∀ f → Σ[ op ∈ Update ] (candidate f ≡ Just op × Matches f op)
+  @0 table : ∀ f → Σ[ op ∈ Update ] Matches f op
   table f@(⟨ _ ⟩ (Zero ⟨ IsZero refl ⟩)) =
-    let op = extract (maybe (Left "unknown update") Right (candidate f)) tt
-    in op , refl , extract (maybe (Left "last edge missing") Right (find-edge f op refl refl)) tt
+    let r = extract (maybe (Left "last not recognized") Right (scan f)) tt
+    in Auto.Result.operation f r , Layout.Discover.Found.match (Auto.Result.evidence r)
   table f@(⟨ _ ⟩ (Suc Zero ⟨ IsSuc (IsZero refl) ⟩)) =
-    let op = extract (maybe (Left "unknown update") Right (candidate f)) tt
-    in op , refl , extract (maybe (Left "lengthAcc edge missing") Right (find-edge f op refl refl)) tt
+    let r = extract (maybe (Left "lengthAcc not recognized") Right (scan f)) tt
+    in Auto.Result.operation f r , Layout.Discover.Found.match (Auto.Result.evidence r)
 
   @0 last-ok : Matches last-name item
-  last-ok = snd (snd (table last-name))
+  last-ok = snd (table last-name)
 
   @0 length-ok : Matches count-name (inc seed)
-  length-ok = snd (snd (table count-name))
+  length-ok = snd (table count-name)
 
-  @0 last-strict : Matches.order last-ok ≡ OLt
+  @0 last-strict : fst (Recognize.Match.edge last-ok) ≡ OLt
   last-strict = refl
 
-  @0 growing-seed : Matches.order length-ok ≡ OUn
+  @0 growing-seed : fst (Recognize.Match.edge length-ok) ≡ OUn
   growing-seed = refl
 
   @0 wrong-body : Matches count-name item → ⊥
-  wrong-body (matches _ () _ _)
+  wrong-body (Recognize.hit _ _ refl _ () _)
+
+  @0 rejects-guess : Auto.Scan.run count-name (λ _ _ _ → Just item) ≡ Nothing
+  rejects-guess = refl
 
 module Fold (f : NameIn defScope) (op : Update) (@0 hit : Matches f op) where
-  open module @0 Info = Matches hit
   module @0 Ck = LF.Checked audit-raw {{sig}} (fuel 24) checked accepted f
     using (Scheme; module Run; unchanged)
   open Ck public using (unchanged)
 
   opaque
     unfolding ScopeThings RScope SC.Scoped.ScopeCheckThings SC.listToRScope sig
-      last-name N L nil more extScope subExtScope G.AllNameCon num list
-      body arms again call fields close base scr motive
+      N L nil more extScope subExtScope G.AllNameCon
     @0 shape : Ck.Scheme
-    shape = record
-      { A = num ; L = list ; E = λ m → SR.Preserved m num
-      ; d = L ; nil = nil ; cons = more ; nil-fields = TSNil ; fields = fields
-      ; change = change op ; arms = arms f op ; motive = motive
-      ; base = base ; again = again f op
-      ; declaration = declaration ; definition = definition
-      ; nil-hit = refl ; cons-hit = refl ; nil-law = λ _ _ → refl
-      ; cons-law = λ n xs m ms → cong (λ u → call f u ms) (instantiate op n xs m ms)
-      ; advance = advance op ; witness = order , present }
+    shape = Recognize.build f hit (λ m → SR.Preserved m num) (stable op) (advance op)
 
   module @0 B = Ck.Run shape using (Items; stop; cell; done; descend; preserve)
   opaque
     unfolding ScopeThings RScope SC.Scoped.ScopeCheckThings SC.listToRScope sig
-      N L nil more extScope subExtScope G.AllNameCon num list empty pair call fields shape
+      N L nil more extScope subExtScope G.AllNameCon num list empty pair call Layout.cell-layout Layout.empty-layout empty-scope cell-scope shape
 
     @0 adapt : ∀ {xs k} → Items xs k → B.Items xs k
     adapt (stop p ev) = B.stop p ev
@@ -296,11 +259,11 @@ last-correct n ns = trans (LastResult.correct n ns) (cong numeral (last-referenc
 
 -- No choice of update or graph row is required at the call site.
 @0 certified : ∀ f n ns → X.Indexed (call f (numeral n) (encode ns)) num none indices
-certified f = Results.indexed f (fst (table f)) (snd (snd (table f)))
+certified f = Results.indexed f (fst (table f)) (snd (table f))
 
 @0 table-correct : ∀ f n ns →
   SR.Preserved.valueC (certificate (certified f n ns)) ≡ numeral (model (fst (table f)) n ns)
-table-correct f = Results.correct f (fst (table f)) (snd (snd (table f)))
+table-correct f = Results.correct f (fst (table f)) (snd (table f))
 
 -- For computed inputs, use the whole-signature tree certificate instead
 -- of evaluating the mathematical model on a list of literals.
@@ -323,7 +286,7 @@ opaque
   conclude f {h = h} {j} a b p q =
     let seed-ok = T.kept a (TyData {d = N} TyNil TyNil) p
         rest = snd (recover b q)
-        kept = Fold.preserve f (fst (table f)) (snd (snd (table f))) seed-ok rest
+        kept = Fold.preserve f (fst (table f)) (snd (table f)) seed-ok rest
     in X.connect (finite f (h , a) (j , b)) kept EvCData
 
 @0 check : Fuel → (f : NameIn defScope) (n xs : Term ε) →

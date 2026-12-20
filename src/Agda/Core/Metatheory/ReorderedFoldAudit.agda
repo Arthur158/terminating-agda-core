@@ -63,8 +63,7 @@ opaque
   end = ⟨ "end" ⟩ (Suc Zero ⟨ IsSucR (IsZeroR refl) ⟩)
 
 module @0 C = LF.Checked raw {{sig}} (fuel 24) checked accepted f
-  using (Scheme; module Run; call; find-edge)
-open LF raw using (scope)
+  using (Scheme; module Run; call; module Auto; module Discover; read-cell; read-empty; cell-layout; empty-layout)
 private
   @0 ε : Scope Name
   ε = mempty
@@ -87,29 +86,37 @@ opaque
               (TyCons h (TyCons (SR.Preserved.original p) TyNil))
     in SR.certified (TyData {d = L} TyNil TyNil) t _ EvCDataCon t
 
-  @0 base : Term (scope ◂▸ dataFieldScope end)
-  base = TVar (⟨ "x" ⟩ (inThere inHere))
+  @0 insert : ∀ {@0 α} → ⊤ → Term α → Term α → Term α
+  insert _ n m = pair m n
 
-  @0 again : Term (scope ◂▸ dataFieldScope push)
-  again = TApp (TApp (TDef f) (pair (TVar (⟨ "f" ⟩ (inThere inHere)))
-    (TVar (⟨ "x" ⟩ (inThere (inThere (inThere inHere))))))) (TVar (⟨ "f" ⟩ inHere))
+module @0 Search = C.Auto ⊤ insert
+module @0 Swapped = C.Discover list list L push end ⊤ insert
+module @0 WrongType = C.Discover digit list L end push ⊤ insert
 
-  @0 arms : Branches scope L (AllNameCon L)
-  arms = BsCons (BBranch (sing push) (sing (dataFieldScope {d = L} push)) again)
-    (BsCons (BBranch (sing end) (sing (dataFieldScope {d = L} end)) base) BsNil)
+opaque
+  unfolding ScopeThings RScope ScopeCheckThings SC.listToRScope sig checked f L B push end
+    extScope subExtScope G.AllNameCon extendSizeEnvR lookupSizeEnv rScopeVars
+    list digit insert pair C.read-cell C.read-empty C.cell-layout C.empty-layout
+
+  -- One possible update. Even a reader that always returns it cannot
+  -- override the constructor layout, declaration or recursive arm.
+  @0 recognized : Search.Result
+  recognized = extract (maybe (Left "reverse not recognized") Right (Search.Scan.run (λ _ _ _ → Just tt))) tt
+
+  @0 exports : Σ[ d ∈ NameData ] (NameDataCon d × NameDataCon d)
+  exports = Search.Result.d recognized , Search.Result.nil recognized , Search.Result.cons recognized
+
+  @0 orientation : exports ≡ (L , end , push)
+  orientation = refl
+
+  @0 swapped : Swapped.search (λ _ _ _ → Just tt) ≡ Nothing
+  swapped = refl
+
+  @0 wrong-type : WrongType.search (λ _ _ _ → Just tt) ≡ Nothing
+  wrong-type = refl
 
   @0 shape : C.Scheme
-  shape = record
-    { A = list ; L = list ; E = λ m → CtxEmpty ⊢ m ∶ digit
-    ; d = L ; nil = end ; cons = push ; nil-fields = TSNil
-    ; fields = λ m ms → TSCons m (TSCons ms TSNil)
-    ; change = λ n m → pair m n ; arms = arms
-    ; motive = El levelSort (TData L TSNil TSNil)
-    ; base = base ; again = again
-    ; declaration = refl ; definition = refl
-    ; nil-hit = refl ; cons-hit = refl ; nil-law = λ _ _ → refl
-    ; cons-law = λ _ _ _ _ → refl ; advance = advance
-    ; witness = extract (maybe (Left "missing reverse edge") Right C.find-edge) tt }
+  shape = Search.Result.build recognized (λ m → CtxEmpty ⊢ m ∶ digit) (λ _ _ _ → refl) advance
 
 module @0 R = C.Run shape using (Items; stop; cell; preserve; simulate; fold)
 
@@ -132,7 +139,7 @@ len (_ ∷ bs) = suc (len bs)
 
 opaque
   unfolding ScopeThings RScope ScopeCheckThings SC.listToRScope sig f L B push end
-    extScope subExtScope G.AllNameCon shape pair list digit
+    extScope subExtScope G.AllNameCon shape pair list digit recognized insert C.cell-layout C.empty-layout C.read-cell C.read-empty
 
   @0 on off : NameDataCon B
   on = ⟨ "on" ⟩ (Zero ⟨ IsZeroR refl ⟩)
@@ -197,7 +204,7 @@ reverse-call = C.call (encode [])
 
 opaque
   unfolding ScopeThings RScope ScopeCheckThings SC.listToRScope sig f L B push end
-    extScope subExtScope G.AllNameCon shape pair list digit encode spine
+    extScope subExtScope G.AllNameCon shape pair list digit recognized insert C.cell-layout C.empty-layout C.read-cell C.read-empty encode spine
 
   @0 replay : ∀ bs {t} → CtxEmpty ⊢ t ∶ list → EvalC t (encode bs) →
     R.Items t (len bs)
