@@ -10,7 +10,7 @@ open import Agda.Core.Rules.Typing
 open import Agda.Core.Checkers.ScopeCheck as SC
 open import Agda.Core.TCM.TCM using (TCM; runTCM; MkTCEnv)
 open import Agda.Core.Metatheory.AuditSupport using (fuel; extract; ok)
-open import Agda.Core.Metatheory.ErasureCorrectness using (EvCAnn; EvCDataCon; EvCData; EvCAppBeta; EvCDefSome; EvCLam)
+open import Agda.Core.Metatheory.ErasureCorrectness using (EvalC; EvCCaseBranch; EvCAnn; EvCDataCon; EvCData; EvCAppBeta; EvCDefSome; EvCLam)
 import Agda.Core.Metatheory.IndexedResults as IR
 import Agda.Core.Metatheory.OpenIndexedCalls as OI
 import Agda.Core.Metatheory.TypedSubstitution as TS
@@ -19,11 +19,15 @@ open import Agda.Core.Metatheory.ConversionConfluence using (subId-nil; substTyp
 open import Agda.Core.Metatheory.CoreTypingMetatheory using (weaken-dataConstructorType; weaken-instConIndTel)
 open import Agda.Core.Metatheory.CoreSubjectReduction using (subst-caseReturnType; ctxSubst-cons-extend; substType-SNil-id; ctxSubst-empty)
 
+open import Agda.Core.Rules.Conversion using (CType; CSortRefl; CTData; CSNil; CSCons; CRedR; CRefl)
+open import Agda.Core.Metatheory.ConversionSubst using (evalC-reduces)
+import Agda.Core.Metatheory.IntrinsicInversion as Inv
 open import Agda.Core.Rules.Intrinsic using (_⊢ⁱ_∶_)
 open import Agda.Core.Metatheory.IntrinsicUniverses using (level-kind)
 import Agda.Core.Metatheory.IntrinsicLets as L
 import Agda.Core.Metatheory.StructuralSubstitution as S
 import Agda.Core.Metatheory.ConstructorCalls as U
+import Agda.Core.Metatheory.IntrinsicCases as IC
 
 module Agda.Core.Metatheory.IndexedResultAudit where
 
@@ -270,3 +274,133 @@ opaque
     (box-type (step annotated)) pars (at-index (step annotated))
   shifted-annotation = shifted-input annotated annotated-typed
     (0 , D.node (EvCAnn EvCDataCon) D.nil)
+
+-- Match n with z ↦ box z | s j ↦ box (s j), returning Box n.
+opaque
+  unfolding ScopeThings RScope ScopeCheckThings SC.listToRScope sig checked pack Box N z s box
+    subExtScope extScope numeral pars index target natural call box-type at-index expression tags
+    subId-nil substType-SNil-id weaken-dataConstructorType weaken-instConIndTel
+    ctx shifted step annotated packed G.AllNameCon arg-stable
+
+  @0 motive : ∀ {@0 α} → Type (α ◂▸ dataIxScope N ▸ "n")
+  motive = El levelSort (TData Box TSNil (TSCons (TVar (⟨ "n" ⟩ inHere)) TSNil))
+
+  @0 on-zero : ∀ {@0 α} → Term (α ◂▸ dataFieldScope z)
+  on-zero = TDataCon {d = Box} box (TSCons (TDataCon {d = N} z TSNil) TSNil)
+
+  @0 on-step : ∀ {@0 α} → Term (α ◂▸ dataFieldScope s)
+  on-step = TDataCon {d = Box} box (TSCons (TDataCon {d = N} s
+    (TSCons (TVar (⟨ "f" ⟩ inHere)) TSNil)) TSNil)
+
+  @0 arms : ∀ {@0 α} → Branches α N (AllNameCon N)
+  arms = BsCons (BBranch (sing z) (sing (dataFieldScope {d = N} z)) on-zero)
+    (BsCons (BBranch (sing s) (sing (dataFieldScope {d = N} s)) on-step) BsNil)
+
+  @0 match : ∀ {@0 α} → Term α → Term α
+  match t = TCase {x = "n"} N (sing (dataIxScope N)) t arms motive
+
+  @0 source-typed : ∀ t → CtxEmpty ⊢ t ∶ natural → CtxEmpty ⊢ match t ∶ box-type t
+  source-typed t p = TyCase {d = N} {pars = TSNil} {ixs = TSNil} {return = motive} refl
+    (TyData {d = Box} TyNil (TyCons TyTVar TyNil))
+    (TyBsCons (TyBBranch z on-zero (TyDataCon {pars = TSNil}
+      (TyCons (TyDataCon {pars = TSNil} TyNil) TyNil)))
+      (TyBsCons (TyBBranch s on-step (TyDataCon {pars = TSNil}
+        (TyCons (TyDataCon {pars = TSNil} (TyCons TyTVar TyNil)) TyNil))) TyBsNil)) p
+
+  @0 BranchReady : ∀ {@0 α} → Context α → (c : NameDataCon N) →
+    Term (α ◂▸ dataFieldScope c) → Set
+  BranchReady Γ c b = L.Stable (branchCtx Γ (sigCons sig N c) TSNil) b
+    (branchReturnType Γ c (sigCons sig N c) (sing (dataFieldScope {d = N} c)) TSNil motive)
+
+  @0 ready-zero : ∀ {@0 α} (Γ : Context α) → BranchReady Γ z on-zero
+  ready-zero Γ = S.derive {Γ = branchCtx Γ (sigCons sig N z) TSNil} {u = on-zero} 2
+      (TyDataCon {pars = TSNil} (TyCons (TyDataCon {pars = TSNil} TyNil) TyNil))
+      ((λ _ → level-kind) , S.prepare 1 (TyCons TyTVar TyNil) (tt , tt) , (TyNil , tt) ,
+        ((λ _ → level-kind) , S.prepare 0 TyNil tt , (TyNil , tt) , tt) , tt)
+
+  @0 ready-step : ∀ {@0 α} (Γ : Context α) → BranchReady Γ s on-step
+  ready-step Γ = S.derive {Γ = branchCtx Γ (sigCons sig N s) TSNil} {u = on-step} 3
+      (TyDataCon {pars = TSNil} (TyCons (TyDataCon {pars = TSNil} (TyCons TyTVar TyNil)) TyNil))
+      ((λ _ → level-kind) , S.prepare 1 (TyCons TyTVar TyNil) (tt , tt) , (TyNil , tt) ,
+        ((λ _ → level-kind) , S.prepare 0 TyNil tt , (TyNil , tt) , tt , tt) , tt)
+
+  @0 step-preserved : ∀ t → CtxEmpty ⊢ⁱ t ∶ natural →
+    SR.Preserved (match (step t)) (box-type (step t))
+  step-preserved t p = R.close refl (S.prepare 1 (TyCons TyTVar TyNil) (tt , tt))
+    (ready-step ctx)
+    (SNil ▹ "i" ↦ t) (L.extend {x = "i"} {σ = SNil} {Γ = CtxEmpty} {a = natural} L.empty p)
+    (source-typed (step t) (TyDataCon {pars = TSNil} (TyCons (fst p) TyNil))) EvCDataCon
+    where
+    module @0 R = IC.Direct ctx s TSNil (TSCons (TVar (⟨ "i" ⟩ inHere)) TSNil)
+      "n" motive arms on-step
+
+  @0 zero-preserved : SR.Preserved (match (numeral 0)) (target 0)
+  zero-preserved = R.close refl (S.prepare 0 TyNil tt)
+    (ready-zero CtxEmpty)
+    SNil L.empty (source-typed (numeral 0) (number 0)) EvCDataCon
+    where
+    module @0 R = IC.Direct CtxEmpty z TSNil TSNil "n" motive arms on-zero
+
+  @0 match-zero : X.Indexed (match (numeral 0)) (target 0) pars (index 0)
+  match-zero = X.connect (1 , D.node (EvCCaseBranch EvCDataCon refl EvCDataCon)
+    (D.cons (nat-ok 0) D.nil)) zero-preserved EvCData
+
+  @0 match-step : ∀ t → CtxEmpty ⊢ⁱ t ∶ natural → D.Value (Just N) t →
+    X.Indexed (match (step t)) (box-type (step t)) pars (at-index (step t))
+  match-step t p (n , tree) = X.connect
+    (suc (suc n) , D.node (EvCCaseBranch EvCDataCon refl EvCDataCon)
+      (D.cons (D.node EvCDataCon (D.cons tree D.nil)) D.nil))
+    (step-preserved t p) EvCData
+
+  @0 match-annotation : X.Indexed (match (step annotated))
+    (box-type (step annotated)) pars (at-index (step annotated))
+  match-annotation = match-step annotated annotated-typed (0 , D.node (EvCAnn EvCDataCon) D.nil)
+
+  -- Here t itself can compute. Keep Box t even though the branch
+  -- constructs a box at the index obtained by evaluating t.
+  @0 computes-zero : ∀ t → CtxEmpty ⊢ⁱ t ∶ natural → EvalC t (numeral 0) →
+    X.Indexed (match t) (box-type t) pars (at-index t)
+  computes-zero t p ev = X.connect
+    (1 , D.node (EvCCaseBranch ev refl EvCDataCon) (D.cons (nat-ok 0) D.nil))
+    (R.computed refl
+      (L.extend {x = "i"} {σ = SNil} {Γ = CtxEmpty} {a = natural} L.empty p)
+      (TyNil , 0 , tt)
+      (ready-zero ctx)
+      ev (CType CSortRefl (CTData Box CSNil (CSCons (CRedR (evalC-reduces ev) CRefl) CSNil)))
+      (source-typed t (fst p) , TyData {d = Box} TyNil (TyCons (fst p) TyNil)) EvCDataCon)
+    EvCData
+    where
+    module @0 R = IC.Selected ctx z TSNil (TVar (⟨ "i" ⟩ inHere)) TSNil
+      "n" motive arms on-zero (SNil ▹ "i" ↦ t) TSNil
+
+  @0 computes-step : ∀ t v → CtxEmpty ⊢ⁱ t ∶ natural → EvalC t (step v) →
+    CtxEmpty ⊢ⁱ v ∶ natural → D.Value (Just N) v →
+    X.Indexed (match t) (box-type t) pars (at-index t)
+  computes-step t v p ev q (n , tree) = X.connect
+    (suc (suc n) , D.node (EvCCaseBranch ev refl EvCDataCon)
+      (D.cons (D.node EvCDataCon (D.cons tree D.nil)) D.nil))
+    (R.computed refl
+      (L.extend {x = "i"} {σ = SNil} {Γ = CtxEmpty} {a = natural} L.empty p)
+      (Inv.cons q (TyNil , 0 , tt))
+      (ready-step ctx)
+      ev (CType CSortRefl (CTData Box CSNil (CSCons (CRedR (evalC-reduces ev) CRefl) CSNil)))
+      (source-typed t (fst p) , TyData {d = Box} TyNil (TyCons (fst p) TyNil)) EvCDataCon)
+    EvCData
+    where
+    module @0 R = IC.Selected ctx s TSNil (TVar (⟨ "i" ⟩ inHere)) TSNil
+      "n" motive arms on-step (SNil ▹ "i" ↦ t) (TSCons v TSNil)
+
+  @0 computed-annotation : X.Indexed (match annotated)
+    (box-type annotated) pars (at-index annotated)
+  computed-annotation = computes-zero annotated annotated-typed (EvCAnn EvCDataCon)
+
+  @0 computed-step-annotation : ∀ v → CtxEmpty ⊢ⁱ v ∶ natural → D.Value (Just N) v →
+    X.Indexed (match (TAnn (step v) natural)) (box-type (TAnn (step v) natural))
+      pars (at-index (TAnn (step v) natural))
+  computed-step-annotation v q tree =
+    let wf = S.derive {Γ = ctx} 1 (TyData {d = N} {pars = TSNil} {ixs = TSNil} TyNil TyNil)
+               ((λ _ → level-kind) , tt , tt)
+        p = L.annotate {Γ = ctx} {u = shifted} {a = substType SNil natural} wf arg-stable
+          {σ = SNil ▹ "i" ↦ v} {Δ = CtxEmpty}
+          (L.extend {x = "i"} {σ = SNil} {Γ = CtxEmpty} {a = natural} L.empty q)
+    in computes-step (TAnn (step v) natural) v p (EvCAnn EvCDataCon) q tree
