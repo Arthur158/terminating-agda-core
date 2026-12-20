@@ -304,3 +304,14 @@ nested-checking {Γ = Γ} {u} ρ p rewrite check-exact ρ Γ u levelType | snd (
   project (infer ρ Γ (TApp u v)) ≡ Just (runTCM (inferType Γ (TApp u v)) ρ)
 tracked-application {Γ = Γ} {u = u} {v} ρ (_ , e) h
   rewrite infer-exact ρ Γ (TApp u v) | snd (extend-hit {Γ = Γ} {u = u} {v} e h) = refl
+
+-- Even when substitution leaves the syntactic family, the source
+-- telescope determines the exact number of remaining arguments.
+@0 tracks-residual : ∀ {Γ : Context α} {x u i j n} {v : Term (α ▸ x)} {b} →
+  Tracks Γ u levelType i → Hit (calculation Γ u) →
+  Tracks (CtxLet Γ x u levelType) v b j → Poly (CtxLet Γ x u levelType) b n →
+  family Γ (substTop (singScope Γ) u b) ≡ Nothing →
+  Tracks Γ (TLet x u v) (substTop (singScope Γ) u b) n
+tracks-residual (_ , e) h (_ , d) p miss with families p
+... | (_ , q) , f with agree p q
+...   | refl rewrite e | d | miss | snd h | f = _ , refl

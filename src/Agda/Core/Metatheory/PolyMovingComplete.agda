@@ -96,3 +96,14 @@ offered-let {Γ = Γ} {x} {y} {u} {q = q} {s} {d} {v = v} {b} (_ , e) p r
   Returned Γ (TApp u v) (substTop (singScope Γ) v b)
 consume-argument {Γ = Γ} {u = u} {v} (h , _ , e) t p
   rewrite no-body {Γ = Γ} {u} {v} h | e | snd t | snd (families p) = refl , _ , refl
+
+-- Mobile inference also survives closing a computed level, whether
+-- the syntactic recount succeeds or the residual is needed.
+@0 moves-level-let : ∀ {Γ : Context α} {x u n} {v : Term (α ▸ x)} {b} →
+  Moves Γ u levelType → Moves (CtxLet Γ x u levelType) v b →
+  Poly (CtxLet Γ x u levelType) b n →
+  Returned Γ (TLet x u v) (substTop (singScope Γ) u b)
+moves-level-let {Γ = Γ} {u = u} {b = b} (_ , e) (_ , d) p
+  rewrite e | d with family Γ (substTop (singScope Γ) u b)
+... | Just _ = refl , _ , refl
+... | Nothing rewrite snd (families p) = refl , _ , refl

@@ -176,6 +176,45 @@ private
 
 open import Agda.Core.Metatheory.PolyMobility using (mobile; mobile-code; mobile-type)
 
+import Agda.Core.Metatheory.PolyResidual as R
+import Agda.Core.Metatheory.PolyImages as Images
+open import Agda.Core.Metatheory.PolyFamilies using (valid)
+
+@0 Results : Context α → Type α → Set
+Results Γ a = Σ[ n ∈ Nat ] R.Stable Γ a n
+
+-- Prefer recounting the result, since substituting a function type
+-- can expose more arrows than were present in the declaration.
+@0 close-result : (Γ : Context α) (x : Name) (u : Term α) (a : Type α)
+  (b : Type (α ▸ x)) → Maybe (Images.Image Γ u a) →
+  Maybe (Results Γ (substTop (singScope Γ) u b))
+close-result Γ x u a b im with family Γ (substTop (singScope Γ) u b)
+... | Just (n , p) = Just (n , R.start-stable p)
+... | Nothing = do
+  h ← im
+  n , p ← family (CtxLet Γ x u a) b
+  Just (n , R.close-let h p)
+
+private
+  @0 bound-image : L.Binding Γ u a → Maybe (Images.Image Γ u a)
+  bound-image {a = El (STyp TLZero) TLevel} h = Just (Images.level (snd h))
+  bound-image _ = Nothing
+
+  @0 prefer : ∀ {A : Set} → Maybe A → Maybe A → Maybe A
+  prefer (Just t) _ = Just t
+  prefer Nothing t = t
+
+  @0 computed-call : (v : Term α) → Source Γ u → Maybe (L.Argument Γ v levelType) →
+    Maybe (Source Γ (TApp u v))
+  computed-call {Γ = Γ} v (ty@(El s (TPi q x (El (STyp TLZero) TLevel) b)) , f) calc = do
+    suc n , p ← family Γ ty
+    h , m ← calc
+    Just (_ , L.call-stable f (h , m) (R.apply-stable (R.start-stable p) (Images.level m)))
+  computed-call _ _ _ = Nothing
+
+@0 source : (Γ : Context α) (u : Term α) → Maybe (Source Γ u)
+@0 calculation : (Γ : Context α) (u : Term α) → Maybe (L.Calculation Γ u)
+
 -- Unlike a worker certificate alone, this result can be used again
 -- under binders in the type of the enclosing computation.
 @0 moving : (Γ : Context α) (u : Term α) → Maybe (Source Γ u)
@@ -202,6 +241,7 @@ argument _ _ _ | Nothing | Nothing = Nothing
 
 moving Γ u with infer-body Γ u
 ... | Just (a , _ , p) = Just (a , L.bound p)
+moving Γ TLZero | Nothing = Just (_ , fst L.zero′)
 moving Γ TLevel | Nothing = Just (_ , level-code , mobile-type lev)
 moving Γ (TPi q x a b) | Nothing = do
   _ , p ← family Γ (pi q a b)
@@ -209,15 +249,12 @@ moving Γ (TPi q x a b) | Nothing = do
 moving Γ (TLet x u v) | Nothing = do
   a , f ← moving Γ u
   b , g ← moving (CtxLet Γ x u a) v
-  _ , p ← family Γ (substTop (singScope Γ) u b)
-  Just (_ , L.bind-let f g p)
+  _ , p ← close-result Γ x u a b (bound-image f)
+  Just (_ , L.close-stable f g p)
 moving Γ (TApp u v) | Nothing = do
   f ← moving Γ u
-  advance v f (argument Γ v)
+  prefer (advance v f (argument Γ v)) (computed-call v f (argument Γ v levelType))
 moving _ _ | Nothing = Nothing
-
-@0 source : (Γ : Context α) (u : Term α) → Maybe (Source Γ u)
-@0 calculation : (Γ : Context α) (u : Term α) → Maybe (L.Calculation Γ u)
 
 source Γ u with infer-body Γ u
 ... | Just (a , _ , p) = Just (a , L.bound p)
@@ -290,6 +327,12 @@ private
     Just (_ , n , A.resume f h)
   extend _ _ _ = Nothing
 
+  @0 inferred-image : (Γ : Context α) (u : Term α) (a : Type α) → Maybe (Images.Image Γ u a)
+  inferred-image Γ u (El (STyp TLZero) TLevel) = do
+    (_ , m) , _ ← calculation Γ u
+    Just (Images.level m)
+  inferred-image _ _ _ = Nothing
+
   @0 seed : Found Γ u → Spine Γ u
   seed (a , n , t) = a , n , λ fl ρ eq →
     let e , c = synth t fl ρ eq in e , c , initial (shape t)
@@ -333,8 +376,10 @@ spine Γ (TPi q x a b) | Nothing = do
 spine Γ (TLet x u v) | Nothing = do
   a , _ , h ← spine Γ u
   b , _ , k ← spine (CtxLet Γ x u a) v
-  _ , p ← family Γ (substTop (singScope Γ) u b)
-  Just (_ , _ , restart (L.infer-let (exact h) (exact k) (original p)) p)
+  n , p ← close-result Γ x u a b (inferred-image Γ u a)
+  let r = R.current p
+  Just (_ , n , λ fl ρ eq →
+    let e , c = L.infer-let (exact h) (exact k) (valid r) fl ρ eq in e , c , r)
 spine Γ (TApp u v) | Nothing = do
   f ← spine Γ u
   extend v f (offer Γ v)
