@@ -67,10 +67,10 @@ module @0 Split {Γ : Context α} {x : Name} {d : NameData}
       TCMOk ρ (checkBranchF {{fl = j}} Γ (BBranch (sing c) r rhs) dt ps ix u rt)
     go (sing .sig) i j p w ep ew rewrite ep = then-ok empty (chain ew (_ , refl))
 
-  @0 index-clash : ∀ {y} → ReducesTo Γ u (TVar y) → I.Clash Δ eqs →
+  @0 index-clash : ∀ {y} → ReducesTo Γ u (TVar y) → I.Conflict rs Δ eqs →
     E.BranchOK rs Γ (BAbsurd (sing c) r) ps ix u rt
   index-clash {rs = rs} {y} red clash =
-    let n , h = pair (reduce-ok {rs = rs} red) (I.conflict {rs = rs} clash)
+    let n , h = pair (reduce-ok {rs = rs} red) clash
     in n , λ i j l k →
       let (p , ep) , stop , eu = h i j l k
       in go rs i j p stop ep eu

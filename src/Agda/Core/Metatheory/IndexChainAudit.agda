@@ -92,11 +92,11 @@ opaque
   @0 branch : Arms Γ {d = D} ps (indices (s y) (s y)) v {x = "z"} motive bs
   branch = index-refine {y = ⟨ "v" ⟩ inHere} {c = wrap} {Θ = Δ} {σ = images}
     (⟨ sing sig ⟩ (fuel 3 ⟨ refl ⟩)) refl
-    (V.cut-left {y = "f"} {xp = inHere} {iv = IsVarHere} {d = N} {c = next} {v₀ = s y}
+    (V.cut-left {y = "f"} {xp = inHere} {iv = IsVarHere} {v₀ = s y} (V.con {d = N} {c = next})
       (⟨ sing sig ⟩ (fuel 3 ⟨ refl ⟩)) ReducesTo-refl-DataCon ReducesTo-refl-Data refl refl refl
       (V.cancel {d = N} {c = next} ReducesTo-refl-DataCon ReducesTo-refl-DataCon ReducesTo-refl-Data
        (V.cut-right {y = "y"} {xp = inThere inHere} {iv = IsVarThereExt IsVarHere}
-        {d = N} {c = base} {v₀ = z} ReducesTo-refl-DataCon
+        {v₀ = z} (V.con {d = N} {c = base}) ReducesTo-refl-DataCon
         (⟨ sing sig ⟩ (fuel 3 ⟨ refl ⟩)) ReducesTo-refl-Data refl refl refl V.done)))
     (construct ReducesTo-refl-Data nil (cons one-ok nil) (same refl)) done
 

@@ -16,7 +16,7 @@ open import Agda.Core.Metatheory.DependentCompleteness using (Above)
 open import Agda.Core.Rules.Unification
 open import Agda.Core.Checkers.Unifier
 import Agda.Core.Metatheory.EliminationCompleteness as E
-open import Agda.Core.Metatheory.IndexOutcome using (same-con)
+open import Agda.Core.Metatheory.IndexOutcome using (same-con; Outcome; matched; clashing; Clash; Conflict; conflict)
 open import Agda.Core.Metatheory.ConversionArguments using (same-name)
 module Agda.Core.Metatheory.IndexSolution
   {{@0 globals : Globals}} {{@0 sig : Signature}} where
@@ -27,11 +27,26 @@ private variable
   @0 rs : Singleton sig
 open E.Helpers
 
+-- For distinct variables the worker tries the later binder first.
+data Candidate {α : Scope Name} {y} (xp : y ∈ α) : Bool → Term α → Set where
+  con : ∀ {side d} {c : NameDataCon d} {us} → Candidate xp side (TDataCon c us)
+  later-left : ∀ {z} {yp : z ∈ α} → (_≡_ {A = NameIn α} (⟨ y ⟩ xp) (⟨ z ⟩ yp) → ⊥) →
+    indexLt xp yp ≡ True → Candidate xp True (TVar (⟨ z ⟩ yp))
+  later-right : ∀ {z} {yp : z ∈ α} → (_≡_ {A = NameIn α} (⟨ z ⟩ yp) (⟨ y ⟩ xp) → ⊥) →
+    indexLt yp xp ≡ False → Candidate xp False (TVar (⟨ z ⟩ yp))
+
 -- Cuts apply their substitution to the residual equations before recursion.
 -- Constructor cancellation expands fields without changing the context.
-data Refine : ∀ {α r β} → Context α → TelescopicEq α r → Context β → (α ⇒ β) → Set where
-  done : ∀ {α} {Γ : Context α} → Refine Γ (TelEq TSNil TSNil EmptyTel) Γ (idSubst (singScope Γ))
-  cancel : ∀ {α β} {Γ : Context α} {Δ : Context β} {σ : α ⇒ β} {x q l u v t d ps ix} {c : NameDataCon d} {us vs}
+data Plan : ∀ {α r β} → Context α → TelescopicEq α r → Context β → (α ⇒ β) → Outcome → Set where
+  done : ∀ {α} {Γ : Context α} → Plan Γ (TelEq TSNil TSNil EmptyTel) Γ (idSubst (singScope Γ)) matched
+  clash : ∀ {α r} {Γ : Context α} {e : TelescopicEq α r} →
+    Clash Γ e → Plan Γ e Γ (idSubst (singScope Γ)) clashing
+  delete-var : ∀ {o α β} {Γ : Context α} {Δ : Context β} {σ : α ⇒ β} {x q l u v t w y}
+    {r} {ls rs′ : TermS α r} {tel : Telescope (α ▸ x) r} →
+    ReducesTo Γ u (TVar y) → ReducesTo Γ v (TVar y) → ReducesTo Γ t w →
+    Plan Γ (TelEq ls rs′ (telescopeDrop (singScope Γ) (ExtendTel q x (El (STyp l) w) tel) (TVar y))) Δ σ o →
+    Plan Γ (TelEq (x ↦ u ◂ ls) (x ↦ v ◂ rs′) (ExtendTel q x (El (STyp l) t) tel)) Δ σ o
+  cancel : ∀ {o} {α β} {Γ : Context α} {Δ : Context β} {σ : α ⇒ β} {x q l u v t d ps ix} {c : NameDataCon d} {us vs}
     {r} {ls rs′ : TermS α r} {tel : Telescope (α ▸ x) r} →
     ReducesTo Γ u (TDataCon c us) → ReducesTo Γ v (TDataCon c vs) →
     ReducesTo Γ t (TData d ps ix) →
@@ -40,38 +55,88 @@ data Refine : ∀ {α r β} → Context α → TelescopicEq α r → Context β 
          arg = x ↦ TDataCon c (termSrepeat g) ◂ TSNil
          τ₀ = extSubst (substExtScope g (idSubst (singScope Γ))) arg
          τ = subst0 (λ ψ → ψ ⇒ (α ◂▸ dataFieldScope c)) (trans extScopeBind extScopeEmpty) τ₀) →
-    Refine Γ (TelEq (concatTermS us ls) (concatTermS vs rs′) (addTel fields (substTelescope τ tel))) Δ σ →
-    Refine Γ (TelEq (x ↦ u ◂ ls) (x ↦ v ◂ rs′) (ExtendTel q x (El (STyp l) t) tel)) Δ σ
-  cut-left : ∀ {α} {Γ : Context α} {x y q l u v t w} {xp : y ∈ α} {iv : IsCtxVar Γ xp}
-    {d} {c : NameDataCon d} {us} {v₀ : Term (cutDrop xp)}
+    Plan Γ (TelEq (concatTermS us ls) (concatTermS vs rs′) (addTel fields (substTelescope τ tel))) Δ σ o →
+    Plan Γ (TelEq (x ↦ u ◂ ls) (x ↦ v ◂ rs′) (ExtendTel q x (El (STyp l) t) tel)) Δ σ o
+  cut-left : ∀ {o} {α} {Γ : Context α} {x y q l u v t w} {xp : y ∈ α} {iv : IsCtxVar Γ xp}
+    {val : Term α} {v₀ : Term (cutDrop xp)}
     {r} {ls rs′ : TermS α r} {tel : Telescope (α ▸ x) r}
     {β} {Δ : Context β} {τ : (cutDrop xp <> cutTake xp) ⇒ β} →
-    ReducesTo Γ u (TVar (⟨ y ⟩ xp)) → ReducesTo Γ v (TDataCon c us) → ReducesTo Γ t w →
+    Candidate xp True val →
+    ReducesTo Γ u (TVar (⟨ y ⟩ xp)) → ReducesTo Γ v val → ReducesTo Γ t w →
     Just iv ≡ checkIsCtxVar Γ xp →
-    Nothing ≡ findCycle (⟨ y ⟩ xp) (TDataCon c us) →
-    Just v₀ ≡ strengthenTerm (subCutDrop {xp = xp}) (TDataCon c us) →
+    Nothing ≡ findCycle (⟨ y ⟩ xp) val →
+    Just v₀ ≡ strengthenTerm (subCutDrop {xp = xp}) val →
     (let shrink = shrinkFromCut (singScope Γ) xp v₀
          θ = shrinkSubstToSubst shrink
          full = ExtendTel q x (El (STyp l) w) tel
-         rest = TelEq ls rs′ (telescopeDrop (singScope Γ) full (TDataCon c us))) →
-    Refine (shrinkContext Γ shrink) (substTelescopicEq θ rest) Δ τ →
-    Refine Γ (TelEq (x ↦ u ◂ ls) (x ↦ v ◂ rs′) (ExtendTel q x (El (STyp l) t) tel))
-      Δ (composeSubst θ τ)
-  cut-right : ∀ {α} {Γ : Context α} {x y q l u v t w} {xp : y ∈ α} {iv : IsCtxVar Γ xp}
-    {d} {c : NameDataCon d} {us} {v₀ : Term (cutDrop xp)}
+         rest = TelEq ls rs′ (telescopeDrop (singScope Γ) full val)) →
+    Plan (shrinkContext Γ shrink) (substTelescopicEq θ rest) Δ τ o →
+    Plan Γ (TelEq (x ↦ u ◂ ls) (x ↦ v ◂ rs′) (ExtendTel q x (El (STyp l) t) tel))
+      Δ (composeSubst θ τ) o
+  cut-right : ∀ {o} {α} {Γ : Context α} {x y q l u v t w} {xp : y ∈ α} {iv : IsCtxVar Γ xp}
+    {val : Term α} {v₀ : Term (cutDrop xp)}
     {r} {ls rs′ : TermS α r} {tel : Telescope (α ▸ x) r}
     {β} {Δ : Context β} {τ : (cutDrop xp <> cutTake xp) ⇒ β} →
-    ReducesTo Γ u (TDataCon c us) → ReducesTo Γ v (TVar (⟨ y ⟩ xp)) → ReducesTo Γ t w →
+    Candidate xp False val →
+    ReducesTo Γ u val → ReducesTo Γ v (TVar (⟨ y ⟩ xp)) → ReducesTo Γ t w →
     Just iv ≡ checkIsCtxVar Γ xp →
-    Nothing ≡ findCycle (⟨ y ⟩ xp) (TDataCon c us) →
-    Just v₀ ≡ strengthenTerm (subCutDrop {xp = xp}) (TDataCon c us) →
+    Nothing ≡ findCycle (⟨ y ⟩ xp) val →
+    Just v₀ ≡ strengthenTerm (subCutDrop {xp = xp}) val →
     (let shrink = shrinkFromCut (singScope Γ) xp v₀
          θ = shrinkSubstToSubst shrink
          full = ExtendTel q x (El (STyp l) w) tel
-         rest = TelEq ls rs′ (telescopeDrop (singScope Γ) full (TDataCon c us))) →
-    Refine (shrinkContext Γ shrink) (substTelescopicEq θ rest) Δ τ →
-    Refine Γ (TelEq (x ↦ u ◂ ls) (x ↦ v ◂ rs′) (ExtendTel q x (El (STyp l) t) tel))
-      Δ (composeSubst θ τ)
+         rest = TelEq ls rs′ (telescopeDrop (singScope Γ) full val)) →
+    Plan (shrinkContext Γ shrink) (substTelescopicEq θ rest) Δ τ o →
+    Plan Γ (TelEq (x ↦ u ◂ ls) (x ↦ v ◂ rs′) (ExtendTel q x (El (STyp l) t) tel))
+      Δ (composeSubst θ τ) o
+
+  swap-left : ∀ {o} {α} {Γ : Context α} {x y q l u v t w} {xp : y ∈ α} {iv : IsCtxVar Γ xp}
+    {val : Term α} {γ} {Θ : Context γ} {pos : SwapPos α γ} {sw : CtxSwap pos Γ Θ}
+    {r} {ls rs′ : TermS α r} {tel : Telescope (α ▸ x) r}
+    {β} {Δ : Context β} {τ : γ ⇒ β} →
+    Candidate xp True val →
+    ReducesTo Γ u (TVar (⟨ y ⟩ xp)) → ReducesTo Γ v val → ReducesTo Γ t w →
+    Just iv ≡ checkIsCtxVar Γ xp →
+    Nothing ≡ findCycle (⟨ y ⟩ xp) val →
+    Nothing ≡ strengthenTerm (subCutDrop {xp = xp}) val →
+    Just (MkRSwap Θ (RSCons pos Θ sw RSNil)) ≡ swapVarTerm Γ xp val →
+    (let θ = swapPosSubst (singScope Γ) pos
+         full = ExtendTel q x (El (STyp l) w) tel
+         eqs = TelEq (x ↦ TVar (⟨ y ⟩ xp) ◂ ls) (x ↦ val ◂ rs′) full) →
+    Plan Θ (substTelescopicEq θ eqs) Δ τ o →
+    Plan Γ (TelEq (x ↦ u ◂ ls) (x ↦ v ◂ rs′) (ExtendTel q x (El (STyp l) t) tel))
+      Δ (composeSubst θ τ) o
+  swap-right : ∀ {o} {α} {Γ : Context α} {x y q l u v t w} {xp : y ∈ α} {iv : IsCtxVar Γ xp}
+    {val : Term α} {γ} {Θ : Context γ} {pos : SwapPos α γ} {sw : CtxSwap pos Γ Θ}
+    {r} {ls rs′ : TermS α r} {tel : Telescope (α ▸ x) r}
+    {β} {Δ : Context β} {τ : γ ⇒ β} →
+    Candidate xp False val →
+    ReducesTo Γ u val → ReducesTo Γ v (TVar (⟨ y ⟩ xp)) → ReducesTo Γ t w →
+    Just iv ≡ checkIsCtxVar Γ xp →
+    Nothing ≡ findCycle (⟨ y ⟩ xp) val →
+    Nothing ≡ strengthenTerm (subCutDrop {xp = xp}) val →
+    Just (MkRSwap Θ (RSCons pos Θ sw RSNil)) ≡ swapVarTerm Γ xp val →
+    (let θ = swapPosSubst (singScope Γ) pos
+         full = ExtendTel q x (El (STyp l) w) tel
+         eqs = TelEq (x ↦ val ◂ ls) (x ↦ TVar (⟨ y ⟩ xp) ◂ rs′) full) →
+    Plan Θ (substTelescopicEq θ eqs) Δ τ o →
+    Plan Γ (TelEq (x ↦ u ◂ ls) (x ↦ v ◂ rs′) (ExtendTel q x (El (STyp l) t) tel))
+      Δ (composeSubst θ τ) o
+
+@0 Refine : ∀ {α r β} → Context α → TelescopicEq α r → Context β → (α ⇒ β) → Set
+Refine Γ e Δ σ = Plan Γ e Δ σ matched
+
+-- A conflict is a stop in the current problem, even if its witness
+-- contains earlier steps across different contexts.
+data Cert {α r β} {Γ : Context α} {e : TelescopicEq α r} (Δ : Context β) (σ : α ⇒ β) :
+    Outcome → UnifyOutcome α r Γ e → Set where
+  success : ∀ {steps} → unifStepsSubst (singScope Γ) steps ≡ σ →
+    Cert Δ σ matched (UnifySolved Δ steps)
+  failure : ∀ {stop} → Cert Δ σ clashing (UnifyAbsurd stop)
+
+@0 Run : ∀ {r β} → Singleton sig → (Γ : Context α) → TelescopicEq α r → Context β → (α ⇒ β) → Outcome → Fuel → Fuel → Set
+Run rs Γ e Δ σ o i j = Σ[ out ∈ UnifyOutcome _ _ Γ e ]
+  (runTCM (unify {{fl = j}} Γ e) (MkTCEnv rs i) ≡ Right out) × Cert Δ σ o out
 
 @0 Result : ∀ {r β} → Singleton sig → (Γ : Context α) → TelescopicEq α r → Context β → (α ⇒ β) → Fuel → Fuel → Set
 Result rs Γ e Δ σ i j = Σ[ steps ∈ UnificationSteps Γ e Δ (TelEq TSNil TSNil EmptyTel) ]
@@ -93,6 +158,39 @@ private
     z ≡ Right w → f w ≡ v → either Left f z ≡ v
   bind-ok refl p = p
 
+
+  @0 choose-true : ∀ {A : Set} {ρ : TCEnv} {z : Either String A} {b : Bool}
+    {t : @0 {{ b ≡ True }} → TCM A} {f : @0 {{ b ≡ False }} → TCM A} →
+    (p : b ≡ True) → runTCM (t {{p}}) ρ ≡ z → runTCM (if b then t else f) ρ ≡ z
+  choose-true refl eq = eq
+
+  @0 choose-false : ∀ {A : Set} {ρ : TCEnv} {z : Either String A} {b : Bool}
+    {t : @0 {{ b ≡ True }} → TCM A} {f : @0 {{ b ≡ False }} → TCM A} →
+    (p : b ≡ False) → runTCM (f {{p}}) ρ ≡ z → runTCM (if b then t else f) ρ ≡ z
+  choose-false refl eq = eq
+
+  @0 dispatch-left : ∀ {α r x y q l w j} {Γ : Context α} {xp : y ∈ α} {val}
+    {ls rs′ : TermS α r} {tel : Telescope (α ▸ x) r} {ρ : TCEnv} {out} →
+    Candidate xp True val →
+    runTCM (trySolveVarL {{fl = j}} {e₀ = x} Γ xp val ls rs′
+      (ExtendTel q x (El (STyp l) w) tel) refl) ρ ≡ Right (Just out) →
+    runTCM (unifyHead {{fl = j}} {e₀ = x} Γ q (TVar (⟨ y ⟩ xp)) val (STyp l) w ls rs′ tel refl) ρ ≡ Right out
+  dispatch-left con eq rewrite eq = refl
+  dispatch-left {xp = xp} (later-left {yp = yp} neq order) eq with decIn xp yp
+  ... | True ⟨ ok ⟩ = case neq ok of λ ()
+  ... | False ⟨ _ ⟩ = choose-true order (bind-ok eq refl)
+
+  @0 dispatch-right : ∀ {α r x y q l w j} {Γ : Context α} {xp : y ∈ α} {val}
+    {ls rs′ : TermS α r} {tel : Telescope (α ▸ x) r} {ρ : TCEnv} {out} →
+    Candidate xp False val →
+    runTCM (trySolveVarR {{fl = j}} {e₀ = x} Γ val xp ls rs′
+      (ExtendTel q x (El (STyp l) w) tel) refl) ρ ≡ Right (Just out) →
+    runTCM (unifyHead {{fl = j}} {e₀ = x} Γ q val (TVar (⟨ y ⟩ xp)) (STyp l) w ls rs′ tel refl) ρ ≡ Right out
+  dispatch-right con eq rewrite eq = refl
+  dispatch-right {xp = xp} (later-right {yp = yp} neq order) eq with decIn yp xp
+  ... | True ⟨ ok ⟩ = case neq ok of λ ()
+  ... | False ⟨ _ ⟩ = choose-false order (bind-ok eq refl)
+
   @0 right-id : ∀ {α β} (θ : α ⇒ β) (r : Singleton β) → composeSubst θ (idSubst r) ≡ θ
   right-id SNil r = refl
   right-id (SCons θ u) r rewrite right-id θ r | substTerm-id r u = refl
@@ -105,6 +203,7 @@ private
     {e : TelescopicEq α r} {e′ : TelescopicEq β s} → UnificationStep Γ e Θ e′ → Set
   direct (USolutionL _ _ _ _ _) = ⊤
   direct (USolutionR _ _ _ _ _) = ⊤
+  direct (USwap _ _) = ⊤
   direct _ = ⊥
 
   @0 combine : ∀ {α β γ r s t} {Γ : Context α} {Θ : Context β} {Δ : Context γ}
@@ -122,99 +221,232 @@ private
   combine {Γ = Γ} {Θ} (USolutionR xp _ _ _ _) _ (UStepsCons _ _)
     rewrite unique (cutSing (singScope Γ) xp) (singScope Θ) = refl
 
-  @0 ctx : ∀ {α β r} {Γ : Context α} {e : TelescopicEq α r} {Δ : Context β} {σ : α ⇒ β} →
-    Refine Γ e Δ σ → Context α
+  combine {Γ = Γ} {Θ} st@(USwap _ _) _ UStepsNil =
+    sym (right-id (unifStepSubst (singScope Γ) st) (singScope Θ))
+  combine {Γ = Γ} {Θ} (USwap pos _) _ (UStepsCons _ _)
+    rewrite unique (swapPosSing (singScope Γ) pos) (singScope Θ) = refl
+
+  @0 singleton-prefix : ∀ {α β r s} {Γ : Context α} {Θ : Context β}
+    {e : TelescopicEq α r} {e′ : TelescopicEq β s} (st : UnificationStep Γ e Θ e′)
+    (out : UnifyOutcome β s Θ e′) →
+    prependStepsOutcome (UStepsCons st UStepsNil) out ≡ prependStepOutcome st out
+  singleton-prefix st (UnifySolved _ _) = refl
+  singleton-prefix st (UnifyAbsurd (UStop _ _)) = refl
+  singleton-prefix st (UnifyStuck _) = refl
+
+  @0 lift-step : ∀ {α β γ r s} {Γ : Context α} {Θ : Context β} {Δ : Context γ}
+    {e : TelescopicEq α r} {e′ : TelescopicEq β s} {σ : α ⇒ γ} {τ : β ⇒ γ}
+    {o} {out : UnifyOutcome β s Θ e′} (st : UnificationStep Γ e Θ e′) →
+    (∀ (steps : UnificationSteps Θ e′ Δ (TelEq TSNil TSNil EmptyTel)) → unifStepsSubst (singScope Θ) steps ≡ τ →
+      unifStepsSubst (singScope Γ) (UStepsCons st steps) ≡ σ) →
+    Cert Δ τ o out → Cert Δ σ o (prependStepOutcome st out)
+  lift-step st f (success {steps} eq) = success (f steps eq)
+  lift-step st f (failure {UStop _ _}) = failure
+
+  @0 lift-cut : ∀ {α β γ r s} {Γ : Context α} {Θ : Context β} {Δ : Context γ}
+    {e : TelescopicEq α r} {e′ : TelescopicEq β s} {τ : β ⇒ γ}
+    {o} {out : UnifyOutcome β s Θ e′} (st : UnificationStep Γ e Θ e′) → direct st →
+    Cert Δ τ o out → Cert Δ (composeSubst (unifStepSubst (singScope Γ) st) τ) o (prependStepOutcome st out)
+  lift-cut {Γ = Γ} st ok = lift-step st λ steps eq →
+    trans (combine st ok steps) (cong (composeSubst (unifStepSubst (singScope Γ) st)) eq)
+
+  @0 ctx : ∀ {α β r o} {Γ : Context α} {e : TelescopicEq α r} {Δ : Context β} {σ : α ⇒ β} →
+    Plan Γ e Δ σ o → Context α
   ctx {Γ = Γ} _ = Γ
 
-  @0 problem : ∀ {α β r} {Γ : Context α} {e : TelescopicEq α r} {Δ : Context β} {σ : α ⇒ β} →
-    Refine Γ e Δ σ → TelescopicEq α r
+  @0 problem : ∀ {α β r o} {Γ : Context α} {e : TelescopicEq α r} {Δ : Context β} {σ : α ⇒ β} →
+    Plan Γ e Δ σ o → TelescopicEq α r
   problem {e = e} _ = e
 
 opaque
   unfolding RScope ScopeThings caseTermSCons caseTermSNil
-  @0 solve : ∀ {r β} {Γ : Context α} {e : TelescopicEq α r} {Δ : Context β} {σ : α ⇒ β} →
-    Refine Γ e Δ σ → Above (Result rs Γ e Δ σ)
-  solve done = More {{None}} , λ where
-    i (More {{j}}) m (FLeMore k) → UStepsNil , refl , refl
-  solve {rs = rs} {Γ = Γ} {e} {Δ} {σ}
-    (cancel {u = u} {v} {t} {d} {ps} {ix} {c} {us} {vs} a b z rest) =
+  @0 run : ∀ {r β o} {Γ : Context α} {e : TelescopicEq α r} {Δ : Context β} {σ : α ⇒ β} →
+    Plan Γ e Δ σ o → Above (Run rs Γ e Δ σ o)
+  run done = More {{None}} , λ where
+    i (More {{j}}) m (FLeMore k) → UnifySolved _ UStepsNil , refl , success refl
+  run {rs = rs} (clash tree) =
+    let n , h = conflict {rs = rs} tree
+    in n , λ i j l k → let stop , eq = h i j l k in UnifyAbsurd stop , eq , failure
+  run {rs = rs} {o = o} {Γ = Γ} {e} {Δ} {σ}
+    (delete-var {u = u} {v} {t} {w = wh} {y} a b z rest) =
     let n , h = pair (pair (reduce-ok {rs = rs} a) (reduce-ok {rs = rs} b))
-                     (pair (reduce-ok {rs = rs} z) (solve {rs = rs} rest))
+                     (pair (reduce-ok {rs = rs} z) (run {rs = rs} rest))
     in More {{n}} , λ where
       i (More {{j}}) l (FLeMore k) →
-        let ((p , ep) , (q , eq)) , (w , ew) , steps , eu , es = h i j (fLe-trans (fLe-step n) l) k
-        in go rs i j p q w steps ep eq ew eu es
+        let ((p , ep) , (q , eq)) , (w , ew) , out , eu , es = h i j (fLe-trans (fLe-step n) l) k
+        in go rs i j p q w out ep eq ew eu es
+    where
+    @0 go : (rs : Singleton sig) → ∀ i j (p : ReducesTo Γ u (TVar y)) (q : ReducesTo Γ v (TVar y))
+      (w : ReducesTo Γ t (wh))
+      (out : UnifyOutcome _ _ Γ (problem rest)) →
+      (let ρ = MkTCEnv rs i) →
+      runTCM (reduceTo Γ u) ρ ≡ Right (TVar y ⟨ p ⟩) →
+      runTCM (reduceTo Γ v) ρ ≡ Right (TVar y ⟨ q ⟩) →
+      runTCM (reduceTo Γ t) ρ ≡ Right (wh ⟨ w ⟩) →
+      runTCM (unify {{fl = j}} Γ (problem rest)) ρ ≡ Right out →
+      Cert Δ σ o out →
+      Run rs Γ e Δ σ o i (More {{j}})
+    go (sing .sig) i j p q w out ep eq ew eu es
+      rewrite ep | eq | ew | same-name {{globals}} {{sig}} y | eu =
+        _ , refl , lift-step (URedL p) (λ _ h → h) (lift-step (URedR q) (λ _ h → h)
+          (lift-step (UTyRed w) (λ _ h → h) (lift-step (UDeletion CRefl) (λ _ h → h) es)))
+
+  run {rs = rs} {o = o} {Γ = Γ} {e} {Δ} {σ}
+    (cancel {x = x} {q} {l} {u} {v} {t} {d} {ps} {ix} {c} {us} {vs} {ls = ls} {rs′} {tel} a b z rest) =
+    let n , h = pair (pair (reduce-ok {rs = rs} a) (reduce-ok {rs = rs} b))
+                     (pair (reduce-ok {rs = rs} z) (run {rs = rs} rest))
+    in More {{n}} , λ where
+      i (More {{j}}) l (FLeMore k) →
+        let ((p , ep) , (q , eq)) , (w , ew) , out , eu , es = h i j (fLe-trans (fLe-step n) l) k
+        in go rs i j p q w out ep eq ew eu es
     where
     @0 go : (rs : Singleton sig) → ∀ i j (p : ReducesTo Γ u (TDataCon c us)) (q : ReducesTo Γ v (TDataCon c vs))
       (w : ReducesTo Γ t (TData d ps ix))
-      (steps : UnificationSteps Γ (problem rest) Δ (TelEq TSNil TSNil EmptyTel)) →
+      (out : UnifyOutcome _ _ Γ (problem rest)) →
       (let ρ = MkTCEnv rs i) →
       runTCM (reduceTo Γ u) ρ ≡ Right (TDataCon c us ⟨ p ⟩) →
       runTCM (reduceTo Γ v) ρ ≡ Right (TDataCon c vs ⟨ q ⟩) →
       runTCM (reduceTo Γ t) ρ ≡ Right (TData d ps ix ⟨ w ⟩) →
-      runTCM (unify {{fl = j}} Γ (problem rest)) ρ ≡ Right (UnifySolved Δ steps) →
-      unifStepsSubst (singScope Γ) steps ≡ σ →
-      Result rs Γ e Δ σ i (More {{j}})
-    go (sing .sig) i j p q w steps ep eq ew eu es
-      rewrite ep | eq | ew | same-name {{globals}} {{sig}} d | same-name {{globals}} {{sig}} d | same-con {{globals}} {{sig}} {d} c | eu = _ , refl , es
+      runTCM (unify {{fl = j}} Γ (problem rest)) ρ ≡ Right out →
+      Cert Δ σ o out →
+      Run rs Γ e Δ σ o i (More {{j}})
+    go (sing .sig) i j p q w out ep eq ew eu es
+      rewrite ep | eq | ew | same-name {{globals}} {{sig}} d | same-name {{globals}} {{sig}} d | same-con {{globals}} {{sig}} {d} c | eu =
+        _ , refl , lift-step (URedL p) (λ _ h → h) (lift-step (URedR q) (λ _ h → h)
+          (lift-step (UTyRed w) (λ _ h → h) (lift-step (UInjectivity d c {rγRun = singTermS us} refl) (λ _ h → h) es)))
 
-  solve {rs = rs} {Γ = Γ} {e} {Δ} {σ}
-    (cut-left {x = x} {y} {q} {l} {u} {v} {t} {w} {xp} {iv} {d} {c} {us} {v₀}
-      {ls = ls} {rs′} {tel} {τ = τ} a b z var noCycle smaller rest) =
+  run {rs = rs} {o = o} {Γ = Γ} {e} {Δ} {σ}
+    (cut-left {x = x} {y} {q} {l} {u} {v} {t} {w} {xp} {iv} {val} {v₀}
+      {ls = ls} {rs′} {tel} {τ = τ} choice a b z var noCycle smaller rest) =
     let n , h = pair (pair (reduce-ok {rs = rs} a) (reduce-ok {rs = rs} b))
-                     (pair (reduce-ok {rs = rs} z) (solve {rs = rs} rest))
+                     (pair (reduce-ok {rs = rs} z) (run {rs = rs} rest))
     in More {{n}} , λ where
       i (More {{j}}) m (FLeMore k) →
-        let ((p , ep) , (r , er)) , (s , es) , steps , eu , eq = h i j (fLe-trans (fLe-step n) m) k
-        in go i j p r s steps ep er es eu eq
+        let ((p , ep) , (r , er)) , (s , es) , out , eu , eq = h i j (fLe-trans (fLe-step n) m) k
+        in go i j p r s out ep er es eu eq
     where
-    @0 attempt : ∀ i j (steps : UnificationSteps (ctx rest) (problem rest) Δ (TelEq TSNil TSNil EmptyTel)) →
-      runTCM (unify {{fl = j}} (ctx rest) (problem rest)) (MkTCEnv rs i) ≡ Right (UnifySolved Δ steps) →
-      runTCM (trySolveVarL {{fl = j}} {e₀ = x} Γ xp (TDataCon c us) ls rs′
+    @0 attempt : ∀ i j (out : UnifyOutcome _ _ (ctx rest) (problem rest)) →
+      runTCM (unify {{fl = j}} (ctx rest) (problem rest)) (MkTCEnv rs i) ≡ Right out →
+      runTCM (trySolveVarL {{fl = j}} {e₀ = x} Γ xp val ls rs′
         (ExtendTel q x (El (STyp l) w) tel) refl) (MkTCEnv rs i) ≡
-      Right (Just (UnifySolved Δ (UStepsCons (USolutionL xp iv v₀ refl smaller) steps)))
-    attempt i j steps eu = found var (absent noCycle (found smaller (bind-ok eu refl)))
+      Right (Just (prependStepOutcome (USolutionL xp iv v₀ refl smaller) out))
+    attempt i j out eu = found var (absent noCycle (found smaller (bind-ok eu refl)))
 
-    @0 go : ∀ i j (p : ReducesTo Γ u (TVar (⟨ y ⟩ xp))) (r : ReducesTo Γ v (TDataCon c us))
-      (s : ReducesTo Γ t w) (steps : UnificationSteps (ctx rest) (problem rest) Δ (TelEq TSNil TSNil EmptyTel)) →
+    @0 go : ∀ i j (p : ReducesTo Γ u (TVar (⟨ y ⟩ xp))) (r : ReducesTo Γ v val)
+      (s : ReducesTo Γ t w) (out : UnifyOutcome _ _ (ctx rest) (problem rest)) →
       (let ρ = MkTCEnv rs i) →
       runTCM (reduceTo Γ u) ρ ≡ Right ((TVar (⟨ y ⟩ xp)) ⟨ p ⟩) →
-      runTCM (reduceTo Γ v) ρ ≡ Right ((TDataCon c us) ⟨ r ⟩) →
+      runTCM (reduceTo Γ v) ρ ≡ Right (val ⟨ r ⟩) →
       runTCM (reduceTo Γ t) ρ ≡ Right (w ⟨ s ⟩) →
-      runTCM (unify {{fl = j}} (ctx rest) (problem rest)) ρ ≡ Right (UnifySolved Δ steps) →
-      unifStepsSubst (singScope (ctx rest)) steps ≡ τ →
-      Result rs Γ e Δ σ i (More {{j}})
-    go i j p r s steps ep er es eu eq rewrite ep | er | es | attempt i j steps eu =
-      _ , refl , trans (combine (USolutionL {δ₁ = ls} {δ₂ = rs′} {Γ = Γ} xp iv
-        {u = TDataCon c us} v₀ {Ξ = ExtendTel q x (El (STyp l) w) tel} refl smaller) tt steps)
-        (cong (composeSubst (shrinkSubstToSubst (shrinkFromCut (singScope Γ) xp v₀))) eq)
-  solve {rs = rs} {Γ = Γ} {e} {Δ} {σ}
-    (cut-right {x = x} {y} {q} {l} {u} {v} {t} {w} {xp} {iv} {d} {c} {us} {v₀}
-      {ls = ls} {rs′} {tel} {τ = τ} a b z var noCycle smaller rest) =
+      runTCM (unify {{fl = j}} (ctx rest) (problem rest)) ρ ≡ Right out →
+      Cert Δ τ o out →
+      Run rs Γ e Δ σ o i (More {{j}})
+    go i j p r s out ep er es eu eq rewrite ep | er | es | dispatch-left {j = j} choice (attempt i j out eu) =
+      _ , refl , lift-step (URedL p) (λ _ h → h) (lift-step (URedR r) (λ _ h → h)
+        (lift-step (UTyRed s) (λ _ h → h) (lift-cut (USolutionL {δ₁ = ls} {δ₂ = rs′} {Γ = Γ} xp iv
+          {u = val} v₀ {Ξ = ExtendTel q x (El (STyp l) w) tel} refl smaller) tt eq)))
+  run {rs = rs} {o = o} {Γ = Γ} {e} {Δ} {σ}
+    (cut-right {x = x} {y} {q} {l} {u} {v} {t} {w} {xp} {iv} {val} {v₀}
+      {ls = ls} {rs′} {tel} {τ = τ} choice a b z var noCycle smaller rest) =
     let n , h = pair (pair (reduce-ok {rs = rs} a) (reduce-ok {rs = rs} b))
-                     (pair (reduce-ok {rs = rs} z) (solve {rs = rs} rest))
+                     (pair (reduce-ok {rs = rs} z) (run {rs = rs} rest))
     in More {{n}} , λ where
       i (More {{j}}) m (FLeMore k) →
-        let ((p , ep) , (r , er)) , (s , es) , steps , eu , eq = h i j (fLe-trans (fLe-step n) m) k
-        in go i j p r s steps ep er es eu eq
+        let ((p , ep) , (r , er)) , (s , es) , out , eu , eq = h i j (fLe-trans (fLe-step n) m) k
+        in go i j p r s out ep er es eu eq
     where
-    @0 attempt : ∀ i j (steps : UnificationSteps (ctx rest) (problem rest) Δ (TelEq TSNil TSNil EmptyTel)) →
-      runTCM (unify {{fl = j}} (ctx rest) (problem rest)) (MkTCEnv rs i) ≡ Right (UnifySolved Δ steps) →
-      runTCM (trySolveVarR {{fl = j}} {e₀ = x} Γ (TDataCon c us) xp ls rs′
+    @0 attempt : ∀ i j (out : UnifyOutcome _ _ (ctx rest) (problem rest)) →
+      runTCM (unify {{fl = j}} (ctx rest) (problem rest)) (MkTCEnv rs i) ≡ Right out →
+      runTCM (trySolveVarR {{fl = j}} {e₀ = x} Γ val xp ls rs′
         (ExtendTel q x (El (STyp l) w) tel) refl) (MkTCEnv rs i) ≡
-      Right (Just (UnifySolved Δ (UStepsCons (USolutionR xp iv v₀ refl smaller) steps)))
-    attempt i j steps eu = found var (absent noCycle (found smaller (bind-ok eu refl)))
+      Right (Just (prependStepOutcome (USolutionR xp iv v₀ refl smaller) out))
+    attempt i j out eu = found var (absent noCycle (found smaller (bind-ok eu refl)))
 
-    @0 go : ∀ i j (p : ReducesTo Γ u (TDataCon c us)) (r : ReducesTo Γ v (TVar (⟨ y ⟩ xp)))
-      (s : ReducesTo Γ t w) (steps : UnificationSteps (ctx rest) (problem rest) Δ (TelEq TSNil TSNil EmptyTel)) →
+    @0 go : ∀ i j (p : ReducesTo Γ u val) (r : ReducesTo Γ v (TVar (⟨ y ⟩ xp)))
+      (s : ReducesTo Γ t w) (out : UnifyOutcome _ _ (ctx rest) (problem rest)) →
       (let ρ = MkTCEnv rs i) →
-      runTCM (reduceTo Γ u) ρ ≡ Right ((TDataCon c us) ⟨ p ⟩) →
+      runTCM (reduceTo Γ u) ρ ≡ Right (val ⟨ p ⟩) →
       runTCM (reduceTo Γ v) ρ ≡ Right ((TVar (⟨ y ⟩ xp)) ⟨ r ⟩) →
       runTCM (reduceTo Γ t) ρ ≡ Right (w ⟨ s ⟩) →
-      runTCM (unify {{fl = j}} (ctx rest) (problem rest)) ρ ≡ Right (UnifySolved Δ steps) →
-      unifStepsSubst (singScope (ctx rest)) steps ≡ τ →
-      Result rs Γ e Δ σ i (More {{j}})
-    go i j p r s steps ep er es eu eq rewrite ep | er | es | attempt i j steps eu =
-      _ , refl , trans (combine (USolutionR {δ₁ = ls} {δ₂ = rs′} {Γ = Γ} xp iv
-        {u = TDataCon c us} v₀ {Ξ = ExtendTel q x (El (STyp l) w) tel} refl smaller) tt steps)
-        (cong (composeSubst (shrinkSubstToSubst (shrinkFromCut (singScope Γ) xp v₀))) eq)
+      runTCM (unify {{fl = j}} (ctx rest) (problem rest)) ρ ≡ Right out →
+      Cert Δ τ o out →
+      Run rs Γ e Δ σ o i (More {{j}})
+    go i j p r s out ep er es eu eq rewrite ep | er | es | dispatch-right {j = j} choice (attempt i j out eu) =
+      _ , refl , lift-step (URedL p) (λ _ h → h) (lift-step (URedR r) (λ _ h → h)
+        (lift-step (UTyRed s) (λ _ h → h) (lift-cut (USolutionR {δ₁ = ls} {δ₂ = rs′} {Γ = Γ} xp iv
+          {u = val} v₀ {Ξ = ExtendTel q x (El (STyp l) w) tel} refl smaller) tt eq)))
+
+  run {rs = rs} {o = o} {Γ = Γ} {e} {Δ} {σ}
+    (swap-left {x = x} {y} {q} {l} {u} {v} {t} {w} {xp} {iv} {val} {Θ = Θ} {pos} {sw}
+      {ls = ls} {rs′} {tel} {τ = τ} choice a b z var noCycle blocked route rest) =
+    let n , h = pair (pair (reduce-ok {rs = rs} a) (reduce-ok {rs = rs} b))
+                     (pair (reduce-ok {rs = rs} z) (run {rs = rs} rest))
+    in More {{n}} , λ where
+      i (More {{j}}) m (FLeMore k) →
+        let ((p , ep) , (r , er)) , (s , es) , out , eu , eq = h i j (fLe-trans (fLe-step n) m) k
+        in go i j p r s out ep er es eu eq
+    where
+    @0 attempt : ∀ i j (out : UnifyOutcome _ _ (ctx rest) (problem rest)) →
+      runTCM (unify {{fl = j}} (ctx rest) (problem rest)) (MkTCEnv rs i) ≡ Right out →
+      runTCM (trySolveVarL {{fl = j}} {e₀ = x} Γ xp val ls rs′
+        (ExtendTel q x (El (STyp l) w) tel) refl) (MkTCEnv rs i) ≡
+      Right (Just (prependStepOutcome (USwap pos sw) out))
+    attempt i j out eu = found var (absent noCycle (absent blocked
+      (found route (bind-ok eu (cong (λ a → Right (Just a)) (singleton-prefix (USwap pos sw) out))))))
+
+    @0 go : ∀ i j (p : ReducesTo Γ u (TVar (⟨ y ⟩ xp))) (r : ReducesTo Γ v val)
+      (s : ReducesTo Γ t w) (out : UnifyOutcome _ _ (ctx rest) (problem rest)) →
+      (let ρ = MkTCEnv rs i) →
+      runTCM (reduceTo Γ u) ρ ≡ Right ((TVar (⟨ y ⟩ xp)) ⟨ p ⟩) →
+      runTCM (reduceTo Γ v) ρ ≡ Right (val ⟨ r ⟩) →
+      runTCM (reduceTo Γ t) ρ ≡ Right (w ⟨ s ⟩) →
+      runTCM (unify {{fl = j}} (ctx rest) (problem rest)) ρ ≡ Right out →
+      Cert Δ τ o out →
+      Run rs Γ e Δ σ o i (More {{j}})
+    go i j p r s out ep er es eu eq rewrite ep | er | es | dispatch-left {j = j} choice (attempt i j out eu) =
+      _ , refl , lift-step (URedL p) (λ _ h → h) (lift-step (URedR r) (λ _ h → h)
+        (lift-step (UTyRed s) (λ _ h → h) (lift-cut (USwap pos sw) tt eq)))
+  run {rs = rs} {o = o} {Γ = Γ} {e} {Δ} {σ}
+    (swap-right {x = x} {y} {q} {l} {u} {v} {t} {w} {xp} {iv} {val} {Θ = Θ} {pos} {sw}
+      {ls = ls} {rs′} {tel} {τ = τ} choice a b z var noCycle blocked route rest) =
+    let n , h = pair (pair (reduce-ok {rs = rs} a) (reduce-ok {rs = rs} b))
+                     (pair (reduce-ok {rs = rs} z) (run {rs = rs} rest))
+    in More {{n}} , λ where
+      i (More {{j}}) m (FLeMore k) →
+        let ((p , ep) , (r , er)) , (s , es) , out , eu , eq = h i j (fLe-trans (fLe-step n) m) k
+        in go i j p r s out ep er es eu eq
+    where
+    @0 attempt : ∀ i j (out : UnifyOutcome _ _ (ctx rest) (problem rest)) →
+      runTCM (unify {{fl = j}} (ctx rest) (problem rest)) (MkTCEnv rs i) ≡ Right out →
+      runTCM (trySolveVarR {{fl = j}} {e₀ = x} Γ val xp ls rs′
+        (ExtendTel q x (El (STyp l) w) tel) refl) (MkTCEnv rs i) ≡
+      Right (Just (prependStepOutcome (USwap pos sw) out))
+    attempt i j out eu = found var (absent noCycle (absent blocked
+      (found route (bind-ok eu (cong (λ a → Right (Just a)) (singleton-prefix (USwap pos sw) out))))))
+
+    @0 go : ∀ i j (p : ReducesTo Γ u val) (r : ReducesTo Γ v (TVar (⟨ y ⟩ xp)))
+      (s : ReducesTo Γ t w) (out : UnifyOutcome _ _ (ctx rest) (problem rest)) →
+      (let ρ = MkTCEnv rs i) →
+      runTCM (reduceTo Γ u) ρ ≡ Right (val ⟨ p ⟩) →
+      runTCM (reduceTo Γ v) ρ ≡ Right ((TVar (⟨ y ⟩ xp)) ⟨ r ⟩) →
+      runTCM (reduceTo Γ t) ρ ≡ Right (w ⟨ s ⟩) →
+      runTCM (unify {{fl = j}} (ctx rest) (problem rest)) ρ ≡ Right out →
+      Cert Δ τ o out →
+      Run rs Γ e Δ σ o i (More {{j}})
+    go i j p r s out ep er es eu eq rewrite ep | er | es | dispatch-right {j = j} choice (attempt i j out eu) =
+      _ , refl , lift-step (URedL p) (λ _ h → h) (lift-step (URedR r) (λ _ h → h)
+        (lift-step (UTyRed s) (λ _ h → h) (lift-cut (USwap pos sw) tt eq)))
+
+@0 solve : ∀ {r β} {Γ : Context α} {e : TelescopicEq α r} {Δ : Context β} {σ : α ⇒ β} →
+  Refine Γ e Δ σ → Above (Result rs Γ e Δ σ)
+solve {rs = rs} plan =
+  let n , h = run {rs = rs} plan
+  in n , λ i j l k → case h i j l k of λ where
+    (_ , eq , success {steps} p) → steps , eq , p
+
+@0 refute : ∀ {r β} {Γ : Context α} {e : TelescopicEq α r} {Δ : Context β} {σ : α ⇒ β} →
+  Plan Γ e Δ σ clashing → Conflict rs Γ e
+refute {rs = rs} plan =
+  let n , h = run {rs = rs} plan
+  in n , λ i j l k → case h i j l k of λ where
+    (_ , eq , failure {stop}) → stop , eq

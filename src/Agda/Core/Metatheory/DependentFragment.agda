@@ -154,11 +154,11 @@ data Arms {α} Γ {d} ps ix u {x} rt where
     Check Θ (subst σ rhs) (subst σ (branchReturnType Γ c con r ps rt)) →
     Arms Γ ps ix u rt bs →
     Arms Γ ps ix u rt (BsCons (BBranch (sing c) r rhs) bs)
-  index-clash : ∀ {cs y} {c : NameDataCon d} {bs : Branches α d cs} →
+  index-clash : ∀ {cs y β} {Θ : Context β} {c : NameDataCon d} {σ : (α ◂▸ dataFieldScope c) ⇒ β} {bs : Branches α d cs} →
     (let con = sigCons sig d c
          r = sing (dataFieldScope {d = d} c)) →
     ReducesTo Γ u (TVar y) →
-    I.Clash (branchCtx Γ con ps) (branchIndexEq Γ (sigData sig d) con r ps ix) →
+    V.Plan (branchCtx Γ con ps) (branchIndexEq Γ (sigData sig d) con r ps ix) Θ σ I.clashing →
     Arms Γ ps ix u rt bs → Arms Γ ps ix u rt (BsCons (BAbsurd (sing c) r) bs)
   selected : ∀ {cs} {c : NameDataCon d} {args} {rhs : Term (α ◂▸ dataFieldScope c)}
     {bs : Branches α d cs} →
@@ -205,7 +205,7 @@ module @0 Solve (rs : Singleton sig) where
   arms (index-match r e tree t bs) = E.Split.cons (N.Split.index-match r e tree (chk t)) (arms bs)
   arms (index-refine {Θ = Θ} {σ} r e ref t bs) =
     E.Split.cons (N.Split.solved {Θ = Θ} {σ = σ} r e (V.solve {rs = rs} ref) (chk t)) (arms bs)
-  arms (index-clash r clash bs) = E.Split.cons (N.Split.index-clash r clash) (arms bs)
+  arms (index-clash r plan bs) = E.Split.cons (N.Split.index-clash r (V.refute {rs = rs} plan)) (arms bs)
   arms (selected r t bs) = E.Split.cons (E.Split.selected r (chk t)) (arms bs)
   arms (excluded r neq bs) = E.Split.cons (E.Split.excluded r neq) (arms bs)
 

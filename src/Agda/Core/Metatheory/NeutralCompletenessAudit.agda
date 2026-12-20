@@ -14,6 +14,7 @@ open import Agda.Core.Metatheory.CoreSubjectReduction using (ReducesTo-refl-Data
 open import Agda.Core.Metatheory.DependentFragment
 
 import Agda.Core.Metatheory.IndexOutcome as I
+import Agda.Core.Metatheory.IndexSolution as V
 module Agda.Core.Metatheory.NeutralCompletenessAudit where
 
 private
@@ -73,9 +74,9 @@ opaque
       (I.cancel {d = N} {c = base} ReducesTo-refl-DataCon ReducesTo-refl-DataCon ReducesTo-refl-Data I.end))
     (via tt var (same refl))
     (index-clash {y = ⟨ "v" ⟩ inHere} {c = atTwo} (⟨ sing sig ⟩ (fuel 3 ⟨ refl ⟩))
-      (I.cancel {d = N} {c = next} ReducesTo-refl-DataCon ReducesTo-refl-DataCon ReducesTo-refl-Data
+      (V.clash (I.cancel {d = N} {c = next} ReducesTo-refl-DataCon ReducesTo-refl-DataCon ReducesTo-refl-Data
         (I.different {d = N} {c = next} {c′ = base}
-          ReducesTo-refl-DataCon ReducesTo-refl-DataCon ReducesTo-refl-Data (λ ()))) done)
+          ReducesTo-refl-DataCon ReducesTo-refl-DataCon ReducesTo-refl-Data (λ ())))) done)
 
   @0 term : Term (mempty ▸ "v")
   term = TCase {x = "z"} D (sing (dataIxScope D)) v bs levelType
