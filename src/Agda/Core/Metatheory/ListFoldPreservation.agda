@@ -1,6 +1,9 @@
 {-# OPTIONS --erasure #-}
 open import Agda.Core.Prelude
 open import Agda.Core.Name
+open import Agda.Core.Checkers.Converter using (synEqTerm)
+open import Agda.Core.Metatheory.DependentTransport using (same-type)
+open import Agda.Core.TCM.Instances
 open import Agda.Core.Raw
 open import Agda.Core.Syntax
 open import Agda.Core.Reduce using (lookupBranch)
@@ -189,3 +192,221 @@ module Checked {{@0 sig : Signature}} (fl : Fuel) (s : SC.Scoped.WfFullSignature
     @0 preserve : ∀ {k n xs} → SR.Preserved n A → Items xs k →
       SR.Preserved (call n xs) A
     preserve {k} {n} {xs} p ts = Rec.prove access step k (args n xs p ts)
+
+  -- The reader only suggests an update. Reconstruct the entire recursive
+  -- arm before accepting it, including the target and the tail argument.
+  module Recognize (A L : Type ε) (d : NameData) (nil cons : NameDataCon d)
+      (base : Term (scope ◂▸ dataFieldScope nil))
+      (tail : Term (scope ◂▸ dataFieldScope cons))
+      (motive : Type (scope ◂▸ dataIxScope d ▸ "x"))
+      (Op : Set) (update : Op → Term (scope ◂▸ dataFieldScope cons)) where
+
+    @0 again : Op → Term (scope ◂▸ dataFieldScope cons)
+    again op = TApp (TApp (TDef f) (update op)) tail
+
+    @0 body : Branches scope d (AllNameCon d) → Term ε
+    body bs = TLam "x" (TLam "x" (TCase {x = "x"} d (sing (dataIxScope d)) scr bs motive))
+
+    record Match (op : Op) : Set where
+      constructor hit
+      field
+        arms : Branches scope d (AllNameCon d)
+        decl : getType sig f ≡ arrow A L
+        def : getBody sig f ≡ Just (body arms)
+        empty-arm : lookupBranch arms nil ≡ Just (sing (dataFieldScope nil) , base)
+        step-arm : lookupBranch arms cons ≡ Just (sing (dataFieldScope cons) , again op)
+        edge : Σ[ o ∈ Order ] Present o
+
+    @0 out : (u : Maybe (Term ε)) → Maybe
+      (Σ[ bs ∈ Branches scope d (AllNameCon d) ] u ≡ Just (body bs))
+    out (Just (TLam x (TLam y (TCase {x = z} e (sing _) t bs m)))) =
+      ifDec ((x == "x") ⟨ isEquality x "x" ⟩) (λ { {{refl}} →
+        ifDec ((y == "x") ⟨ isEquality y "x" ⟩) (λ { {{refl}} →
+          ifDec ((z == "x") ⟨ isEquality z "x" ⟩) (λ { {{refl}} →
+            ifDec (decNamesIn e d) (λ { {{refl}} → do
+              Erased refl ← synEqTerm t scr
+              Erased refl ← same-type m motive
+              Just (bs , refl) }) Nothing }) Nothing }) Nothing }) Nothing
+    out _ = Nothing
+
+    @0 arm : ∀ {c : NameDataCon d} (u : Maybe (Singleton (dataFieldScope c) ×
+      Term (scope ◂▸ dataFieldScope c))) (v : Term (scope ◂▸ dataFieldScope c)) →
+      Maybe (u ≡ Just (sing (dataFieldScope c) , v))
+    arm (Just (sing _ , t)) v = do
+      Erased eq ← synEqTerm t v
+      Just (cong (λ w → Just (sing _ , w)) eq)
+    arm Nothing v = Nothing
+
+    @0 detect : (Term (scope ◂▸ dataFieldScope cons) → Maybe Op) →
+      Maybe (Σ[ op ∈ Op ] Match op)
+    detect read = do
+      Erased ty ← same-type (getType sig f) (arrow A L)
+      bs , def ← out (getBody sig f)
+      p ← arm {nil} (lookupBranch bs nil) base
+      op ← candidate (lookupBranch bs cons)
+      q ← arm {cons} (lookupBranch bs cons) (again op)
+      w ← find-edge
+      Just (op , hit bs ty def p q w)
+      where
+      @0 candidate : Maybe (Singleton (dataFieldScope cons) ×
+        Term (scope ◂▸ dataFieldScope cons)) → Maybe Op
+      candidate (Just (_ , TApp (TApp (TDef _) v) _)) = read v
+      candidate _ = Nothing
+
+    -- The representation supplies the field layout once. Substitution of
+    -- the recursive call follows from the update and tail equations.
+    @0 assemble : ∀ {op} → Match op →
+      (E : Term ε → Set) →
+      (us : TermS ε (dataFieldScope nil)) →
+      (vs : Term ε → Term ε → TermS ε (dataFieldScope cons)) →
+      (change : Term ε → Term ε → Term ε) →
+      (∀ n xs → substTerm (extSubst (close n xs) us) base ≡ n) →
+      (∀ n xs m ms → substTerm (extSubst (close n xs) (vs m ms)) tail ≡ ms) →
+      (∀ n xs m ms → substTerm (extSubst (close n xs) (vs m ms)) (update op) ≡ change n m) →
+      (∀ {n m} → SR.Preserved n A → E m → SR.Preserved (change n m) A) →
+      Scheme
+    assemble {op} (hit bs ty def p q w) E us vs change seed rest inst advance = record
+      { A = A ; L = L ; E = E ; d = d ; nil = nil ; cons = cons
+      ; nil-fields = us ; fields = vs ; change = change ; arms = bs ; motive = motive
+      ; base = base ; again = again op ; declaration = ty ; definition = def
+      ; nil-hit = p ; cons-hit = q ; nil-law = seed
+      ; cons-law = λ n xs m ms → cong₂ call (inst n xs m ms) (rest n xs m ms)
+      ; advance = advance ; witness = w }
+
+  -- Recover variable positions and substitution laws from the field scopes.
+  -- No particular datatype, constructor index or field name is required.
+  record EmptyLayout (r : RScope Name) : Set where
+    field
+      base : Term (scope ◂▸ r)
+      us : TermS ε r
+      seed : ∀ n xs → substTerm (extSubst (close n xs) us) base ≡ n
+
+  record CellLayout (r : RScope Name) : Set where
+    field
+      acc element rest : Term (scope ◂▸ r)
+      vs : Term ε → Term ε → TermS ε r
+      acc-law : ∀ n xs m ms → substTerm (extSubst (close n xs) (vs m ms)) acc ≡ n
+      element-law : ∀ n xs m ms → substTerm (extSubst (close n xs) (vs m ms)) element ≡ m
+      rest-law : ∀ n xs m ms → substTerm (extSubst (close n xs) (vs m ms)) rest ≡ ms
+
+  opaque
+    unfolding ScopeThings RScope extScope subExtScope
+    @0 empty-layout : ∀ {r} → r ≡ mempty → EmptyLayout r
+    empty-layout refl = record
+      { base = TVar (⟨ "x" ⟩ (inThere inHere)) ; us = TSNil ; seed = λ _ _ → refl }
+
+    @0 cell-layout : ∀ {r a b} → r ≡ (a ◂ b ◂ mempty) → CellLayout r
+    cell-layout {a = a} {b} refl = record
+      { acc = TVar (⟨ "x" ⟩ (inThere (inThere (inThere inHere))))
+      ; element = TVar (⟨ a ⟩ (inThere inHere)) ; rest = TVar (⟨ b ⟩ inHere)
+      ; vs = λ m ms → TSCons m (TSCons ms TSNil)
+      ; acc-law = λ _ _ _ _ → refl ; element-law = λ _ _ _ _ → refl
+      ; rest-law = λ _ _ _ _ → refl }
+
+  module Standard (A L : Type ε) (d : NameData) (nil cons : NameDataCon d)
+      (@0 empty : EmptyLayout (dataFieldScope nil))
+      (@0 cell : CellLayout (dataFieldScope cons))
+      (motive : Type (scope ◂▸ dataIxScope d ▸ "x"))
+      (Op : Set) (@0 change : ∀ {@0 α} → Op → Term α → Term α → Term α) where
+    private
+      open module @0 Z = EmptyLayout empty
+      open module @0 K = CellLayout cell
+    open module @0 Search = Recognize A L d nil cons base rest motive Op
+      (λ op → change op acc element) public using (Match; module Match; hit; detect)
+
+    @0 build : ∀ {op} → Match op → (E : Term ε → Set) →
+      (∀ {@0 α} (σ : Subst α ε) n m →
+        substTerm σ (change op n m) ≡ change op (substTerm σ n) (substTerm σ m)) →
+      (∀ {n m} → SR.Preserved n A → E m → SR.Preserved (change op n m) A) →
+      Scheme
+    build {op} p E stable advance =
+      Recognize.assemble A L d nil cons base rest motive Op (λ o → change o acc element)
+        p E us vs (change op) seed rest-law
+        (λ n xs m ms → trans (stable (extSubst (close n xs) (vs m ms)) acc element)
+          (cong₂ (change op) (acc-law n xs m ms) (element-law n xs m ms))) advance
+
+  opaque
+    unfolding ScopeThings RScope
+    @0 read-empty : ∀ r → Maybe (EmptyLayout r)
+    read-empty [] = Just (empty-layout refl)
+    read-empty _ = Nothing
+
+    @0 read-cell : ∀ r → Maybe (CellLayout r)
+    read-cell (Erased a ∷ Erased b ∷ []) = Just (cell-layout {a = a} {b = b} refl)
+    read-cell _ = Nothing
+
+  module Discover (A L : Type ε) (d : NameData) (nil cons : NameDataCon d)
+      (Op : Set) (@0 change : ∀ {@0 α} → Op → Term α → Term α → Term α) where
+    module @0 S (z : EmptyLayout (dataFieldScope nil)) (k : CellLayout (dataFieldScope cons)) =
+      Standard A L d nil cons z k (substType SNil A) Op change
+      using (Match; detect; build)
+
+    record Found : Set where
+      constructor found
+      field
+        z : EmptyLayout (dataFieldScope nil)
+        k : CellLayout (dataFieldScope cons)
+        op : Op
+        match : S.Match z k op
+
+    -- Supply the seed and head in the actual branch scope to the reader.
+    @0 search : (∀ {@0 α} → Term α → Term α → Term α → Maybe Op) → Maybe Found
+    search read = do
+      z ← read-empty (dataFieldScope nil)
+      k ← read-cell (dataFieldScope cons)
+      op , p ← S.detect z k (read (CellLayout.acc k) (CellLayout.element k))
+      Just (found z k op p)
+
+    @0 scheme : (p : Found) → (E : Term ε → Set) →
+      (∀ {@0 α} (σ : Subst α ε) n m →
+        substTerm σ (change (Found.op p) n m) ≡
+          change (Found.op p) (substTerm σ n) (substTerm σ m)) →
+      (∀ {n m} → SR.Preserved n A → E m → SR.Preserved (change (Found.op p) n m) A) →
+      Scheme
+    scheme (found z k op p) = S.build z k p
+
+  -- For an unindexed, unparameterized list, reconstruct both closed
+  -- types and try the two constructor orientations from the stored case.
+  module Auto (Op : Set) (@0 change : ∀ {@0 α} → Op → Term α → Term α → Term α) where
+    record Result : Set where
+      constructor result
+      field
+        A L : Type ε
+        d : NameData
+        nil cons : NameDataCon d
+        evidence : Discover.Found A L d nil cons Op change
+
+      @0 operation : Op
+      operation = Discover.Found.op evidence
+
+      @0 build : (E : Term ε → Set) →
+        (∀ {@0 α} (σ : Subst α ε) n m →
+          substTerm σ (change operation n m) ≡
+            change operation (substTerm σ n) (substTerm σ m)) →
+        (∀ {n m} → SR.Preserved n A → E m → SR.Preserved (change operation n m) A) →
+        Scheme
+      build = Discover.scheme A L d nil cons Op change evidence
+
+    module Scan (@0 read : ∀ {@0 α} → Term α → Term α → Term α → Maybe Op) where
+      @0 try : (A L : Type ε) (d : NameData) → NameDataCon d → NameDataCon d → Maybe Result
+      try A L d c e = result A L d c e <$> Discover.search A L d c e Op change read
+
+      @0 choose : ∀ {@0 α} (A : Type ε) (d : NameData) {@0 cs : RScope (NameDataCon d)} → Branches α d cs → Maybe Result
+      choose A d (BsCons (BBranch (sing c) _ _) (BsCons (BBranch (sing e) _ _) BsNil)) = do
+        p ← read-empty (dataParScope d)
+        q ← read-empty (dataIxScope d)
+        let L = El levelSort (TData d (EmptyLayout.us p) (EmptyLayout.us q))
+        first A L d c e
+        where
+        @0 first : (A L : Type ε) (d : NameData) → NameDataCon d → NameDataCon d → Maybe Result
+        first A L d c e with try A L d c e
+        ... | Just r = Just r
+        ... | Nothing = try A L d e c
+      choose _ _ _ = Nothing
+
+      @0 inspect : Type ε → Maybe (Term ε) → Maybe Result
+      inspect (El _ (TPi _ _ A _)) (Just (TLam _ (TLam _ (TCase d _ _ bs _)))) = choose A d bs
+      inspect _ _ = Nothing
+
+      @0 run : Maybe Result
+      run = inspect (getType sig f) (getBody sig f)
