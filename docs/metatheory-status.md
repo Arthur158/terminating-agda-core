@@ -382,6 +382,14 @@ The result of successful inspection is a function. Given any closing substitutio
 
 [OpenIndexedCalls](../src/Agda/Core/Metatheory/OpenIndexedCalls.agda) obtains the whole-signature certificate and prepares the open proof. After substitution its bounded check validates the closed source at the requested datatype, parameters and indices, replays preservation and connects the finite tree to constructor reachability. [IndexedResultAudit](../src/Agda/Core/Metatheory/IndexedResultAudit.agda) instantiates one proof for pack (suc i). The uniform theorem uses the existing preservation proof for pack. The executable check at i = 1 accepts Box 2 and rejects Box 1.
 
+### Dependent constructor calls
+
+[ConstructorCalls](../src/Agda/Core/Metatheory/ConstructorCalls.agda) proves preservation for a definition with declared type `(x : A) → B` and stored body `λ x → c us`. The two lookup equalities ensure that both pieces of evidence describe the same function. The constructor fields may depend on x. The body must be stable under typed substitution in the formal context.
+
+For an open argument u and closing substitution θ, `Unary.instantiate` uses substitution composition to identify `(B[u/x])[θ]` with `B[u[θ]/x]`. Stability of u supplies the intrinsically typed argument. Substitution in the body supplies both the type of the resulting constructor and formation of that type. Definition unfolding and beta give the evaluation trace. No assumption about termination of constructor fields enters this head evaluation.
+
+[OpenIndexedCalls.specialize](../src/Agda/Core/Metatheory/OpenIndexedCalls.agda) combines this preservation proof with the separate finite-tree plan. It substitutes the parameters and indices chosen in the open type. [IndexedResultAudit.shifted-input](../src/Agda/Core/Metatheory/IndexedResultAudit.agda) obtains `Box (suc t)` for every intrinsically typed finite natural t. The annotation example keeps the syntax of t in the index while its tree witnesses evaluation to zero. This route needs no closed checker invocation. The bounded check remains useful for a separately requested index. Automatic extraction of stability from general accepted bodies remains open.
+
 ### Ordinary acceptance and result certification
 
 The [premise map](termination-acceptance.md) separates graph facts from value assumptions. A successful head check gives the edge needed by a semantic call plan once arguments are realized. Raw acceptance now yields local runs on selected traversal paths, including both recursive sites of walk. Closed let replay recovers one class of missed definitions. The acceptance audit rules out unrestricted constructor-tree output and unrestricted evaluation with axioms.
@@ -723,8 +731,9 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `IndexedResults.agda` | 87 | Recover typed fields and index conversion paths from preserved evaluations |
 | `OpenResultCalls.agda` | 108 | Family-specific argument and field checks before closing substitution |
 | `OpenResultAudit.agda` | 140 | Recursive list traversal, nested calls and arity controls |
-| `OpenIndexedCalls.agda` | 49 | Open preparation and closed index validation |
-| `IndexedResultAudit.agda` | 201 | Dependent packing for every typed finite natural and wrong-index rejection |
+| `ConstructorCalls.agda` | 54 | Preservation under substitution for unary constructor bodies |
+| `OpenIndexedCalls.agda` | 63 | Preparation, index validation and typed specialization |
+| `IndexedResultAudit.agda` | 272 | Dependent packing for every typed finite natural and wrong-index rejection |
 | `NestedCallAudit.agda` | 169 | Nested recursion, output mismatches and separate descent tests |
 | `InlineCaseAudit.agda` | 139 | Computed heads, nested cases and an inline recursive argument |
 | `SpineTermination.agda` | 260 | Mixed arities and automatic coverage of the scoped definition table |
