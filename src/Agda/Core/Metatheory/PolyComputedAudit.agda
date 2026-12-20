@@ -92,15 +92,40 @@ opaque
   @0 stored-set : fst (fst set-result) ≡ sortType (STyp k)
   stored-set = refl
 
-  -- The fallback still requires a simple context for a computed level.
+  -- The function is polymorphic, but the argument uses only its own binder.
   @0 mixed : Context (mempty ▸ "f")
   mixed = CtxExtend CtxEmpty "f" id-type
 
-  @0 unsupported : Term (mempty ▸ "f")
-  unsupported = TApp (TVar (⟨ "f" ⟩ inHere)) (TLet "k" TLZero (TVar (⟨ "k" ⟩ inHere)))
+  @0 mixed-call : Term (mempty ▸ "f")
+  mixed-call = TApp (TVar (⟨ "f" ⟩ inHere)) (TLet "k" TLZero (TVar (⟨ "k" ⟩ inHere)))
 
-  @0 raw-mixed : ok (runTCM (inferType mixed unsupported) ρ)
+  @0 raw-mixed : ok (runTCM (inferType mixed mixed-call) ρ)
   raw-mixed = tt
 
-  @0 missed : infer ρ mixed unsupported ≡ Nothing
-  missed = refl
+  @0 certified-mixed : Inferred ρ mixed mixed-call
+  certified-mixed = obtain (infer ρ mixed mixed-call) tt
+
+  @0 mixed-full : Accepted ρ mixed (TApp (TApp mixed-call TLevel) TLZero) levelType
+  mixed-full = obtain (check ρ mixed (TApp (TApp mixed-call TLevel) TLZero) levelType) tt
+
+  @0 mixed-k : Term (mempty ▸ "f")
+  mixed-k = TLet "f" TLZero (TVar (⟨ "f" ⟩ inHere))
+
+  @0 mixed-set : Term (mempty ▸ "f")
+  mixed-set = TApp (TApp (TApp (TVar (⟨ "f" ⟩ inHere)) (TLSuc mixed-k))
+    (TSort (STyp mixed-k))) TLevel
+
+  @0 mixed-target : Accepted ρ mixed mixed-set (sortType (STyp mixed-k))
+  mixed-target = obtain (check ρ mixed mixed-set (sortType (STyp mixed-k))) tt
+
+  -- This time a polymorphic variable really occurs in the computation.
+  @0 uses-f : Term (mempty ▸ "f")
+  uses-f = TApp poly-id (TLet "f" TLZero
+    (TApp (TApp (TApp (TVar (⟨ "f" ⟩ inThere inHere)) TLZero) TLevel)
+      (TVar (⟨ "f" ⟩ inHere))))
+
+  @0 raw-uses-f : ok (runTCM (inferType mixed uses-f) ρ)
+  raw-uses-f = tt
+
+  @0 outside : infer ρ mixed uses-f ≡ Nothing
+  outside = refl

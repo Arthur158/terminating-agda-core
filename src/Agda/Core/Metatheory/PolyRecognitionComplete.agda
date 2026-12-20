@@ -150,17 +150,28 @@ extend-hit {Γ = Γ} {u = u} {v} e h with infer-body Γ (TApp u v)
 ... | Just _ = _ , refl
 ... | Nothing rewrite e | snd h = _ , refl
 
-@0 level-hit : F.Local Γ → F.Fragment v → Hit (offer Γ v levelType)
-level-hit g p rewrite S.context-ok g | S.term-ok p = _ , refl
+import Agda.Core.Metatheory.SimpleAccess as Access
 
-@0 level-complete : ∀ {Γ : Context α} {x q u v n} {b : Type (α ▸ x)} →
+@0 input-hit : Access.Input Γ v → Hit (offer Γ v levelType)
+input-hit {Γ = Γ} p rewrite S.input-ok {Γ = Γ} p = _ , refl
+
+@0 level-hit : F.Local Γ → F.Fragment v → Hit (offer Γ v levelType)
+level-hit {Γ = Γ} g p = input-hit {Γ = Γ} (Access.local-input g p)
+
+@0 computed-complete : ∀ {Γ : Context α} {x q u v n} {b : Type (α ▸ x)} →
   (ρ : TCEnv) (t : Body Γ u (pi q levelType b) (suc n)) →
-  CanInfer u → Ready t → F.Local Γ → F.Fragment v →
+  CanInfer u → Ready t → Access.Input Γ v →
   project (infer ρ Γ (TApp u v)) ≡ Just (runTCM (inferType Γ (TApp u v)) ρ)
-level-complete {Γ = Γ} {u = u} {v} ρ t h r g p
+computed-complete {Γ = Γ} {u = u} {v} ρ t h r p
   = trans (infer-exact ρ Γ (TApp u v)) (cong (λ m → runTCM (inferType Γ (TApp u v)) ρ <$ m) (snd hit))
   where
   @0 hit : Hit (spine Γ (TApp u v))
   hit with infer-body Γ (TApp u v)
   ... | Just _ = _ , refl
-  ... | Nothing rewrite snd (function (synthesis t h r)) | snd (level-hit g p) = _ , refl
+  ... | Nothing rewrite snd (function (synthesis t h r)) | snd (input-hit {Γ = Γ} p) = _ , refl
+
+@0 level-complete : ∀ {Γ : Context α} {x q u v n} {b : Type (α ▸ x)} →
+  (ρ : TCEnv) (t : Body Γ u (pi q levelType b) (suc n)) →
+  CanInfer u → Ready t → F.Local Γ → F.Fragment v →
+  project (infer ρ Γ (TApp u v)) ≡ Just (runTCM (inferType Γ (TApp u v)) ρ)
+level-complete ρ t h r g p = computed-complete ρ t h r (Access.local-input g p)

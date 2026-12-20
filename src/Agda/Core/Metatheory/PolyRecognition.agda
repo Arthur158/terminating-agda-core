@@ -155,19 +155,16 @@ private
 
   @0 simple-offer : (Γ : Context α) (v : Term α) (a : Type α) → Maybe (A.Offer Γ v a)
   simple-offer Γ v (El (STyp TLZero) TLevel) = do
-    g ← S.context Γ
-    p ← S.term v
-    Just (λ _ → level-arg g p)
+    p ← S.input Γ v
+    Just (A.computed-level p)
   simple-offer Γ TLevel a = Just A.offer-level
   simple-offer Γ (TSort (STyp l)) a = do
-    g ← S.context Γ
-    p ← S.term l
-    Just (A.offer-set g p)
+    p ← S.input Γ l
+    Just (A.offer-set-input p)
   simple-offer Γ v a = do
     o , h ← plain v
-    g ← S.context Γ
-    p ← S.term v
-    Just (A.ordinary g p o h)
+    p ← S.input Γ v
+    Just (A.ordinary-input p o h)
 
 @0 offer : (Γ : Context α) (v : Term α) (a : Type α) → Maybe (A.Offer Γ v a)
 offer Γ v a with simple-offer Γ v a
@@ -213,10 +210,9 @@ private
   target Γ a h with family Γ a
   ... | Just (_ , p) = Just (C.public-covered h (domain p))
   target Γ (El (STyp l) v) h | Nothing = do
-    g ← S.context Γ
-    p ← S.term l
+    p ← S.input Γ l
     arg ← offer Γ v (sortType (STyp l))
-    Just (A.public-target g p arg h)
+    Just (A.public-target-input p arg h)
   target _ _ _ | Nothing = Nothing
 
 @0 coverage : (Γ : Context α) (u : Term α) (a : Type α) → Maybe (Public Γ u a)

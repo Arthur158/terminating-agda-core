@@ -22,6 +22,8 @@ open import Agda.Core.Metatheory.PolyImages using (Image; here)
 import Agda.Core.Metatheory.CheckerCoverage as C
 import Agda.Core.Metatheory.IntrinsicSubstitution as I
 import Agda.Core.Metatheory.SimpleFormation as S
+open import Agda.Core.Metatheory.SimpleAccess using (Input; local-input)
+import Agda.Core.Metatheory.PolyImages as Images
 import Agda.Core.Metatheory.SimpleValidity as V
 import Agda.Core.Metatheory.IntrinsicDepth as H
 
@@ -55,14 +57,18 @@ converted {Γ = Γ} {v = v} {b = b} {a = a} plain h cv {Δ = Δ} {p} cw = lo , h
 @0 Offer : (Γ : Context α) → Term α → Type α → Set
 Offer Γ v a = I.Formed Γ a → Argument Γ v a
 
-@0 ordinary : S.Local Γ → S.Fragment v → Ordinary v → Plain v → Offer Γ v a
-ordinary g p o plain w None ρ ()
-ordinary {Γ = Γ} {v = v} {a = a} g p o plain w (More {{fl}}) ρ eq =
+@0 computed-level : Input Γ v → Offer Γ v levelType
+computed-level p _ fl ρ eq =
+  let c , m = V.check-input fl ρ p S.lev eq in c , Images.level m
+
+@0 ordinary-input : Input Γ v → Ordinary v → Plain v → Offer Γ v a
+ordinary-input p o plain w None ρ ()
+ordinary-input {Γ = Γ} {v = v} {a = a} p o plain w (More {{fl}}) ρ eq =
   bind-ok (runTCM (inferTypeF {{fl = More {{fl}}}} Γ v) ρ)
     {f = λ r → runTCM (checkCoerce Γ v r a) ρ}
     (trans (sym (factor Γ v o fl ρ a)) eq) λ r er ec →
   map-ok (runTCM (convertType Γ (fst r) a) ρ) (TyConv (snd r)) ec λ cv _ ed →
-    let _ , c , h = V.infer-mobile (More {{fl}}) ρ g p er
+    let _ , c , h = V.infer-input (More {{fl}}) ρ p er
     in transport Certified ed (cast {t = snd r} cv w c) , converted plain h cv
 
 -- Universe and Level codes have additional formation obligations.
@@ -114,13 +120,13 @@ offer-level {Γ = Γ} {a} w (More {{fl}}) ρ eq =
 
 -- The exact level may itself contain a let, so Set l need not be a
 -- simple term even when l belongs to the simple fragment.
-@0 offer-set : S.Local Γ → S.Fragment l → Offer Γ (TSort (STyp l)) a
-offer-set g p w None ρ ()
-offer-set {Γ = Γ} {l = l} {a = a} g p w (More {{fl}}) ρ eq
+@0 offer-set-input : Input Γ l → Offer Γ (TSort (STyp l)) a
+offer-set-input p w None ρ ()
+offer-set-input {Γ = Γ} {l = l} {a = a} p w (More {{fl}}) ρ eq
   with runTCM (checkTypeF {{fl = fl}} Γ l levelType) ρ in et
 ... | Left _ = case eq of λ ()
 ... | Right t =
-  let (n , c) , h = V.check-mobile fl ρ g p S.lev et
+  let (n , c) , h = V.check-input fl ρ p S.lev et
       b = sortType (STyp (TLSuc l))
       k = sort-formed {s = STyp (TLSuc l)} (next-kind {s = STyp l} (n , t , c))
       d = C.attach (TyType t) k n c
@@ -137,10 +143,10 @@ resume f arg = step-chain f λ where
 -- Public checking validates the stored level separately. Feed that
 -- exact proof to the image of the checked type code. This also handles
 -- levels which are convertible but have different syntax.
-@0 public-target : ∀ {Γ : Context α} {l v u} → S.Local Γ → S.Fragment l →
+@0 public-target-input : ∀ {Γ : Context α} {l v u} → Input Γ l →
   Offer Γ v (sortType (STyp l)) → C.Covered Γ u → (ρ : TCEnv) → ∀ {d} →
   runTCM (checkType Γ u (El (STyp l) v)) ρ ≡ Right d → Certified d
-public-target {Γ = Γ} {l} {v} {u} g p arg h ρ eq
+public-target-input {Γ = Γ} {l} {v} {u} p arg h ρ eq
   with runTCM (checkTypeF {{fl = tcFuel ρ}} Γ l levelType) ρ in el
 ... | Left _ = case eq of λ ()
 ... | Right t with runTCM (checkTypeF {{fl = tcFuel ρ}} Γ v (sortType (STyp l))) ρ in ev
@@ -149,8 +155,20 @@ public-target {Γ = Γ} {l} {v} {u} g p arg h ρ eq
 ...     | Left _ = case eq of λ ()
 ...     | Right _ with eq
 ...       | refl =
-  let n , c = V.check (tcFuel ρ) ρ g p S.lev el
+  let (n , c) , _ = V.check-input (tcFuel ρ) ρ p S.lev el
       w = sort-formed {s = STyp l} (n , t , c)
       _ , m = arg w (tcFuel ρ) ρ ev
       f = snd (here m) l refl (t , n , c)
   in C.check-at h f (tcFuel ρ) ρ eu
+
+-- Existing clients can still supply whole-context evidence.
+@0 ordinary : S.Local Γ → S.Fragment v → Ordinary v → Plain v → Offer Γ v a
+ordinary g p = ordinary-input (local-input g p)
+
+@0 offer-set : S.Local Γ → S.Fragment l → Offer Γ (TSort (STyp l)) a
+offer-set g p = offer-set-input (local-input g p)
+
+@0 public-target : ∀ {Γ : Context α} {l v u} → S.Local Γ → S.Fragment l →
+  Offer Γ v (sortType (STyp l)) → C.Covered Γ u → (ρ : TCEnv) → ∀ {d} →
+  runTCM (checkType Γ u (El (STyp l) v)) ρ ≡ Right d → Certified d
+public-target g p = public-target-input (local-input g p)
