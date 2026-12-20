@@ -248,9 +248,13 @@ For a fixed positive path length, `Blocks.Tracked.accessible` also permits indiv
 
 [FieldSearch](../src/Agda/Core/Metatheory/FieldSearch.agda) takes a primitive recognizer and a way to transport its evidence backwards through evaluation equivalence. Given a closed Core term, it removes annotations, substitutes lets, evaluates function heads to contract applications and selects case bodies by constructor lookup. Every step carries a proof in both evaluation directions. At fixed head evaluation fuel, success is equivalent to reaching a recognized term within the wrapper budget. Increasing that budget preserves the returned evidence. This completeness statement is relative to the supported steps and primitives.
 
-[TreeFieldSearch](../src/Agda/Core/Metatheory/TreeFieldSearch.agda) recognizes grow and functions whose bodies are a finite prefix of step constructors over leaf or grow applied to the bound variable. For any argument, every successful body evaluation exposes leaf or step. For numeral inputs the proof also constructs the whole chain. With k steps the inferred height is k or k + n, respectively. Evaluation determinism implies pointwise agreement of any two successful height certificates.
+[TreeFieldSearch](../src/Agda/Core/Metatheory/TreeFieldSearch.agda) recognizes grow and functions whose bodies are a finite prefix of step constructors over leaf or grow applied to a numeric expression. For any argument, every successful body evaluation exposes leaf or step. For numeral inputs the proof also constructs the whole chain. Evaluation determinism implies pointwise agreement of any two successful height certificates.
 
-[FieldSearchAudit](../src/Agda/Core/Metatheory/FieldSearchAudit.agda) checks nested branch choices producing 0 and 7 on input 7. A branch adding two steps to grow gives 5 on input 3. The audit also covers an annotated identity application, a renamed binder, both search budgets, and an ill-typed dead branch. A valid function ignoring its input and returning grow applied to 1 remains outside the body grammar.
+[NumericFieldArguments](../src/Agda/Core/Metatheory/NumericFieldArguments.agda) specializes [FiniteCases](../src/Agda/Core/Metatheory/FiniteCases.agda) to unary naturals. The expression grammar admits variables, natural constructors, annotations, lets, direct lambda applications and complete case trees. In the successor case the predecessor may still be a computation. The proof follows its finite evaluation witness recursively. Thus a natural of depth m gives exactly m steps of grow.
+
+For every expression a in that grammar and every k, `covers` proves that recognition of `λ n → step^k (grow (a n))` succeeds and predicts k + m, where m is the depth after substituting n into a. The application still goes through the production type checker. Recognition alone makes a semantic claim.
+
+[FieldSearchAudit](../src/Agda/Core/Metatheory/FieldSearchAudit.agda) checks nested branch choices producing 0 and 7 on input 7. A branch adding two steps to grow gives 5 on input 3. The audit also covers an annotated identity application, a renamed binder, both search budgets, and an ill-typed dead branch. Additional tests cover grow applied to 1, an annotated let under a successor, and two nested predecessor cases. The latter computes max(n − 2, 0) for every n.
 
 ### Accessibility for arbitrary graph paths
 
@@ -719,8 +723,9 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `ClosedTraceAudit.agda` | 82 | Accessibility and exact execution by recursion on closed observation targets |
 | `SignatureTerminationAudit.agda` | 195 | Branching example using the graph stored in the full certificate |
 | `FieldSearch.agda` | 102 | Proof-producing exposure, depth stability and bounded route characterization |
-| `TreeFieldSearch.agda` | 119 | Lambda body analysis, checked certification and height agreement |
-| `FieldSearchAudit.agda` | 105 | Nested selections, shifted heights and negative controls |
+| `NumericFieldArguments.agda` | 43 | Exact grow ranks from finite natural expressions |
+| `TreeFieldSearch.agda` | 150 | Lambda body analysis, checked certification and height agreement |
+| `FieldSearchAudit.agda` | 159 | Nested selections, shifted heights and negative controls |
 | `FieldObservations.agda` | 55 | Rank observations under pending arguments |
 | `TreeFieldAudit.agda` | 107 | Finite chain witnesses and open call measurements |
 | `FieldExecution.agda` | 95 | Field selection, accessibility and exact path length |
