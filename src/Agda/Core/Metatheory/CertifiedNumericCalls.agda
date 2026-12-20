@@ -19,14 +19,20 @@ private
   set0 = RSTyp RLZero
   nat = REl set0 (RData 0 [] [])
   arr = REl set0 (RPi QOmega nat nat)
-  rs = MkRawSignature
+
+-- Index 0 selects the predecessor. Index 1 keeps the original argument.
+program : Nat → RawSignature
+program i = MkRawSignature
     (MkRawDefEntry "double" QOmega arr
        (RFunctionDef (RLam (RCase 0 (RVar 0)
          (RBBranch 0 (RDataCon 0 0 []) ∷
-          RBBranch 1 (RDataCon 0 1 (RDataCon 0 1 (RApp (RDef 0) (RVar 0) ∷ []) ∷ [])) ∷ []) nat))) ∷
+          RBBranch 1 (RDataCon 0 1 (RDataCon 0 1 (RApp (RDef 0) (RVar i) ∷ []) ∷ [])) ∷ []) nat))) ∷
      MkRawDefEntry "identity" QOmega arr (RFunctionDef (RLam (RVar 0))) ∷ [])
     (MkRawDataEntry "N" set0 [] []
       (MkRawConEntry "z" [] [] ∷ MkRawConEntry "s" ((QOmega , nat) ∷ []) [] ∷ []) ∷ []) []
+
+private
+  rs = program 0
   open SC.Scoped rs
   instance
     @0 ig : Globals

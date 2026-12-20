@@ -77,6 +77,8 @@ jobs:
             agda -i src src/Agda/Core/Metatheory/ComputedFieldAudit.agda
             agda -i src src/Agda/Core/Metatheory/FieldSearchAudit.agda
             agda -i src src/Agda/Core/Metatheory/CertifiedNumericCalls.agda
+            agda -i src src/Agda/Core/Metatheory/HomogeneousShapeAudit.agda
+            agda -i src src/Agda/Core/Metatheory/RecursiveCallAudit.agda
             agda -i src src/Agda/Core/Metatheory/MatrixAudit.agda
             agda -i src src/Agda/Core/Metatheory/ArgumentAudit.agda
             agda -i src src/Agda/Core/Metatheory/PatternAudit.agda
