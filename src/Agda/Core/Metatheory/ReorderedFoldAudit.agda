@@ -11,6 +11,7 @@ open import Agda.Core.Rules.Typing
 open import Agda.Core.Metatheory.ErasureCorrectness using (EvCDataCon; EvalC; EvalC-det)
 open import Agda.Core.Metatheory.SpineReplay using (Same; compose; equal; backward)
 import Agda.Core.Metatheory.CheckedReduction as SR
+import Agda.Core.Metatheory.FoldUpdate as U
 import Agda.Core.Metatheory.ListFoldPreservation as LF
 
 module Agda.Core.Metatheory.ReorderedFoldAudit where
@@ -63,7 +64,7 @@ opaque
   end = ⟨ "end" ⟩ (Suc Zero ⟨ IsSucR (IsZeroR refl) ⟩)
 
 module @0 C = LF.Checked raw {{sig}} (fuel 24) checked accepted f
-  using (Scheme; module Run; call; module Auto; module Discover; read-cell; read-empty; cell-layout; empty-layout)
+  using (Scheme; module Scheme; module Automatic; module Run; call; module Synthesis; module Discover; read-cell; read-empty; cell-layout; empty-layout)
 private
   @0 ε : Scope Name
   ε = mempty
@@ -79,44 +80,57 @@ opaque
   @0 pair : ∀ {@0 α} → Term α → Term α → Term α
   pair m ms = TDataCon {d = L} push (TSCons m (TSCons ms TSNil))
 
-  @0 advance : ∀ {n m} → SR.Preserved n list → CtxEmpty ⊢ m ∶ digit →
-    SR.Preserved (pair m n) list
-  advance p h =
-    let t = TyDataCon {d = L} {c = push} {pars = TSNil}
-              (TyCons h (TyCons (SR.Preserved.original p) TyNil))
-    in SR.certified (TyData {d = L} TyNil TyNil) t _ EvCDataCon t
-
-  @0 insert : ∀ {@0 α} → ⊤ → Term α → Term α → Term α
-  insert _ n m = pair m n
-
-module @0 Search = C.Auto ⊤ insert
-module @0 Swapped = C.Discover list list L push end ⊤ insert
-module @0 WrongType = C.Discover digit list L end push ⊤ insert
+module @0 Synth = C.Synthesis digit (λ m → CtxEmpty ⊢ m ∶ digit) (λ p → p) Nothing
+module @0 Swapped = C.Discover list list L push end (Term U.γ) U.apply
+module @0 WrongType = C.Discover digit list L end push (Term U.γ) U.apply
 
 opaque
   unfolding ScopeThings RScope ScopeCheckThings SC.listToRScope sig checked f L B push end
     extScope subExtScope G.AllNameCon extendSizeEnvR lookupSizeEnv rScopeVars
-    list digit insert pair C.read-cell C.read-empty C.cell-layout C.empty-layout
+    list digit
+    U.Check.var U.Check.no-pars U.Check.check U.Check.fields
+    U.Check.Evidence.compile pair
+    C.read-cell C.read-empty C.cell-layout C.empty-layout
 
-  -- One possible update. Even a reader that always returns it cannot
-  -- override the constructor layout, declaration or recursive arm.
-  @0 recognized : Search.Result
-  recognized = extract (maybe (Left "reverse not recognized") Right (Search.Scan.run (λ _ _ _ → Just tt))) tt
+  @0 inferred : C.Automatic.Result
+  inferred = extract (maybe (Left "reverse not synthesized") Right C.Automatic.infer) tt
+
+  @0 shape : C.Scheme
+  shape = C.Automatic.scheme inferred
+
+  @0 demand : ∀ m → C.Scheme.E shape m ≡ (CtxEmpty ⊢ m ∶ digit)
+  demand m = refl
+
+  @0 advance : ∀ {n m} → SR.Preserved n list → CtxEmpty ⊢ m ∶ digit →
+    SR.Preserved (pair m n) list
+  advance = C.Scheme.advance shape
+
+  -- Check both fields independently and recurse underneath push.
+  @0 wrong-first : Synth.Update.compile list (pair U.seed U.seed) ≡ Nothing
+  wrong-first = refl
+
+  @0 wrong-second : Synth.Update.compile list (pair U.item U.item) ≡ Nothing
+  wrong-second = refl
+
+  @0 wrong-inner : Synth.Update.compile list (pair U.item (pair U.seed U.seed)) ≡ Nothing
+  wrong-inner = refl
+
+  @0 duplicate : ∀ {n m} → SR.Preserved n list → CtxEmpty ⊢ m ∶ digit →
+    SR.Preserved (pair m (pair m n)) list
+  duplicate = extract (maybe (Left "nested push") Right
+    (Synth.Update.compile list (pair U.item (pair U.item U.seed)))) tt
 
   @0 exports : Σ[ d ∈ NameData ] (NameDataCon d × NameDataCon d)
-  exports = Search.Result.d recognized , Search.Result.nil recognized , Search.Result.cons recognized
+  exports = C.Scheme.d shape , C.Scheme.nil shape , C.Scheme.cons shape
 
   @0 orientation : exports ≡ (L , end , push)
   orientation = refl
 
-  @0 swapped : Swapped.search (λ _ _ _ → Just tt) ≡ Nothing
+  @0 swapped : Swapped.search U.read ≡ Nothing
   swapped = refl
 
-  @0 wrong-type : WrongType.search (λ _ _ _ → Just tt) ≡ Nothing
+  @0 wrong-type : WrongType.search U.read ≡ Nothing
   wrong-type = refl
-
-  @0 shape : C.Scheme
-  shape = Search.Result.build recognized (λ m → CtxEmpty ⊢ m ∶ digit) (λ _ _ _ → refl) advance
 
 module @0 R = C.Run shape using (Items; stop; cell; preserve; simulate; fold)
 
@@ -139,7 +153,10 @@ len (_ ∷ bs) = suc (len bs)
 
 opaque
   unfolding ScopeThings RScope ScopeCheckThings SC.listToRScope sig f L B push end
-    extScope subExtScope G.AllNameCon shape pair list digit recognized insert C.cell-layout C.empty-layout C.read-cell C.read-empty
+    extScope subExtScope G.AllNameCon shape pair list digit inferred
+    U.Check.var U.Check.no-pars U.Check.check U.Check.fields
+    U.Check.Evidence.compile C.cell-layout C.empty-layout
+    C.read-cell C.read-empty
 
   @0 on off : NameDataCon B
   on = ⟨ "on" ⟩ (Zero ⟨ IsZeroR refl ⟩)
@@ -204,7 +221,10 @@ reverse-call = C.call (encode [])
 
 opaque
   unfolding ScopeThings RScope ScopeCheckThings SC.listToRScope sig f L B push end
-    extScope subExtScope G.AllNameCon shape pair list digit recognized insert C.cell-layout C.empty-layout C.read-cell C.read-empty encode spine
+    extScope subExtScope G.AllNameCon shape pair list digit inferred
+    U.Check.var U.Check.no-pars U.Check.check U.Check.fields
+    U.Check.Evidence.compile C.cell-layout C.empty-layout
+    C.read-cell C.read-empty encode spine
 
   @0 replay : ∀ bs {t} → CtxEmpty ⊢ t ∶ list → EvalC t (encode bs) →
     R.Items t (len bs)

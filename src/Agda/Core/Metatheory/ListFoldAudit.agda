@@ -26,6 +26,7 @@ open import Agda.Core.Metatheory.CoreTypingMetatheory using (weaken-instConIndTe
 import Agda.Core.Metatheory.TypedTreeReplay as T
 import Agda.Core.Metatheory.CheckedReduction as SR
 
+import Agda.Core.Metatheory.FoldUpdate as U
 import Agda.Core.Metatheory.ListFoldPreservation as LF
 
 module Agda.Core.Metatheory.ListFoldAudit where
@@ -51,32 +52,20 @@ opaque
   @0 next : ∀ {@0 α} → Term α → Term α
   next t = TDataCon {d = N} (⟨ "s" ⟩ (Suc Zero ⟨ IsSucR (IsZeroR refl) ⟩)) (TSCons t TSNil)
 
+  @0 code : Update → Term U.γ
+  code seed = U.seed
+  code item = U.item
+  code (inc op) = next (code op)
+
   @0 change : ∀ {@0 α} → Update → Term α → Term α → Term α
-  change seed n m = n
-  change item n m = m
-  change (inc op) n m = next (change op n m)
-
-  @0 advance : ∀ op {n m} → SR.Preserved n num → SR.Preserved m num →
-    SR.Preserved (change op n m) num
-  advance seed p q = p
-  advance item p q = q
-  advance (inc op) p q =
-    let t = TyDataCon {d = N} {c = ⟨ "s" ⟩ (Suc Zero ⟨ IsSucR (IsZeroR refl) ⟩)} {pars = TSNil}
-              (TyCons (SR.Preserved.original (advance op p q)) TyNil)
-    in SR.certified (TyData {d = N} TyNil TyNil) t _ EvCDataCon t
-
-  @0 stable : ∀ op {@0 α} (σ : Subst α ε) n m →
-    substTerm σ (change op n m) ≡ change op (substTerm σ n) (substTerm σ m)
-  stable seed σ n m = refl
-  stable item σ n m = refl
-  stable (inc op) σ n m = cong next (stable op σ n m)
+  change op = U.apply (code op)
 
   @0 call : ∀ {@0 α} → NameIn defScope → Term α → Term α → Term α
   call f n xs = TApp (TApp (TDef f) n) xs
 
   module @0 Layout (f : NameIn defScope) =
     LF.Checked audit-raw {{sig}} (fuel 24) checked accepted f
-      using (empty-layout; cell-layout; read-empty; read-cell; module Standard; module Auto; module Discover)
+      using (empty-layout; cell-layout; read-empty; read-cell; module Synthesis; module Automatic; module Scheme; module Standard; module Auto; module Discover)
 
   @0 empty-scope : dataFieldScope nil ≡ mempty
   empty-scope = refl
@@ -87,8 +76,14 @@ opaque
     Layout.Standard f num list L nil more (Layout.empty-layout f empty-scope)
       (Layout.cell-layout f cell-scope) motive Update change
 
+module @0 Synth (f : NameIn defScope) = Layout.Synthesis f num (λ m → SR.Preserved m num)
+  SR.Preserved.original (Just (λ p → p))
+
+module @0 TypedOnly (f : NameIn defScope) = Layout.Synthesis f num (λ m → CtxEmpty ⊢ m ∶ num)
+  (λ p → p) Nothing
+
 @0 Matches : NameIn defScope → Update → Set
-Matches = Recognize.Match
+Matches f op = Recognize.Match f op × Synth.Update.Keeps f num (code op)
 
 -- A unary constructor suggests inc. The recognizer independently
 -- compares the reconstructed call with the stored recursive arm.
@@ -116,16 +111,37 @@ scan f = Auto.Scan.run f read-update
 opaque
   unfolding ScopeThings RScope SC.Scoped.ScopeCheckThings SC.listToRScope sig checked
     last-name count-name N L nil more extScope subExtScope G.AllNameCon
-    num list Layout.empty-layout Layout.cell-layout empty-scope cell-scope next change motive extendSizeEnvR lookupSizeEnv rScopeVars
+    num list Layout.empty-layout Layout.cell-layout empty-scope cell-scope next code change motive extendSizeEnvR lookupSizeEnv rScopeVars
     read-update read-fields Layout.read-empty Layout.read-cell
+
+    U.Check.var U.Check.no-pars U.Check.check U.Check.fields U.Check.Evidence.compile
+
+  -- The generic reader supplies preservation. The separate numeric reader
+  -- retains the mathematical model used by table-correct.
+  @0 inferred : ∀ f → Layout.Automatic.Result f
+  inferred f@(⟨ _ ⟩ (Zero ⟨ IsZero refl ⟩)) =
+    extract (maybe (Left "last update") Right (Layout.Automatic.infer f)) tt
+  inferred f@(⟨ _ ⟩ (Suc Zero ⟨ IsSuc (IsZero refl) ⟩)) =
+    extract (maybe (Left "count update") Right (Layout.Automatic.infer f)) tt
+
+  @0 missing-evaluation : TypedOnly.infer last-name ≡ Nothing
+  missing-evaluation = refl
+
+  @0 last-demand : ∀ m → Layout.Scheme.E (Layout.Automatic.scheme last-name (inferred last-name)) m ≡ SR.Preserved m num
+  last-demand m = refl
+
+  @0 count-demand : ∀ m → Layout.Scheme.E (Layout.Automatic.scheme count-name (inferred count-name)) m ≡ (CtxEmpty ⊢ m ∶ num)
+  count-demand m = refl
 
   @0 table : ∀ f → Σ[ op ∈ Update ] Matches f op
   table f@(⟨ _ ⟩ (Zero ⟨ IsZero refl ⟩)) =
     let r = extract (maybe (Left "last not recognized") Right (scan f)) tt
-    in Auto.Result.operation f r , Layout.Discover.Found.match (Auto.Result.evidence r)
+    in Auto.Result.operation f r , Layout.Discover.Found.match (Auto.Result.evidence r) ,
+       Layout.Scheme.advance (Layout.Automatic.scheme f (inferred f))
   table f@(⟨ _ ⟩ (Suc Zero ⟨ IsSuc (IsZero refl) ⟩)) =
     let r = extract (maybe (Left "lengthAcc not recognized") Right (scan f)) tt
-    in Auto.Result.operation f r , Layout.Discover.Found.match (Auto.Result.evidence r)
+    in Auto.Result.operation f r , Layout.Discover.Found.match (Auto.Result.evidence r) ,
+       (λ p q → Layout.Scheme.advance (Layout.Automatic.scheme f (inferred f)) p (SR.Preserved.original q))
 
   @0 last-ok : Matches last-name item
   last-ok = snd (table last-name)
@@ -133,14 +149,14 @@ opaque
   @0 length-ok : Matches count-name (inc seed)
   length-ok = snd (table count-name)
 
-  @0 last-strict : fst (Recognize.Match.edge last-ok) ≡ OLt
+  @0 last-strict : fst (Recognize.Match.edge (fst last-ok)) ≡ OLt
   last-strict = refl
 
-  @0 growing-seed : fst (Recognize.Match.edge length-ok) ≡ OUn
+  @0 growing-seed : fst (Recognize.Match.edge (fst length-ok)) ≡ OUn
   growing-seed = refl
 
   @0 wrong-body : Matches count-name item → ⊥
-  wrong-body (Recognize.hit _ _ refl _ () _)
+  wrong-body (Recognize.hit _ _ refl _ () _ , _)
 
   @0 rejects-guess : Auto.Scan.run count-name (λ _ _ _ → Just item) ≡ Nothing
   rejects-guess = refl
@@ -152,9 +168,9 @@ module Fold (f : NameIn defScope) (op : Update) (@0 hit : Matches f op) where
 
   opaque
     unfolding ScopeThings RScope SC.Scoped.ScopeCheckThings SC.listToRScope sig
-      N L nil more extScope subExtScope G.AllNameCon
+      N L nil more extScope subExtScope G.AllNameCon change
     @0 shape : Ck.Scheme
-    shape = Recognize.build f hit (λ m → SR.Preserved m num) (stable op) (advance op)
+    shape = Recognize.build f (fst hit) (λ m → SR.Preserved m num) (U.stable (code op)) (snd hit)
 
   module @0 B = Ck.Run shape using (Items; stop; cell; done; descend; preserve)
   opaque
@@ -191,7 +207,7 @@ model op n (m ∷ ms) = model op (apply-update op n m) ms
 
 opaque
   unfolding ScopeThings RScope SC.Scoped.ScopeCheckThings SC.listToRScope sig
-    N L nil more extScope subExtScope G.AllNameCon next change numeral
+    N L nil more extScope subExtScope G.AllNameCon next code change numeral
   @0 encode-change : ∀ op n m →
     change op (numeral n) (numeral m) ≡ numeral (apply-update op n m)
   encode-change seed n m = refl
