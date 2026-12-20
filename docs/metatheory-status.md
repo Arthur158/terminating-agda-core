@@ -444,7 +444,7 @@ For all literal seeds and lists, table-correct equates each certified result wit
 
 For each typed input spine, preserve uses accessibility of the checked graph. Independently, simulate follows the spine and relates the call to the sequence of accumulator updates in both evaluation directions. Each cell carries evaluation to the selected constructor, so a computed expression can serve as input. Raw acceptance alone does not construct a Scheme or prove the existence of a finite spine.
 
-[ReorderedFoldAudit](../src/Agda/Core/Metatheory/ReorderedFoldAudit.agda) checks a second raw signature. The list comes before its element type and the nonempty constructor and branch come first. The accumulator is a list of bits. Pushing the head onto it requires only typing of the head. For all finite bit lists xs and ys the certified value of revAcc ys xs equals the encoding of reverse(xs) ++ ys, where the independent specification reverses by appending singletons. The round-trip theorem feeds the actual inner application into the outer call. Evaluation of the first call exposes the outer constructor and supplies the remaining literal spine. Determinism identifies the certified result with the original encoding.
+[ReorderedFoldAudit](../src/Agda/Core/Metatheory/ReorderedFoldAudit.agda) checks a second raw signature. The list comes before its element type and the nonempty constructor and branch come first. The accumulator is a list of bits. Pushing the head onto it requires only typing of the head. For all finite bit lists xs and ys the certified value of revAcc ys xs equals the encoding of reverse(xs) ++ ys, where the independent specification reverses by appending singletons. The round-trip theorem feeds the actual inner application into the outer call. The preservation proof uses finite output evidence from the first call. The independent value proof uses the evaluation of that call to identify the resulting bits. Determinism identifies the certified result with the original encoding.
 
 ### Recovering a fold from a declaration
 
@@ -461,6 +461,14 @@ The update reader receives the seed, head and candidate expression in the actual
 [FoldUpdate](../src/Agda/Core/Metatheory/FoldUpdate.agda) represents an update by a term with two variables for the seed and head. Applying an update is simultaneous substitution. Stability follows from substitution composition. The reader admits these two variables and nested datatype constructors. The type checker currently handles constructors without parameters and compares types syntactically. It checks each field against the telescope instantiated with preceding fields. The substitution laws for constructor results and telescopes transport these checks to every closed instance. This proof only needs typing of the variables at field positions.
 
 The reversal audit checks a nested update that pushes the head twice. It rejects a list in the bit position, a bit in the list position and an error inside a nested push. The numeric model remains independent of the generic update reader. Successful synthesis returns a Scheme for use with graph induction. It leaves the preserved seed and a typed finite spine as input obligations. Evaluation here stops at the outer constructor and does not normalize all fields.
+
+### Finite outputs of recursive list folds
+
+[Automatic.output](../src/Agda/Core/Metatheory/ListFoldPreservation.agda) checks that the accumulator and list types agree and that the open update is exactly the nonempty constructor applied to the current head and the old accumulator. This rules out last and lengthAcc. The proof uses the field layout to turn the open equality into an equation for every closed update.
+
+A Finite certificate supplies both preservation of the original term and a spine of known length. Given a seed of length j and an input of length k, Output.produce constructs a certificate for the application itself with length k + j. Each step adds a cell to the accumulator spine. The simulation transfers its final constructor evaluation back to the application, preserving the tail evidence. Output.produce-heads proves that the observed heads are the input heads in reverse order followed by the seed heads. This statement concerns terms and does not require the heads to be normal forms. Output.iterations preserves length for any number of repetitions from an empty seed.
+
+[ReorderedFoldAudit](../src/Agda/Core/Metatheory/ReorderedFoldAudit.agda) supplies the empty constructor proof and a checker for bit literals. Output.Search.recover traverses constructors and saturated calls to the same recognized fold. A nested example computes both arguments and a tail. Its four recovered heads are False, True, False, True. Placing a list in the head position or a bit in the seed position fails the search. Composition across distinct producer and consumer definitions and recovery through more expression forms remain open.
 
 ### Ordinary acceptance and result certification
 
@@ -808,9 +816,9 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `TypedTreeReplay.agda` | 99 | Typed field recovery and replay of finite constructor trees |
 | `RecursiveInputAudit.agda` | 190 | Shared input replay and agreement with a reference function |
 | `FoldUpdate.agda` | 134 | Constructor update typing and substitution stability |
-| `ListFoldPreservation.agda` | 480 | Fold recognition, preservation and evaluation simulation |
-| `ListFoldAudit.agda` | 324 | Update recognition and exact results for two natural-number folds |
-| `ReorderedFoldAudit.agda` | 255 | List accumulator reversal and nested round trips |
+| `ListFoldPreservation.agda` | 624 | Fold recognition, preservation and evaluation simulation |
+| `ListFoldAudit.agda` | 329 | Update recognition and exact results for two natural-number folds |
+| `ReorderedFoldAudit.agda` | 312 | List accumulator reversal and nested round trips |
 | `ConstructorCalls.agda` | 54 | Preservation under substitution for unary constructor bodies |
 | `OpenIndexedCalls.agda` | 63 | Preparation, index validation and typed specialization |
 | `IntrinsicCases.agda` | 184 | Branch computation, dependent field substitution and motive conversion |
