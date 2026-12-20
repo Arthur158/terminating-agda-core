@@ -88,6 +88,9 @@ data Body : ∀ {@0 α} → Context α → Term α → Type α → Nat → Set w
   lam : ∀ {Γ : Context α} {x q a m n} {u : Term (α ▸ x)} {b} →
     Poly Γ a m → Body (Γ , x ∶ a) u b n → Body Γ (TLam x u) (pi q a b) (suc n)
 
+  annotated-body : ∀ {Γ : Context α} {u a n} →
+    Body Γ u a n → Body Γ (TAnn u a) a n
+
   -- Keep the exact substituted type. Its Poly witness supplies the
   -- formation needed for the application and any enclosing binder.
   app : ∀ {Γ : Context α} {x q a m n j u v} {b : Type (α ▸ x)} →
@@ -106,6 +109,7 @@ open import Agda.Core.Metatheory.CoreSyntaxAlgebra using (substType-id)
 @0 shape : Body Γ u a n → Poly Γ a n
 shape (use p) = p
 shape (lam p r) = arr p (shape r)
+shape (annotated-body t) = shape t
 shape (app _ _ p) = p
 shape {Γ = Γ} (call-code f t) =
   let j , p = Sub.single (code-image t) (codomain (shape f))
@@ -148,10 +152,14 @@ apply-body {Γ = Γ} {x} {a = a} {b} {m} {u = u} {v} f t =
 synth (use {i = i} p) = named i (original p)
 synth (lam _ _) None ρ ()
 synth (lam _ _) (More {{fl}}) ρ ()
+synth (annotated-body t) = exact-ann
+  (C.annotated (covered (index (sort-of (shape t)))) (domain (shape t)) (intro t))
 synth (app f v p) = application (synth f) (intro v (original (shape v))) (λ _ → original p)
 
 synth (call-code f t) = application (synth f) (code-checks t) (λ _ → original (shape (call-code f t)))
 
+intro (annotated-body t) = C.check-at
+  (C.annotated (covered (index (sort-of (shape t)))) (domain (shape t)) (intro t))
 intro (call-code f t) = λ _ → check-exact (synth (call-code f t))
 intro (app f v p) = λ _ → check-exact (synth (app f v p))
 intro (use {i = i} p) = C.check-at (C.var i (original p))
