@@ -144,42 +144,40 @@ module QuoteWith (parameterCount : Nat → Nat)
     reflectFields k env rest
   reflectFields (suc _) _ _ = Left "expected a hidden erased datatype parameter placeholder"
 
+  reflectConLookup : QuoteEnv → R.Name → List (R.Arg R.Term) → Maybe (Nat × Nat) → Either String RawTerm
+  reflectConLookup env _ args (Just (dIdx , cIdx)) = do
+    rargs ← reflectFields (parameterCount dIdx) env args
+    Right (RDataCon dIdx cIdx rargs)
+  reflectConLookup env c args Nothing with lookupQName c (qeRecCons env)
+  ... | Just i  = RRecCon i <$> reflectArgs env args
+  ... | Nothing = Left ("MetaAgda.reflectTerm: unknown constructor " ++ primStringToList (R.primShowQName c))
+
+  reflectDefLookup : QuoteEnv → R.Name → List (R.Arg R.Term) → Maybe Nat → Either String RawTerm
+  reflectDefLookup env _ args (Just dIdx) = do
+    rargs ← reflectArgs env args
+    Right (foldRawApps (RDef dIdx) rargs)
+  reflectDefLookup env f args Nothing with lookupQName f (qeDatas env)
+  ... | Just dtIdx = do
+        rargs ← reflectArgs env args
+        application dtIdx rargs
+  ... | Nothing with lookupQName f (qeRecs env)
+  ...   | Just rIdx = do
+          rargs ← reflectArgs env args
+          Right (RRec rIdx rargs)
+  ...   | Nothing with lookupQName f (qeProjs env)
+  ...     | Just (rIdx , fIdx) = do
+            rargs ← reflectArgs env args
+            case rargs of λ where
+              (scrut ∷ rest) → Right (foldRawApps (RProj rIdx (projectionInput scrut) fIdx) rest)
+              []             → Left "MetaAgda.reflectTerm: unapplied record projection"
+  ...     | Nothing =
+            Left ("MetaAgda.reflectTerm: unknown definition " ++ primStringToList (R.primShowQName f))
+
   reflectTerm env (R.var x args) = do
     rargs ← reflectArgs env args
     Right (foldRawApps (RVar x) rargs)
-  reflectTerm env (R.con c args) =
-    case lookupQName c (qeCons env) of λ where
-      (Just (dIdx , cIdx)) → do
-        rargs ← reflectFields (parameterCount dIdx) env args
-        Right (RDataCon dIdx cIdx rargs)
-      Nothing →
-        case lookupQName c (qeRecCons env) of λ where
-          (Just i) → RRecCon i <$> reflectArgs env args
-          Nothing → Left ("MetaAgda.reflectTerm: unknown constructor " ++ primStringToList (R.primShowQName c))
-  reflectTerm env (R.def f args) =
-    case lookupQName f (qeDefs env) of λ where
-      (Just dIdx) → do
-        rargs ← reflectArgs env args
-        Right (foldRawApps (RDef dIdx) rargs)
-      Nothing →
-        case lookupQName f (qeDatas env) of λ where
-          (Just dtIdx) → do
-            rargs ← reflectArgs env args
-            application dtIdx rargs
-          Nothing →
-            case lookupQName f (qeRecs env) of λ where
-              (Just rIdx) → do
-                rargs ← reflectArgs env args
-                Right (RRec rIdx rargs)
-              Nothing →
-                case lookupQName f (qeProjs env) of λ where
-                  (Just (rIdx , fIdx)) → do
-                    rargs ← reflectArgs env args
-                    case rargs of λ where
-                      (scrut ∷ rest) → Right (foldRawApps (RProj rIdx (projectionInput scrut) fIdx) rest)
-                      []             → Left "MetaAgda.reflectTerm: unapplied record projection"
-                  Nothing →
-                    Left ("MetaAgda.reflectTerm: unknown definition " ++ primStringToList (R.primShowQName f))
+  reflectTerm env (R.con c args) = reflectConLookup env c args (lookupQName c (qeCons env))
+  reflectTerm env (R.def f args) = reflectDefLookup env f args (lookupQName f (qeDefs env))
   reflectTerm env (R.lam v (R.abs _ body)) = do
     _ ← checkVis v
     RLam <$> reflectTerm env body
