@@ -344,7 +344,23 @@ A computed level can occur in the middle of an application chain. Suppose the fi
 
 [TypeSchemes](../src/Agda/Core/Metatheory/TypeSchemes.agda) handles a different form of dependency. A variable declared at exactly `Set 0` may appear as a type in the domain or codomain of a Pi. Substitution must provide a well-formed scheme for each variable used in type position. An ordinary value binder whose domain differs syntactically from `Set 0` creates no such obligation. Strengthening reflects equality with the closed type `Set 0`, which lets the proof lift this invariant under either kind of binder.
 
-[SchemeChecking](../src/Agda/Core/Metatheory/SchemeChecking.agda) covers annotated nested lambdas ending in a variable and applications with covered arguments. The [audit](../src/Agda/Core/Metatheory/SchemeCheckingAudit.agda) checks polymorphic identity at `Level` and at an ambient type variable. It specializes a four-argument constant function to `Level` and `String`, checks that the result has type `Level`, and rejects both a bad type argument and a bad value argument to identity. These theorems use explicit fragment evidence. The automatic recognizer still covers the earlier simple fragment. Combining type parameters with open universe levels and general value-indexed types remains open.
+[SchemeChecking](../src/Agda/Core/Metatheory/SchemeChecking.agda) covers annotated nested lambdas ending in a variable and applications with covered arguments. The [audit](../src/Agda/Core/Metatheory/SchemeCheckingAudit.agda) checks polymorphic identity at `Level` and at an ambient type variable. It specializes a four-argument constant function to `Level` and `String`, checks that the result has type `Level`, and rejects both a bad type argument and a bad value argument to identity. These theorems use explicit fragment evidence. The automatic recognizer still covers the earlier simple fragment. The next section extends this result to open universe levels. General value-indexed types remain open.
+
+### Universe-polymorphic identity
+
+Consider the annotated function
+
+$$
+\mathrm{id} : (\ell : \mathrm{Level}) \to (A : \mathrm{Set}\,\ell) \to A \to A.
+$$
+
+[PolyIdentity](../src/Agda/Core/Metatheory/PolyIdentity.agda) proves the types after each application. Given argument coverage for the level and the type, and checking coverage for the value at the formed type, `call` proves that every successful inference returns exactly the supplied type with its supplied universe index. It recursively certifies the returned derivation. The result holds for arbitrary environments and successful fuel budgets. It does not assert that every run succeeds.
+
+[PolyImages](../src/Agda/Core/Metatheory/PolyImages.agda) records what a substituted variable must supply for type formation under every context weakening. Level entries supply certified level terms. Entries at a finite Set supply formation of the type at the precise substituted level once that level is typed. Argument checking is a separate premise. [PolyFamilies](../src/Agda/Core/Metatheory/PolyFamilies.agda) lifts the invariant through mixed Pi binders. It counts only the binders in the original result path, so choosing a function type for A does not add a parameter to the declaration.
+
+[PolyChecking](../src/Agda/Core/Metatheory/PolyChecking.agda) covers annotated lambda chains ending in a variable, with types built from Level, finite Set expressions, variables declared at those universes, and dependent products. Level expressions use variables, zero, successor and maximum. Successful checks can additionally supply computed simple levels and universes over them as arguments. The last A → A step reuses the established formation of A for the result. The recognizer remains limited to the simple fragment. General value indices, arbitrary convertible universe annotations and certification of the separate regular formation witness are outside this result.
+
+The [audit](../src/Agda/Core/Metatheory/PolyCheckingAudit.agda) tests a closed call, an open call with repeated binder names, a function-valued argument and a computed level. For `k = let j = 0 in j`, the checker accepts `id (suc k) (Set k) Level` and returns the unreduced type `Set k`. It also rejects supplying `Set 0` as a type living in `Set 0` at the tested budget.
 
 ### Universe levels in explicit annotations
 
@@ -1187,6 +1203,11 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `ComputedFamilies.agda` | 145 | Formation and repeated instantiation with mobile level images |
 | `ComputedSpines.agda` | 75 | Computed level arguments at every position |
 | `ComputedSpinesAudit.agda` | 81 | Open beta redex and let arguments under repeated binders |
+| `PolyImages.agda` | 111 | Type and level images under context weakening |
+| `PolyFamilies.agda` | 137 | Formation and substitution through mixed binders |
+| `PolyChecking.agda` | 186 | Recursive checker certificates for polymorphic calls |
+| `PolyIdentity.agda` | 95 | Exact specialization of universe-polymorphic identity |
+| `PolyCheckingAudit.agda` | 122 | Open, computed, higher-order and rejected calls |
 | `TypeSchemes.agda` | 115 | Formation and lifted substitution for Set 0 variables |
 | `SchemeChecking.agda` | 119 | Certified type and value applications |
 | `SchemeCheckingAudit.agda` | 135 | Open and closed identity and two-type constant function |
