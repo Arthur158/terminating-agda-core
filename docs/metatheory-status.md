@@ -377,11 +377,21 @@ specialize : (ℓ : Level) → (A : Set ℓ) → ((Y : Set ℓ) → Y → Y) →
 specialize ℓ A f x = f A x
 ```
 
-[PolyChecking](../src/Agda/Core/Metatheory/PolyChecking.agda) now proves checking and synthesis together on bodies containing applications. A body application carries syntax evidence for the substituted result type. The proof certifies the exact function inference and argument check selected by a successful worker run. Lambda synthesis has no successful cases. The checking theorem handles lambda arguments directly. For a nondependent arrow, `apply-body` proves that substituting into the weakened codomain restores the original result, even in an open context.
+[PolyChecking](../src/Agda/Core/Metatheory/PolyChecking.agda) now proves checking and synthesis together on bodies containing applications. The low-level `app` constructor takes evidence for the substituted result. The application helpers below derive it for common cases. The proof certifies the exact function inference and argument check selected by a successful worker run. Lambda synthesis has no successful cases. The checking theorem handles lambda arguments directly. For a nondependent arrow, `apply-body` proves that substituting into the weakened codomain restores the original result, even in an open context.
 
 [PolyApply.call](../src/Agda/Core/Metatheory/PolyApply.agda) specializes all five arguments in an arbitrary context. Given argument coverage for the level, types and value, plus checking coverage for the function at the indicated arrow, every successful inference returns exactly B at the supplied level. [PolyCompose](../src/Agda/Core/Metatheory/PolyCompose.agda) and [PolyHigherRank](../src/Agda/Core/Metatheory/PolyHigherRank.agda) certify the declarations in arbitrary contexts. The first requires checking an application as an argument. The second requires using a type application as a function. Its inner binder shadows the outer type name.
 
 The [audit](../src/Agda/Core/Metatheory/PolyApplyAudit.agda) checks a closed call, infers an open call from Level to a distinct type B, and certifies complete calls to composition and specialization. It tests rejection of a non-function, a wrong value and a monomorphic argument at the higher-rank parameter. Success theorems use explicit body and argument evidence. The automatic recognizer is unchanged. The negative tests concern the concrete checker runs at fuel 20.
+
+### Substitution in polymorphic bodies
+
+For a function with type `(A : Set ℓ) → A → A`, specializing A to `Level → Level` leaves one original parameter. The resulting type `(Level → Level) → Level → Level` accepts two arguments. The proof needs two different counts. `Chain` counts remaining declaration parameters. `Body` counts leading arrows in the actual result type.
+
+[PolyStrengthening](../src/Agda/Core/Metatheory/PolyStrengthening.agda) recovers membership of a known type in the polymorphic grammar from membership of its weakening along a context embedding. The proof reconstructs level positions from lookup, including through lets, and recovers stored sorts by injectivity of weakening. This gives `apply-body` the original codomain evidence even for computed arguments to nondependent functions.
+
+[PolySubstitution](../src/Agda/Core/Metatheory/PolySubstitution.agda) proves closure under simultaneous substitutions mapping entries to correctly typed variables, level expressions or polymorphic types at the specified finite universe. Lifting under a binder preserves these conditions. From `Poly Γ a n` and such an environment into Δ, the theorem produces a count j and `Poly Δ (substType σ a) j`. The count can change. In [PolyChecking](../src/Agda/Core/Metatheory/PolyChecking.agda), `apply-variable` and `call-code` use the single substitution case. The latter also obtains checker coverage from the argument syntax.
+
+The [audit](../src/Agda/Core/Metatheory/PolyClosureAudit.agda) starts with an open variable of polymorphic identity type. It passes the maximum of two zero levels, the function type above, an identity lambda and a zero level. The certified counts are 3, 2, 2, 1 and 0. At fuel 20 the checker infers Level, rejects Level itself as the last input, and certifies a separate specialization using a level variable under a let. The general theorems require input evidence. Computed levels outside the expression grammar still require a separate argument for formation.
 
 ### Universe levels in explicit annotations
 
@@ -1226,11 +1236,14 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `ComputedSpinesAudit.agda` | 81 | Open beta redex and let arguments under repeated binders |
 | `PolyImages.agda` | 111 | Type and level images under context weakening |
 | `PolyFamilies.agda` | 137 | Formation and substitution through mixed binders |
-| `PolyChecking.agda` | 231 | Recursive checker certificates for polymorphic calls |
-| `PolyIdentity.agda` | 106 | Exact specialization of universe-polymorphic identity |
-| `PolyApply.agda` | 153 | Specialization of polymorphic application at all five arguments |
-| `PolyCompose.agda` | 64 | Nested application under seven binders |
-| `PolyHigherRank.agda` | 55 | Specialization of a polymorphic function argument |
+| `PolyStrengthening.agda` | 97 | Recovery of polymorphic types from weakening |
+| `PolySubstitution.agda` | 128 | Simultaneous substitution with a new result arity |
+| `PolyClosureAudit.agda` | 85 | Function-valued specialization and open level arguments |
+| `PolyChecking.agda` | 295 | Recursive checker certificates for polymorphic calls |
+| `PolyIdentity.agda` | 113 | Exact specialization of universe-polymorphic identity |
+| `PolyApply.agda` | 152 | Specialization of polymorphic application at all five arguments |
+| `PolyCompose.agda` | 62 | Nested application under seven binders |
+| `PolyHigherRank.agda` | 52 | Specialization of a polymorphic function argument |
 | `PolyAuditSupport.agda` | 35 | Shared witnesses for concrete successful runs |
 | `PolyApplyAudit.agda` | 107 | Application, composition and higher-rank regression checks |
 | `PolyCheckingAudit.agda` | 105 | Open, computed, higher-order and rejected calls |
