@@ -88,7 +88,7 @@ See the [progress tracker](progress.md) for estimates by research area and chang
 | Public checking of arithmetic universes | **Proved** | [ArithmeticChecker](../src/Agda/Core/Metatheory/ArithmeticChecker.agda) | For expressions over zero, successor and maximum, checking `Set u` against `Set (suc v)` succeeds for sufficiently large fuel exactly when the two level expressions have equal values. Existence uses a valid context. |
 | Executable checker | **Raw soundness and eventual certified success on a fragment** | [TypedCheckerCompleteness](../src/Agda/Core/Metatheory/TypedCheckerCompleteness.agda) and [ConversionFragment](../src/Agda/Core/Metatheory/ConversionFragment.agda) | The public theorems use certified bidirectional derivations in valid contexts with covered formation and conversion sites. General conversion completeness remains open. |
 | Recursive checker certificates | **Partial** | [CheckerCoverage](../src/Agda/Core/Metatheory/CheckerCoverage.agda) and [CheckerTransfer](../src/Agda/Core/Metatheory/CheckerTransfer.agda) | Local coverage or a certified bidirectional reference derivation suffices for the corresponding successful calls. |
-| Cases on variables | **Eventual success for unindexed branches and constructor trees** | `IndexOutcome.solve`, `conflict`, `NeutralCompleteness.Split`, `DependentFragment.Arms` | Indexed equations must decompose through constructors at `STyp`. Context-changing solutions and stuck outcomes remain open. |
+| Cases on variables | **Eventual success for unindexed branches, constructor trees and a direct variable solution** | `IndexOutcome.solve`, `conflict`, `NeutralCompleteness.Split`, `DependentFragment.Arms` | Indexed equations at `STyp` require a constructor tree or a single direct left-variable solution. Swaps and stuck outcomes remain open. |
 | Constructors, projections and indexed cases | **Eventual success for the structural rules** | `DependentFragment.Args`, `Arms`, `Solve.both` | For a known constructor, each branch supplies evidence of selection or exclusion. The empty branch list is covered. No general unification fallback theorem. |
 | Dependent fragment | **Soundness, synthesis uniqueness and eventual public success** | `DependentFragment.principal`, `sound`, `unique`, `compatible`, `Solve.inference`, `Solve.checking` | Public success requires formation of the result or requested type in the fragment. Conversion compatibility covers non-let heads. |
 | Successful inference across fuel budgets | **Exact type equality for all successful runs** | `InferencePrincipality.agreement`, `CrossFuelAgreement.explain` | Fixed globals, signature, context and term. Checking may construct a different proof. No guarantee of success. |
@@ -128,17 +128,22 @@ The former closed counterexample relied on treating a defined identity `idP : P 
 
 ### Cases on variables
 
-Suppose a scrutinee reduces to a variable. No constructor has been selected, so the checker must consider the branches in their field contexts. [NeutralCompleteness](../src/Agda/Core/Metatheory/NeutralCompleteness.agda) proves three sufficient conditions for eventual success. Each feeds into the existing structural case rule.
+Suppose a scrutinee reduces to a variable. No constructor has been selected, so the checker must consider the branches in their field contexts. [NeutralCompleteness](../src/Agda/Core/Metatheory/NeutralCompleteness.agda) proves four sufficient conditions for eventual success. Each feeds into the existing structural case rule.
 
 * `unindexed` checks the body at the branch return type in the context extended by the fields.
 * `index-match` requires nonempty indices and a constructor comparison tree that reaches the empty telescope. The proof establishes that the computed substitution is the identity. Consequently the original body and return type suffice.
 * `index-clash` justifies an absurd branch when a comparison tree reaches unequal constructors of the same datatype. A mismatch can occur after several matching constructors.
+* `index-refine` checks the substituted body at the substituted return type in the smaller context computed by a direct variable solution.
 
 [IndexOutcome](../src/Agda/Core/Metatheory/IndexOutcome.agda) defines the trees independently of checker success. At each internal node the two terms reduce to the same constructor and the equation type reduces to its datatype at an `STyp` sort. Cancellation prepends the field equations and substitutes the reconstructed constructor into the remaining dependent telescope. A bound for the node combines the three reduction bounds with the child bound and adds one recursive step. For every sufficiently large environment and worker budget, the production unifier returns a solved trace with unchanged context and identity substitution, or an absurd trace, as specified by the tree. Proof witnesses can vary with the budgets.
 
 The [audit](../src/Agda/Core/Metatheory/NeutralCompletenessAudit.agda) proves public inference and checking for two open terms. One splits an ordinary natural number. The second splits a variable of type `D (next base)`. The matching constructor returns its level field. The other constructor lives at `next (next base)`, so cancellation exposes a conflict between `next base` and `base`. Both examples derive `Solve.Runs` with independently chosen public budgets above one bound. The [Haskell regressions](../test-hs/Main.hs) submit the complete indexed signature to the extracted checker and independent validator. Changing the second index to make that constructor reachable causes the checker to reject the absurd branch.
 
-The theorem leaves variable solving, nonidentity substitutions, conversion-based deletion, stable stuck outcomes and other neutral heads open. A low-fuel run that falls back after a stuck result gives no guarantee that a larger budget follows that path.
+[IndexSolution](../src/Agda/Core/Metatheory/IndexSolution.agda) covers a single equation whose left side reduces to a variable and whose right side reduces to a data constructor. The rule requires a context variable, a negative cycle test and successful strengthening of the constructor term to the context preceding that variable. From those local decisions and reductions, `solve` proves that unification eventually returns the exact smaller context and substitution computed by `shrinkFromCut`. The branch proof transports the body check along equality of substitutions. It never assumes that unification succeeds.
+
+The [dependent audit](../src/Agda/Core/Metatheory/IndexSolutionAudit.agda) splits a variable of type `D (next base)` using `wrap : (f : N) → D f`. The branch returns `wrap f` at `D f`. Solving the equation removes the field binder, leaving `wrap (next base)` at `D (next base)`. The audit proves eventual public inference and checking, and the Haskell test validates the complete signature independently.
+
+Solving on the right, combining solutions with further equations, variable reordering, conversion-based deletion, stable stuck outcomes and other neutral heads remain open. A low-fuel run that falls back after a stuck result gives no guarantee that a larger budget follows that path.
 
 ### Constructor and elimination completeness
 
@@ -864,9 +869,11 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `EliminationCompleteness.agda` | 192 | Projection and known-constructor indexed case thresholds. |
 | `EliminationCompletenessAudit.agda` | 152 | Checked signature, uniform public runs, evaluation and rejection control. |
 | `IndexOutcome.agda` | 139 | Recursive constructor matching and conflict trees yield eventual unifier outcomes. |
-| `NeutralCompleteness.agda` | 110 | Branch checking after the scrutinee reduces to a variable. |
+| `IndexSolution.agda` | 81 | Direct left-variable solutions with explicit context and substitution. |
+| `IndexSolutionAudit.agda` | 97 | Dependent case whose body and return type both use the solved variable. |
+| `NeutralCompleteness.agda` | 125 | Branch checking after the scrutinee reduces to a variable. |
 | `NeutralCompletenessAudit.agda` | 105 | Public inference and checking for ordinary and indexed open cases. |
-| `DependentFragment.agda` | 252 | Structural synthesis and checking with soundness, uniqueness and eventual completeness. |
+| `DependentFragment.agda` | 264 | Structural synthesis and checking with soundness, uniqueness and eventual completeness. |
 | `DependentCompletenessAudit.agda` | 118 | Uniform threshold for a dependent let with distinct binder names. |
 | `InferencePrincipality.agda` | 183 | All successful inference runs return principal derivations with a unique result type. |
 | `CrossFuelAgreement.agda` | 118 | Recover checking traces at the independently inferred type. |
