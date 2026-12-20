@@ -35,6 +35,23 @@ data Candidate {α : Scope Name} {y} (xp : y ∈ α) : Bool → Term α → Set 
   later-right : ∀ {z} {yp : z ∈ α} → (_≡_ {A = NameIn α} (⟨ z ⟩ yp) (⟨ y ⟩ xp) → ⊥) →
     indexLt yp xp ≡ False → Candidate xp False (TVar (⟨ z ⟩ yp))
 
+-- Project the actual worker result so the plan uses exactly the equations
+-- and trace produced by applyRSwapSeq, even for lifted dependent swaps.
+private
+  @0 target : ∀ {α β r} {Γ : Context α} {Θ : Context β} {e : TelescopicEq α r} →
+    AppliedSwaps α r Γ e β Θ → TelescopicEq β r
+  target (MkAppliedSwaps e′ _) = e′
+
+  @0 trace : ∀ {α β r} {Γ : Context α} {Θ : Context β} {e : TelescopicEq α r} →
+    (a : AppliedSwaps α r Γ e β Θ) → UnificationSteps Γ e Θ (target a)
+  trace (MkAppliedSwaps _ ss) = ss
+
+-- Each earlier swap acts on the substitution computed by its suffix.
+@0 reindex : ∀ {α β γ} {Γ : Context α} {Θ : Context β} → RSwapSeq Γ Θ → β ⇒ γ → α ⇒ γ
+reindex RSNil τ = τ
+reindex {Γ = Γ} (RSCons pos _ _ ss) τ =
+  composeSubst (swapPosSubst (singScope Γ) pos) (reindex ss τ)
+
 -- Cuts apply their substitution to the residual equations before recursion.
 -- Constructor cancellation expands fields without changing the context.
 data Plan : ∀ {α r β} → Context α → TelescopicEq α r → Context β → (α ⇒ β) → Outcome → Set where
@@ -91,7 +108,7 @@ data Plan : ∀ {α r β} → Context α → TelescopicEq α r → Context β �
       Δ (composeSubst θ τ) o
 
   swap-left : ∀ {o} {α} {Γ : Context α} {x y q l u v t w} {xp : y ∈ α} {iv : IsCtxVar Γ xp}
-    {val : Term α} {γ} {Θ : Context γ} {pos : SwapPos α γ} {sw : CtxSwap pos Γ Θ}
+    {val : Term α} {γ} {Θ : Context γ} {ss : RSwapSeq Γ Θ}
     {r} {ls rs′ : TermS α r} {tel : Telescope (α ▸ x) r}
     {β} {Δ : Context β} {τ : γ ⇒ β} →
     Candidate xp True val →
@@ -99,15 +116,14 @@ data Plan : ∀ {α r β} → Context α → TelescopicEq α r → Context β �
     Just iv ≡ checkIsCtxVar Γ xp →
     Nothing ≡ findCycle (⟨ y ⟩ xp) val →
     Nothing ≡ strengthenTerm (subCutDrop {xp = xp}) val →
-    Just (MkRSwap Θ (RSCons pos Θ sw RSNil)) ≡ swapVarTerm Γ xp val →
-    (let θ = swapPosSubst (singScope Γ) pos
-         full = ExtendTel q x (El (STyp l) w) tel
+    Just (MkRSwap Θ ss) ≡ swapVarTerm Γ xp val →
+    (let full = ExtendTel q x (El (STyp l) w) tel
          eqs = TelEq (x ↦ TVar (⟨ y ⟩ xp) ◂ ls) (x ↦ val ◂ rs′) full) →
-    Plan Θ (substTelescopicEq θ eqs) Δ τ o →
+    Plan Θ (target (applyRSwapSeq Γ eqs ss)) Δ τ o →
     Plan Γ (TelEq (x ↦ u ◂ ls) (x ↦ v ◂ rs′) (ExtendTel q x (El (STyp l) t) tel))
-      Δ (composeSubst θ τ) o
+      Δ (reindex ss τ) o
   swap-right : ∀ {o} {α} {Γ : Context α} {x y q l u v t w} {xp : y ∈ α} {iv : IsCtxVar Γ xp}
-    {val : Term α} {γ} {Θ : Context γ} {pos : SwapPos α γ} {sw : CtxSwap pos Γ Θ}
+    {val : Term α} {γ} {Θ : Context γ} {ss : RSwapSeq Γ Θ}
     {r} {ls rs′ : TermS α r} {tel : Telescope (α ▸ x) r}
     {β} {Δ : Context β} {τ : γ ⇒ β} →
     Candidate xp False val →
@@ -115,13 +131,12 @@ data Plan : ∀ {α r β} → Context α → TelescopicEq α r → Context β �
     Just iv ≡ checkIsCtxVar Γ xp →
     Nothing ≡ findCycle (⟨ y ⟩ xp) val →
     Nothing ≡ strengthenTerm (subCutDrop {xp = xp}) val →
-    Just (MkRSwap Θ (RSCons pos Θ sw RSNil)) ≡ swapVarTerm Γ xp val →
-    (let θ = swapPosSubst (singScope Γ) pos
-         full = ExtendTel q x (El (STyp l) w) tel
+    Just (MkRSwap Θ ss) ≡ swapVarTerm Γ xp val →
+    (let full = ExtendTel q x (El (STyp l) w) tel
          eqs = TelEq (x ↦ val ◂ ls) (x ↦ TVar (⟨ y ⟩ xp) ◂ rs′) full) →
-    Plan Θ (substTelescopicEq θ eqs) Δ τ o →
+    Plan Θ (target (applyRSwapSeq Γ eqs ss)) Δ τ o →
     Plan Γ (TelEq (x ↦ u ◂ ls) (x ↦ v ◂ rs′) (ExtendTel q x (El (STyp l) t) tel))
-      Δ (composeSubst θ τ) o
+      Δ (reindex ss τ) o
 
 @0 Refine : ∀ {α r β} → Context α → TelescopicEq α r → Context β → (α ⇒ β) → Set
 Refine Γ e Δ σ = Plan Γ e Δ σ matched
@@ -226,14 +241,6 @@ private
   combine {Γ = Γ} {Θ} (USwap pos _) _ (UStepsCons _ _)
     rewrite unique (swapPosSing (singScope Γ) pos) (singScope Θ) = refl
 
-  @0 singleton-prefix : ∀ {α β r s} {Γ : Context α} {Θ : Context β}
-    {e : TelescopicEq α r} {e′ : TelescopicEq β s} (st : UnificationStep Γ e Θ e′)
-    (out : UnifyOutcome β s Θ e′) →
-    prependStepsOutcome (UStepsCons st UStepsNil) out ≡ prependStepOutcome st out
-  singleton-prefix st (UnifySolved _ _) = refl
-  singleton-prefix st (UnifyAbsurd (UStop _ _)) = refl
-  singleton-prefix st (UnifyStuck _) = refl
-
   @0 lift-step : ∀ {α β γ r s} {Γ : Context α} {Θ : Context β} {Δ : Context γ}
     {e : TelescopicEq α r} {e′ : TelescopicEq β s} {σ : α ⇒ γ} {τ : β ⇒ γ}
     {o} {out : UnifyOutcome β s Θ e′} (st : UnificationStep Γ e Θ e′) →
@@ -249,6 +256,38 @@ private
     Cert Δ τ o out → Cert Δ (composeSubst (unifStepSubst (singScope Γ) st) τ) o (prependStepOutcome st out)
   lift-cut {Γ = Γ} st ok = lift-step st λ steps eq →
     trans (combine st ok steps) (cong (composeSubst (unifStepSubst (singScope Γ) st)) eq)
+
+  @0 Prefix : ∀ {α β γ r} {Γ : Context α} {Θ : Context β} {e : TelescopicEq α r} →
+    AppliedSwaps α r Γ e β Θ → Context γ → β ⇒ γ → α ⇒ γ → Outcome → Set
+  Prefix {Θ = Θ} a Δ τ σ o = ∀ (out : UnifyOutcome _ _ Θ (target a)) →
+    Cert Δ τ o out → Cert Δ σ o (prependStepsOutcome (trace a) out)
+
+  @0 extend-prefix : ∀ {α α′ β γ r} {Γ : Context α} {Ξ : Context α′} {Θ : Context β}
+    {Δ : Context γ} {e : TelescopicEq α r} (pos : SwapPos α α′) (sw : CtxSwap pos Γ Ξ)
+    (let θ = swapPosSubst (singScope Γ) pos
+         e′ = substTelescopicEq θ e)
+    (a : AppliedSwaps α′ r Ξ e′ β Θ) {τ : β ⇒ γ} {σ : α′ ⇒ γ} {o}
+    → Prefix a Δ τ σ o →
+    Prefix (prefixSwap (USwap pos sw) a) Δ τ (composeSubst θ σ) o
+  extend-prefix pos sw (MkAppliedSwaps t steps) ih = λ where
+    _ c@(success _) → lift-cut (USwap pos sw) tt (ih _ c)
+    _ c@(failure {UStop _ _}) → lift-cut (USwap pos sw) tt (ih _ c)
+
+  @0 lift-swaps : ∀ {α β γ r} {Γ : Context α} {Θ : Context β} {Δ : Context γ}
+    (e : TelescopicEq α r) (ss : RSwapSeq Γ Θ) {τ : β ⇒ γ} {o} →
+    Prefix (applyRSwapSeq Γ e ss) Δ τ (reindex ss τ) o
+  lift-swaps e RSNil _ (success eq) = success eq
+  lift-swaps e RSNil _ (failure {UStop _ _}) = failure
+  lift-swaps {Γ = Γ} e (RSCons pos ctx₁ sw ss) =
+    let e₁ = substTelescopicEq (swapPosSubst (singScope Γ) pos) e
+    in extend-prefix {e = e} pos sw (applyRSwapSeq ctx₁ e₁ ss)
+         (lift-swaps e₁ ss)
+
+  @0 resume : ∀ {α β r} {Γ : Context α} {Θ : Context β} {e : TelescopicEq α r}
+    (a : AppliedSwaps α r Γ e β Θ) {j ρ} {out : UnifyOutcome β r Θ (target a)} →
+    runTCM (unify {{fl = j}} Θ (target a)) ρ ≡ Right out →
+    runTCM (resumeSwaps {{fl = j}} Θ a) ρ ≡ Right (Just (prependStepsOutcome (trace a) out))
+  resume (MkAppliedSwaps t steps) eu = bind-ok eu refl
 
   @0 ctx : ∀ {α β r o} {Γ : Context α} {e : TelescopicEq α r} {Δ : Context β} {σ : α ⇒ β} →
     Plan Γ e Δ σ o → Context α
@@ -377,8 +416,8 @@ opaque
           {u = val} v₀ {Ξ = ExtendTel q x (El (STyp l) w) tel} refl smaller) tt eq)))
 
   run {rs = rs} {o = o} {Γ = Γ} {e} {Δ} {σ}
-    (swap-left {x = x} {y} {q} {l} {u} {v} {t} {w} {xp} {iv} {val} {Θ = Θ} {pos} {sw}
-      {ls = ls} {rs′} {tel} {τ = τ} choice a b z var noCycle blocked route rest) =
+    (swap-left {α = scope} {x = x} {y} {q} {l} {u} {v} {t} {w} {xp} {iv} {val} {Θ = Θ} {ss}
+      {r = tailScope} {ls} {rs′} {tel} {τ = τ} choice a b z var noCycle blocked route rest) =
     let n , h = pair (pair (reduce-ok {rs = rs} a) (reduce-ok {rs = rs} b))
                      (pair (reduce-ok {rs = rs} z) (run {rs = rs} rest))
     in More {{n}} , λ where
@@ -386,13 +425,18 @@ opaque
         let ((p , ep) , (r , er)) , (s , es) , out , eu , eq = h i j (fLe-trans (fLe-step n) m) k
         in go i j p r s out ep er es eu eq
     where
+    @0 reduced : TelescopicEq scope (x ◂ tailScope)
+    reduced = TelEq (x ↦ TVar (⟨ y ⟩ xp) ◂ ls) (x ↦ val ◂ rs′) (ExtendTel q x (El (STyp l) w) tel)
+    @0 applied : AppliedSwaps _ _ Γ reduced _ Θ
+    applied = applyRSwapSeq Γ reduced ss
+
     @0 attempt : ∀ i j (out : UnifyOutcome _ _ (ctx rest) (problem rest)) →
       runTCM (unify {{fl = j}} (ctx rest) (problem rest)) (MkTCEnv rs i) ≡ Right out →
       runTCM (trySolveVarL {{fl = j}} {e₀ = x} Γ xp val ls rs′
         (ExtendTel q x (El (STyp l) w) tel) refl) (MkTCEnv rs i) ≡
-      Right (Just (prependStepOutcome (USwap pos sw) out))
+      Right (Just (prependStepsOutcome (trace applied) out))
     attempt i j out eu = found var (absent noCycle (absent blocked
-      (found route (bind-ok eu (cong (λ a → Right (Just a)) (singleton-prefix (USwap pos sw) out))))))
+      (found route (resume applied {j = j} {ρ = MkTCEnv rs i} {out = out} eu))))
 
     @0 go : ∀ i j (p : ReducesTo Γ u (TVar (⟨ y ⟩ xp))) (r : ReducesTo Γ v val)
       (s : ReducesTo Γ t w) (out : UnifyOutcome _ _ (ctx rest) (problem rest)) →
@@ -405,10 +449,10 @@ opaque
       Run rs Γ e Δ σ o i (More {{j}})
     go i j p r s out ep er es eu eq rewrite ep | er | es | dispatch-left {j = j} choice (attempt i j out eu) =
       _ , refl , lift-step (URedL p) (λ _ h → h) (lift-step (URedR r) (λ _ h → h)
-        (lift-step (UTyRed s) (λ _ h → h) (lift-cut (USwap pos sw) tt eq)))
+        (lift-step (UTyRed s) (λ _ h → h) (lift-swaps reduced ss out eq)))
   run {rs = rs} {o = o} {Γ = Γ} {e} {Δ} {σ}
-    (swap-right {x = x} {y} {q} {l} {u} {v} {t} {w} {xp} {iv} {val} {Θ = Θ} {pos} {sw}
-      {ls = ls} {rs′} {tel} {τ = τ} choice a b z var noCycle blocked route rest) =
+    (swap-right {α = scope} {x = x} {y} {q} {l} {u} {v} {t} {w} {xp} {iv} {val} {Θ = Θ} {ss}
+      {r = tailScope} {ls} {rs′} {tel} {τ = τ} choice a b z var noCycle blocked route rest) =
     let n , h = pair (pair (reduce-ok {rs = rs} a) (reduce-ok {rs = rs} b))
                      (pair (reduce-ok {rs = rs} z) (run {rs = rs} rest))
     in More {{n}} , λ where
@@ -416,13 +460,18 @@ opaque
         let ((p , ep) , (r , er)) , (s , es) , out , eu , eq = h i j (fLe-trans (fLe-step n) m) k
         in go i j p r s out ep er es eu eq
     where
+    @0 reduced : TelescopicEq scope (x ◂ tailScope)
+    reduced = TelEq (x ↦ val ◂ ls) (x ↦ TVar (⟨ y ⟩ xp) ◂ rs′) (ExtendTel q x (El (STyp l) w) tel)
+    @0 applied : AppliedSwaps _ _ Γ reduced _ Θ
+    applied = applyRSwapSeq Γ reduced ss
+
     @0 attempt : ∀ i j (out : UnifyOutcome _ _ (ctx rest) (problem rest)) →
       runTCM (unify {{fl = j}} (ctx rest) (problem rest)) (MkTCEnv rs i) ≡ Right out →
       runTCM (trySolveVarR {{fl = j}} {e₀ = x} Γ val xp ls rs′
         (ExtendTel q x (El (STyp l) w) tel) refl) (MkTCEnv rs i) ≡
-      Right (Just (prependStepOutcome (USwap pos sw) out))
+      Right (Just (prependStepsOutcome (trace applied) out))
     attempt i j out eu = found var (absent noCycle (absent blocked
-      (found route (bind-ok eu (cong (λ a → Right (Just a)) (singleton-prefix (USwap pos sw) out))))))
+      (found route (resume applied {j = j} {ρ = MkTCEnv rs i} {out = out} eu))))
 
     @0 go : ∀ i j (p : ReducesTo Γ u val) (r : ReducesTo Γ v (TVar (⟨ y ⟩ xp)))
       (s : ReducesTo Γ t w) (out : UnifyOutcome _ _ (ctx rest) (problem rest)) →
@@ -435,7 +484,7 @@ opaque
       Run rs Γ e Δ σ o i (More {{j}})
     go i j p r s out ep er es eu eq rewrite ep | er | es | dispatch-right {j = j} choice (attempt i j out eu) =
       _ , refl , lift-step (URedL p) (λ _ h → h) (lift-step (URedR r) (λ _ h → h)
-        (lift-step (UTyRed s) (λ _ h → h) (lift-cut (USwap pos sw) tt eq)))
+        (lift-step (UTyRed s) (λ _ h → h) (lift-swaps reduced ss out eq)))
 
 @0 solve : ∀ {r β} {Γ : Context α} {e : TelescopicEq α r} {Δ : Context β} {σ : α ⇒ β} →
   Refine Γ e Δ σ → Above (Result rs Γ e Δ σ)

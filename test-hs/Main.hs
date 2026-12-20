@@ -132,6 +132,22 @@ sigIndexChain wrongField = MkRawSignature [copy] [nat, family] []
       (RFunctionDef (RLam (RLam (RCase 1 (RVar 0)
         [RBBranch 0 (RDataCon 1 0 [field])] (box (RVar 2) (RVar 1))))))
 
+-- In y, v : D y, f the equation next f = y moves f across v and y
+-- before eliminating y. The return type must become D (next f).
+sigTwoSwaps :: Bool -> RawSignature
+sigTwoSwaps wrongField = MkRawSignature [copy] [nat, family] []
+  where
+    natTy = REl s0 (RData 0 [] [])
+    nat = mkData "N" s0 [] []
+      [mkCon "base" [] [], mkCon "next" [natTy] []]
+    box i = REl s0 (RData 1 [] [RVar i])
+    family = mkData "D" s0 [] [natTy]
+      [mkCon "wrap" [natTy] [RDataCon 0 1 [RVar 0]]]
+    field = if wrongField then RDataCon 0 0 [] else RVar 0
+    copy = mkDef "copy" (REl s0 (rPi natTy (REl s0 (rPi (box 0) (box 1)))))
+      (RFunctionDef (RLam (RLam (RCase 1 (RVar 0)
+        [RBBranch 0 (RDataCon 1 0 [field])] (box 1)))))
+
 -- Solve g = y, delete y = y and solve f = next base. The last
 -- equation exposes a conflict only when the last index repeats f.
 sigDelayedConflict :: Bool -> RawSignature
@@ -328,6 +344,8 @@ allTests = introductionTests ++ neutralTests ++ [forgedNeutral] ++
   , expectPassBoth "positive: refine a field in the body and motive" sigRefinedField
   , expectPassBoth "positive: compose both index cuts through next" (sigIndexChain False)
   , expectRejectTier1 "negative T1: wrong field after two index cuts" (sigIndexChain True)
+  , expectPassBoth "positive: dependent return after two swaps" (sigTwoSwaps False)
+  , expectRejectTier1 "negative T1: wrong field after two swaps" (sigTwoSwaps True)
   , expectPassBoth "positive: delayed conflict after variable pair" (sigDelayedConflict False)
   , expectRejectTier1 "negative T1: reachable branch after variable pair" (sigDelayedConflict True)
   , expectPassBoth "positive: 0-field eta Unit record + etaUnit" (sigEtaUnit True)

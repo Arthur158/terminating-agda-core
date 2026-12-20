@@ -114,14 +114,21 @@ data AppliedSwaps (@0 α : Scope Name) (@0 rβ : RScope Name)
                  → AppliedSwaps α rβ ctx eqs α' ctx'
 {-# COMPILE AGDA2HS AppliedSwaps #-}
 
+-- Keep the intermediate equations paired with the trace that produces them.
+prefixSwap : {@0 ctx : Context α} {@0 ctx₁ : Context α'} {@0 ctx₂ : Context α''}
+           → {@0 eqs : TelescopicEq α rβ} {@0 eqs₁ : TelescopicEq α' rβ}
+           → UnificationStep ctx eqs ctx₁ eqs₁
+           → AppliedSwaps α' rβ ctx₁ eqs₁ α'' ctx₂ → AppliedSwaps α rβ ctx eqs α'' ctx₂
+prefixSwap st (MkAppliedSwaps eqs₂ steps) = MkAppliedSwaps eqs₂ (UStepsCons st steps)
+{-# COMPILE AGDA2HS prefixSwap #-}
+
 applyRSwapSeq : (ctx : Context α) → (eqs : TelescopicEq α rβ)
               → {@0 ctx' : Context α'} → RSwapSeq ctx ctx'
               → AppliedSwaps α rβ ctx eqs α' ctx'
 applyRSwapSeq _ eqs RSNil = MkAppliedSwaps eqs UStepsNil
 applyRSwapSeq ctx eqs (RSCons pos ctx1 sw rest) =
   let eqs1 = substTelescopicEq (swapPosSubst (singScope ctx) pos) eqs
-  in case applyRSwapSeq ctx1 eqs1 rest of λ where
-    (MkAppliedSwaps eqs2 steps) → MkAppliedSwaps eqs2 (UStepsCons (USwap pos sw) steps)
+  in prefixSwap (USwap pos sw) (applyRSwapSeq ctx1 eqs1 rest)
 {-# COMPILE AGDA2HS applyRSwapSeq #-}
 
 opaque
@@ -306,6 +313,15 @@ prependStepsOutcome _  (UnifyStuck err)             = UnifyStuck err
 unify : {{fl : Fuel}} → (ctx : Context α) → (eqs : TelescopicEq α rβ)
       → TCM (UnifyOutcome α rβ ctx eqs)
 
+-- Both orientations resume on the full permuted problem at the same fuel.
+resumeSwaps : {{fl : Fuel}} {@0 ctx : Context α} {@0 eqs : TelescopicEq α rβ}
+            → (ctx₁ : Context α') → AppliedSwaps α rβ ctx eqs α' ctx₁
+            → TCM (Maybe (UnifyOutcome α rβ ctx eqs))
+resumeSwaps {{fl}} ctx₁ (MkAppliedSwaps eqs₁ steps) = do
+  out ← unify {{fl}} ctx₁ eqs₁
+  return (Just (prependStepsOutcome steps out))
+{-# COMPILE AGDA2HS resumeSwaps #-}
+
 -- | Try solving `TVar xp ≟ v` (left=True) or `u ≟ TVar xp` (left=False), using swaps if needed.
 trySolveVarL : {{fl : Fuel}} {@0 e₀ : Name} → (ctx : Context α)
              → (xp : x ∈ α) → (v : Term α)
@@ -330,10 +346,7 @@ trySolveVarL {{fl}} {e₀ = e₀} ctx xp v d1 d2 tel np =
             (λ where
               (MkRSwap ctx1 ss) →
                 let eqs0 = TelEq (e₀ ↦ TVar (⟨ _ ⟩ xp) ◂ d1) (e₀ ↦ v ◂ d2) tel
-                in case applyRSwapSeq ctx eqs0 ss of λ where
-                  (MkAppliedSwaps eqs1 steps) → do
-                    out ← unify {{fl}} ctx1 eqs1
-                    return (Just (prependStepsOutcome steps out)))
+                in resumeSwaps {{fl}} ctx1 (applyRSwapSeq ctx eqs0 ss))
             (return Nothing))))
     (return Nothing)
 
@@ -360,10 +373,7 @@ trySolveVarR {{fl}} {e₀ = e₀} ctx u xp d1 d2 tel np =
             (λ where
               (MkRSwap ctx1 ss) →
                 let eqs0 = TelEq (e₀ ↦ u ◂ d1) (e₀ ↦ TVar (⟨ _ ⟩ xp) ◂ d2) tel
-                in case applyRSwapSeq ctx eqs0 ss of λ where
-                  (MkAppliedSwaps eqs1 steps) → do
-                    out ← unify {{fl}} ctx1 eqs1
-                    return (Just (prependStepsOutcome steps out)))
+                in resumeSwaps {{fl}} ctx1 (applyRSwapSeq ctx eqs0 ss))
             (return Nothing))))
     (return Nothing)
 

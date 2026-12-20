@@ -12,7 +12,7 @@ open import Agda.Core.Metatheory.CoreSubjectReduction using (ReducesTo-refl-Data
 
 import Agda.Core.Metatheory.IndexSolution as V
 open import Agda.Core.Rules.Unification
-open import Agda.Core.Checkers.Unifier using (checkIsCtxVar; swapVarTerm; swapVarListGo; swapVars; swapHighest; swapTwoLast)
+open import Agda.Core.Checkers.Unifier using (RSCons; RSNil; checkIsCtxVar; swapVarTerm; swapVarListGo; swapVars; swapHighest; swapTwoLast)
 open import Agda.Core.Metatheory.DependentCompleteness using (Above)
 module Agda.Core.Metatheory.IndexSwapAudit where
 
@@ -71,7 +71,7 @@ opaque
 
   @0 lhs : V.Refine Γ (equation a (s b)) Δ images
   lhs = V.swap-left {y = "a"} {xp = inThere inHere} {iv = IsVarThereExt IsVarHere}
-    {Θ = Θ} {pos = SPTop} {sw = SwapTop {ax' = natTy} refl}
+    {Θ = Θ} {ss = RSCons SPTop Θ (SwapTop {ax' = natTy} refl) RSNil}
     (V.con {d = N} {c = next}) (⟨ sing sig ⟩ (fuel 3 ⟨ refl ⟩))
     ReducesTo-refl-DataCon ReducesTo-refl-Data refl refl refl refl
     (V.cut-left {y = "a"} {xp = inHere} {iv = IsVarHere} {v₀ = s kept}
@@ -80,7 +80,7 @@ opaque
 
   @0 rhs : V.Refine Γ (equation (s b) a) Δ images
   rhs = V.swap-right {y = "a"} {xp = inThere inHere} {iv = IsVarThereExt IsVarHere}
-    {Θ = Θ} {pos = SPTop} {sw = SwapTop {ax' = natTy} refl}
+    {Θ = Θ} {ss = RSCons SPTop Θ (SwapTop {ax' = natTy} refl) RSNil}
     (V.con {d = N} {c = next}) ReducesTo-refl-DataCon
     (⟨ sing sig ⟩ (fuel 3 ⟨ refl ⟩)) ReducesTo-refl-Data refl refl refl refl
     (V.cut-right {y = "a"} {xp = inHere} {iv = IsVarHere} {v₀ = s kept}
@@ -105,3 +105,32 @@ opaque
       (V.later-right {z = "a"} {yp = inThere inHere} (λ ()) refl)
       (⟨ sing sig ⟩ (fuel 3 ⟨ refl ⟩)) (⟨ sing sig ⟩ (fuel 3 ⟨ refl ⟩))
       ReducesTo-refl-Data refl refl refl V.done)
+
+  -- One worker decision moves b past z, then past a underneath z.
+  -- Keeping z in the result detects reversed permutation composition.
+  @0 start : Context (mempty ▸ "a" ▸ "z" ▸ "b")
+  start = CtxExtend (CtxExtend older "z" natTy) "b" natTy
+  @0 middle : Context (mempty ▸ "a" ▸ "b" ▸ "z")
+  middle = CtxExtend Γ "z" natTy
+  @0 moved : Context (mempty ▸ "b" ▸ "a" ▸ "z")
+  moved = CtxExtend Θ "z" natTy
+  @0 final : Context (mempty ▸ "b" ▸ "z")
+  final = CtxExtend Δ "z" natTy
+  @0 first lastVar : Term (mempty ▸ "a" ▸ "z" ▸ "b")
+  first = TVar (⟨ "a" ⟩ (inThere (inThere inHere)))
+  lastVar = TVar (⟨ "b" ⟩ inHere)
+  @0 b′ : Term (mempty ▸ "b" ▸ "z")
+  b′ = TVar (⟨ "b" ⟩ (inThere inHere))
+  @0 two-images : (mempty ▸ "a" ▸ "z" ▸ "b") ⇒ (mempty ▸ "b" ▸ "z")
+  two-images = SCons (SCons (SCons SNil (s b′)) (TVar (⟨ "z" ⟩ inHere))) b′
+
+  @0 two-runs : Above (V.Result (sing sig) start (equation first (s lastVar)) final two-images)
+  two-runs = V.solve {rs = sing sig}
+    (V.swap-left {y = "a"} {xp = inThere (inThere inHere)} {iv = IsVarThereExt (IsVarThereExt IsVarHere)}
+      {Θ = moved} {ss = RSCons SPTop middle (SwapTop {ax' = natTy} refl)
+        (RSCons (SPBind SPTop) moved (SwapExt (SwapTop {ax' = natTy} refl)) RSNil)}
+      (V.con {d = N} {c = next}) (⟨ sing sig ⟩ (fuel 3 ⟨ refl ⟩))
+      ReducesTo-refl-DataCon ReducesTo-refl-Data refl refl refl refl
+      (V.cut-left {y = "a"} {xp = inThere inHere} {iv = IsVarThereExt IsVarHere} {v₀ = s kept}
+        (V.con {d = N} {c = next}) (⟨ sing sig ⟩ (fuel 3 ⟨ refl ⟩))
+        ReducesTo-refl-DataCon ReducesTo-refl-Data refl refl refl V.done))
