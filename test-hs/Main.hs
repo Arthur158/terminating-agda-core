@@ -113,6 +113,25 @@ sigRefinedField = MkRawSignature [copy] [nat, family] []
       (RFunctionDef (RLam (RCase 1 (RVar 0)
         [RBBranch 0 (RDataCon 1 0 [RVar 0])] (box (RVar 1)))))
 
+-- First solve f = next y, then cancel next and solve base = y.
+-- The resulting field must be next base in the smaller context.
+sigIndexChain :: Bool -> RawSignature
+sigIndexChain wrongField = MkRawSignature [copy] [nat, family] []
+  where
+    natTy = REl s0 (RData 0 [] [])
+    nat = mkData "N" s0 [] []
+      [mkCon "base" [] [], mkCon "next" [natTy] []]
+    base = RDataCon 0 0 []
+    next n = RDataCon 0 1 [n]
+    box i j = REl s0 (RData 1 [] [i, j])
+    atY i = box (next (RVar i)) (next (RVar i))
+    family = mkData "D" s0 [] [natTy, natTy]
+      [mkCon "wrap" [natTy] [RVar 0, next base]]
+    field = if wrongField then base else RVar 0
+    copy = mkDef "copy" (REl s0 (rPi natTy (REl s0 (rPi (atY 0) (atY 1)))))
+      (RFunctionDef (RLam (RLam (RCase 1 (RVar 0)
+        [RBBranch 0 (RDataCon 1 0 [field])] (box (RVar 2) (RVar 1))))))
+
 -- Equality datatype: data _≡_ (A : Set 0) (x : A) : (y : A) → Set 0 where refl : x ≡ x
 rawEqData :: RawDataEntry
 rawEqData = mkData "Eq" s0
@@ -288,6 +307,8 @@ allTests = introductionTests ++ neutralTests ++ [forgedNeutral] ++
   , expectPassBoth "positive: nested constructor match and conflict" (sigNestedIndices False)
   , expectRejectTier1 "negative T1: reachable nested index marked absurd" (sigNestedIndices True)
   , expectPassBoth "positive: refine a field in the body and motive" sigRefinedField
+  , expectPassBoth "positive: compose both index cuts through next" (sigIndexChain False)
+  , expectRejectTier1 "negative T1: wrong field after two index cuts" (sigIndexChain True)
   , expectPassBoth "positive: 0-field eta Unit record + etaUnit" (sigEtaUnit True)
 
   -- The expected type reduces to Level, but its unused binding is ill typed.
