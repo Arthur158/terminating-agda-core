@@ -452,7 +452,15 @@ For a checked signature, a definition name and an update language, `Checked.Auto
 
 The update reader receives the seed, head and candidate expression in the actual branch scope. Even an unconditional guess must pass comparison of the entire reconstructed recursive arm. The numeric audit proves that guessing the head for lengthAcc fails. The reversal audit recovers the nonempty-first orientation and separately rejects swapped constructor roles and an incorrect accumulator type.
 
-`Auto.Result.build` derives the branch substitution equations from the recovered layout and stability of the update under substitution. The update language still supplies that stability proof, head evidence and a proof that the update preserves the accumulator type. The caller still needs a preserved seed and a typed finite input spine. This is an erased partial proof procedure. Failure can mean unsupported syntax. No claim of completeness or change to runtime acceptance follows.
+`Auto.Result.build` derives the branch substitution equations from the recovered layout and stability of the update under substitution. Custom update languages supply stability and preservation. The constructor fragment below derives both. The caller still needs a preserved seed and a typed finite input spine. This is an erased partial proof procedure. Failure can mean unsupported syntax. No claim of completeness or change to runtime acceptance follows.
+
+### Synthesizing constructor updates
+
+`Checked.Automatic.infer` starts with a checked definition. It reads the element type from the first field of the nonempty constructor and tries two sufficient input predicates in order. With weak evaluation, lengthAcc and revAcc need only a typed head. The last function can return a head directly, so the procedure asks for evaluation and preservation of that head. The audits prove the inferred predicates by equality. They also show that typing alone fails the last check.
+
+[FoldUpdate](../src/Agda/Core/Metatheory/FoldUpdate.agda) represents an update by a term with two variables for the seed and head. Applying an update is simultaneous substitution. Stability follows from substitution composition. The reader admits these two variables and nested datatype constructors. The type checker currently handles constructors without parameters and compares types syntactically. It checks each field against the telescope instantiated with preceding fields. The substitution laws for constructor results and telescopes transport these checks to every closed instance. This proof only needs typing of the variables at field positions.
+
+The reversal audit checks a nested update that pushes the head twice. It rejects a list in the bit position, a bit in the list position and an error inside a nested push. The numeric model remains independent of the generic update reader. Successful synthesis returns a Scheme for use with graph induction. It leaves the preserved seed and a typed finite spine as input obligations. Evaluation here stops at the outer constructor and does not normalize all fields.
 
 ### Ordinary acceptance and result certification
 
@@ -799,9 +807,10 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `RecursivePreservationAudit.agda` | 254 | Graph induction for last, exact selection and nested finite results |
 | `TypedTreeReplay.agda` | 99 | Typed field recovery and replay of finite constructor trees |
 | `RecursiveInputAudit.agda` | 190 | Shared input replay and agreement with a reference function |
-| `ListFoldPreservation.agda` | 412 | Fold recognition, preservation and evaluation simulation |
-| `ListFoldAudit.agda` | 308 | Update recognition and exact results for two natural-number folds |
-| `ReorderedFoldAudit.agda` | 235 | List accumulator reversal and nested round trips |
+| `FoldUpdate.agda` | 134 | Constructor update typing and substitution stability |
+| `ListFoldPreservation.agda` | 480 | Fold recognition, preservation and evaluation simulation |
+| `ListFoldAudit.agda` | 324 | Update recognition and exact results for two natural-number folds |
+| `ReorderedFoldAudit.agda` | 255 | List accumulator reversal and nested round trips |
 | `ConstructorCalls.agda` | 54 | Preservation under substitution for unary constructor bodies |
 | `OpenIndexedCalls.agda` | 63 | Preparation, index validation and typed specialization |
 | `IntrinsicCases.agda` | 184 | Branch computation, dependent field substitution and motive conversion |
