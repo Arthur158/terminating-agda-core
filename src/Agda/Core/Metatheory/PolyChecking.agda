@@ -219,9 +219,9 @@ weakened {Γ = Γ} {Δ} {a} {p = p} cw t =
 type-arg p fl ρ eq = snd (domain p fl ρ eq) , type-image (λ cw → weakened cw p)
 
 -- Access the actual residual before certifying the next argument.
-@0 step-chain : ∀ {Γ : Context α} {x q u v a n} {b : Type (α ▸ x)} →
-  Chain Γ u (pi q a b) (suc n) →
-  (Residual Γ (pi q a b) (suc n) → (fl : Fuel) (ρ : TCEnv) → ∀ {d} →
+@0 step-chain : ∀ {Γ : Context α} {x q u v a n s} {b : Type (α ▸ x)} →
+  Chain Γ u (El s (TPi q x a b)) (suc n) →
+  (Residual Γ (El s (TPi q x a b)) (suc n) → (fl : Fuel) (ρ : TCEnv) → ∀ {d} →
     runTCM (checkTypeF {{fl = fl}} Γ v a) ρ ≡ Right d →
     Certified d × Residual Γ (substTop (singScope Γ) v b) n) →
   Chain Γ (TApp u v) (substTop (singScope Γ) v b) n
@@ -230,7 +230,7 @@ step-chain {Γ = Γ} {x} {q} {u} {v} {a} {b = b} f arg (More {{fl}}) ρ eq
   with runTCM (inferTypeF {{fl = fl}} Γ u) ρ in et
 ... | Left _ = case eq of λ ()
 ... | Right (ty , t) with f fl ρ et
-...   | refl , ht , res with runTCM (reduceToPi Γ (TPi q x a b) "couldn't reduce term to a pi type") ρ
+...   | refl , ht , res@(more _ _ _) with runTCM (reduceToPi Γ (TPi q x a b) "couldn't reduce term to a pi type") ρ
 ...     | Left _ = case eq of λ ()
 ...     | Right (_ , (⟨ _ ⟩ ((_ , _) ⟨ red ⟩))) with ReducesTo-det ReducesTo-refl-Pi red
 ...       | refl with runTCM (checkTypeF {{fl = fl}} Γ (TPi q x a b) (sortType (piSort (typeSort a) (typeSort b)))) ρ
