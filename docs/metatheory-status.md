@@ -461,7 +461,15 @@ let A = Level → Level in (λ x → x : A → A)
 
 The body exposes one arrow. The result exposes two, with type `(Level → Level) → Level → Level`. [tracks-let](../src/Agda/Core/Metatheory/PolyRecognitionComplete.agda) recovers the substituted type and its arrow count whenever both subterms are tracked and that type belongs to `Poly`. Given a tracked arrow and a recognized argument offer, `tracked-application` preserves the checker's inference result at any fuel, including failure.
 
-[PolyLetAudit](../src/Agda/Core/Metatheory/PolyLetAudit.agda) checks both applications, dependent substitution, higher-rank use, bad arguments, incompatible targets and exhausted fuel. [PolyLevelsAudit](../src/Agda/Core/Metatheory/PolyLevelsAudit.agda) records a remaining gap. The worker accepts `id ((let f = id in f) 0 Level 0)`. The wrapper still needs evidence that the computed level remains well typed under weakening.
+[PolyLetAudit](../src/Agda/Core/Metatheory/PolyLetAudit.agda) checks both applications, dependent substitution, higher-rank use, bad arguments, incompatible targets and exhausted fuel. [PolyLevelsAudit](../src/Agda/Core/Metatheory/PolyLevelsAudit.agda) now also certifies `id ((let f = id in f) 0 Level 0)`.
+
+### Weakening for returned functions
+
+A level argument may occur in a later type under additional binders. [PolyMobility](../src/Agda/Core/Metatheory/PolyMobility.agda) reconstructs the typing in any weakened context. For a dependent let it keeps the definition in the weakened body context, then commutes weakening with substitution as the binder closes. [PolyLevels](../src/Agda/Core/Metatheory/PolyLevels.agda) pairs this evidence with exact inference or checking. A let checked against a function domain receives the weakened domain as its target.
+
+[PolyMovingComplete](../src/Agda/Core/Metatheory/PolyMovingComplete.agda) proves that a let whose binding and body have mobile inference witnesses preserves recognition when its substituted type is in `Poly`. Applications extend the proof for codes, ready bodies and other recognized arguments while their substituted types remain in that family. If the result is a level, `returned-complete` recovers the original inference result at every fuel for an enclosing tracked function taking a level.
+
+For `k = (let f = id in f) 0 Level 0`, the audit checks that `id (suc k) (Set k) Level` retains `Set k` as its inferred type. Separate examples exercise rebinding, an extra arrow exposed by substitution, a higher-rank let argument and exhausted fuel. This does not establish weakening for arbitrary checker output. Intermediate result types still need formation evidence and the automatic route uses syntactic family recognition.
 
 ### Universe levels in explicit annotations
 
@@ -1316,13 +1324,14 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `PolyHigherRank.agda` | 52 | Specialization of a polymorphic function argument |
 | `PolyAuditSupport.agda` | 35 | Shared witnesses for concrete successful runs |
 | `PolyApplyAudit.agda` | 107 | Application, composition and higher-rank regression checks |
-| `PolyMobility.agda` | 71 | Certified polymorphic typing under weakening |
-| `PolyLevels.agda` | 132 | Exact let inference, checking and nested levels |
-| `PolyLetAudit.agda` | 111 | Dependent results, higher-rank uses and additional arguments after substitution |
-| `PolyLevelsAudit.agda` | 112 | Nested bindings, stored levels and fuel-sensitive calls |
+| `PolyMovingComplete.agda` | 98 | Recognition of returned functions used in level arguments |
+| `PolyMobility.agda` | 89 | Certified polymorphic typing under weakening |
+| `PolyLevels.agda` | 163 | Exact let inference, checking and nested levels |
+| `PolyLetAudit.agda` | 123 | Dependent results, higher-rank uses and additional arguments after substitution |
+| `PolyLevelsAudit.agda` | 134 | Nested bindings, stored levels and fuel-sensitive calls |
 | `PolyComputedArguments.agda` | 194 | Converted arguments, residual advancement and computed targets |
 | `PolyComputedAudit.agda` | 131 | Computed calls, retained levels and nested polymorphic uses |
-| `PolyRecognition.agda` | 384 | Bidirectional body recognition and certified public results |
+| `PolyRecognition.agda` | 433 | Bidirectional body recognition and certified public results |
 | `PolyRecognitionComplete.agda` | 306 | Recognition completeness and preservation of checker output |
 | `PolyRecognitionAudit.agda` | 96 | Automatic certificates, annotation boundaries and misses |
 | `PolyCheckingAudit.agda` | 105 | Open, computed, higher-order and rejected calls |
