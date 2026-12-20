@@ -3,7 +3,7 @@ open import Agda.Core.Prelude
 open import Agda.Core.Name
 open import Agda.Core.Syntax
 open import Agda.Core.Reduce
-open import Agda.Core.Checkers.Converter using (reduceTo)
+open import Agda.Core.Checkers.Converter using (reduceTo; convertTermCheck)
 open import Agda.Core.Rules.Conversion
 open import Agda.Core.Metatheory.CoreSyntaxAlgebra using (substTerm-id)
 open import Agda.Core.TCM.TCM
@@ -18,7 +18,7 @@ open import Agda.Core.Checkers.Unifier
 import Agda.Core.Metatheory.IndexCycle as Cycle
 import Agda.Core.Metatheory.EliminationCompleteness as E
 open import Agda.Core.Metatheory.IndexOutcome using (same-con; Outcome; matched; clashing; Clash; Conflict; conflict)
-open import Agda.Core.Metatheory.ConversionArguments using (same-name)
+open import Agda.Core.Metatheory.ConversionArguments using (same-name; Argument; arg-ok)
 module Agda.Core.Metatheory.IndexSolution
   {{@0 globals : Globals}} {{@0 sig : Signature}} where
 
@@ -58,6 +58,45 @@ reindex RSNil τ = τ
 reindex {Γ = Γ} (RSCons pos _ _ ss) τ =
   composeSubst (swapPosSubst (singScope Γ) pos) (reindex ss τ)
 
+-- These reduced heads reach the converter without a variable or
+-- constructor decision. Argument supplies the actual conversion evidence.
+data Fallback {α : Scope Name} : Term α → Term α → Set where
+  zero-zero : Fallback TLZero TLZero
+  zero-suc : ∀ {v} → Fallback TLZero (TLSuc v)
+  zero-max : ∀ {v w} → Fallback TLZero (TLMax v w)
+  suc-zero : ∀ {u} → Fallback (TLSuc u) TLZero
+  suc-suc : ∀ {u v} → Fallback (TLSuc u) (TLSuc v)
+  suc-max : ∀ {u v w} → Fallback (TLSuc u) (TLMax v w)
+  max-zero : ∀ {u v} → Fallback (TLMax u v) TLZero
+  max-suc : ∀ {u v w} → Fallback (TLMax u v) (TLSuc w)
+  max-max : ∀ {u v w t} → Fallback (TLMax u v) (TLMax w t)
+  defs : ∀ {d} → Fallback (TDef d) (TDef d)
+  apps : ∀ {f u} → Fallback (TApp f u) (TApp f u)
+  projs : ∀ {rn u x} → Fallback (TProj {rn = rn} u x) (TProj {rn = rn} u x)
+  sorts : ∀ {s} → Fallback (TSort s) (TSort s)
+  types : ∀ {d ps ix} → Fallback (TData d ps ix) (TData d ps ix)
+  level : Fallback TLevel TLevel
+
+@0 fallback-route : ∀ {α r x l u v} (Γ : Context α) q (w : Term α) (ls rs′ : TermS α r)
+    (tel : Telescope (α ▸ x) r) j → Fallback u v →
+    unifyHead {{fl = j}} {e₀ = x} Γ q u v (STyp l) w ls rs′ tel refl ≡
+    unifyFallback {{fl = j}} {e₀ = x} Γ q u v (STyp l) w ls rs′ tel
+fallback-route _ _ _ _ _ _ _ zero-zero = refl
+fallback-route _ _ _ _ _ _ _ zero-suc = refl
+fallback-route _ _ _ _ _ _ _ zero-max = refl
+fallback-route _ _ _ _ _ _ _ suc-zero = refl
+fallback-route _ _ _ _ _ _ _ suc-suc = refl
+fallback-route _ _ _ _ _ _ _ suc-max = refl
+fallback-route _ _ _ _ _ _ _ max-zero = refl
+fallback-route _ _ _ _ _ _ _ max-suc = refl
+fallback-route _ _ _ _ _ _ _ max-max = refl
+fallback-route _ _ _ _ _ _ _ defs = refl
+fallback-route _ _ _ _ _ _ _ apps = refl
+fallback-route _ _ _ _ _ _ _ projs = refl
+fallback-route _ _ _ _ _ _ _ sorts = refl
+fallback-route _ _ _ _ _ _ _ types = refl
+fallback-route _ _ _ _ _ _ _ level = refl
+
 -- Cuts apply their substitution to the residual equations before recursion.
 -- Constructor cancellation expands fields without changing the context.
 data Plan : ∀ {α r β} → Context α → TelescopicEq α r → Context β → (α ⇒ β) → Outcome → Set where
@@ -76,6 +115,12 @@ data Plan : ∀ {α r β} → Context α → TelescopicEq α r → Context β �
     Just iv ≡ checkIsCtxVar Γ xp → CycleProof (⟨ y ⟩ xp) val →
     Plan Γ (TelEq (x ↦ u ◂ ls) (x ↦ v ◂ rs′) (ExtendTel q x (El (STyp l) t) tel))
       Γ (idSubst (singScope Γ)) clashing
+  delete-conv : ∀ {o α β} {Γ : Context α} {Δ : Context β} {σ : α ⇒ β} {x q l u v t w a b}
+    {r} {ls rs′ : TermS α r} {tel : Telescope (α ▸ x) r} →
+    ReducesTo Γ u a → ReducesTo Γ v b → ReducesTo Γ t w →
+    Fallback a b → Argument Γ a b (El (STyp l) w) →
+    Plan Γ (TelEq ls rs′ (telescopeDrop (singScope Γ) (ExtendTel q x (El (STyp l) w) tel) a)) Δ σ o →
+    Plan Γ (TelEq (x ↦ u ◂ ls) (x ↦ v ◂ rs′) (ExtendTel q x (El (STyp l) t) tel)) Δ σ o
   delete-var : ∀ {o α β} {Γ : Context α} {Δ : Context β} {σ : α ⇒ β} {x q l u v t w y}
     {r} {ls rs′ : TermS α r} {tel : Telescope (α ▸ x) r} →
     ReducesTo Γ u (TVar y) → ReducesTo Γ v (TVar y) → ReducesTo Γ t w →
@@ -376,6 +421,28 @@ opaque
       Run rs Γ e Γ (idSubst (singScope Γ)) clashing i (More {{j}})
     go i j p r s c hit ep er es rewrite ep | er | es
       | dispatch-right {j = j} (cycle-candidate c) (attempt i j c hit) = _ , refl , failure
+  run {rs = rs} {o = o} {Γ = Γ} {e} {Δ} {σ}
+    (delete-conv {x = x} {q} {l} {u} {v} {t} {w} {a} {b} {ls = ls} {rs′} {tel} ru rv rt route arg rest) =
+    let n , h = pair (pair (reduce-ok {rs = rs} ru) (reduce-ok {rs = rs} rv))
+                     (pair (reduce-ok {rs = rs} rt) (pair (arg-ok rs Γ arg) (run {rs = rs} rest)))
+    in More {{n}} , λ where
+      i (More {{j}}) m (FLeMore k) →
+        let ((p , ep) , (r , er)) , (s , es) , (cv , ec) , out , eu , eq = h i j (fLe-trans (fLe-step n) m) k
+        in go i j p r s cv out ep er es ec eu eq
+    where
+    @0 go : ∀ i j (p : ReducesTo Γ u a) (r : ReducesTo Γ v b) (s : ReducesTo Γ t w)
+      (cv : Γ ⊢ a ≅ b ∶ El (STyp l) w) (out : UnifyOutcome _ _ Γ (problem rest)) →
+      (let ρ = MkTCEnv rs i) →
+      runTCM (reduceTo Γ u) ρ ≡ Right (a ⟨ p ⟩) →
+      runTCM (reduceTo Γ v) ρ ≡ Right (b ⟨ r ⟩) →
+      runTCM (reduceTo Γ t) ρ ≡ Right (w ⟨ s ⟩) →
+      runTCM (convertTermCheck {{fl = j}} Γ a b (El (STyp l) w)) ρ ≡ Right cv →
+      runTCM (unify {{fl = j}} Γ (problem rest)) ρ ≡ Right out →
+      Cert Δ σ o out → Run rs Γ e Δ σ o i (More {{j}})
+    go i j p r s cv out ep er es ec eu eq
+      rewrite ep | er | es | fallback-route {x = x} {l = l} Γ q w ls rs′ tel j route | ec | eu =
+      _ , refl , lift-step (URedL p) (λ _ h → h) (lift-step (URedR r) (λ _ h → h)
+        (lift-step (UTyRed s) (λ _ h → h) (lift-step (UDeletion cv) (λ _ h → h) eq)))
   run {rs = rs} {o = o} {Γ = Γ} {e} {Δ} {σ}
     (delete-var {u = u} {v} {t} {w = wh} {y} a b z rest) =
     let n , h = pair (pair (reduce-ok {rs = rs} a) (reduce-ok {rs = rs} b))
