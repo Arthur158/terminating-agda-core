@@ -396,9 +396,17 @@ For an open argument u and closing substitution θ, `Unary.instantiate` uses sub
 
 `Selected.specialize` uses a typed field spine and stability of the branch body to obtain intrinsic typing at the motive applied to the constructor and its declared indices. For a visible constructor, `Direct.close` derives the substituted field spine and index equation from an open field proof. It requires source typing, branch lookup, a typed closing environment and a branch result that evaluates to itself. Intrinsic validity supplies result formation.
 
-For a computed scrutinee, `Selected.computed` uses an evaluation witness, a typed field spine, explicit conversion between motive instances and regular typing of the closed source. Both preservation rules currently require a self-evaluating branch result. Deriving these premises for arbitrary accepted cases and continuing through recursive branch bodies remain open.
+For a computed scrutinee, `Selected.computed` uses an evaluation witness, a typed field spine, explicit conversion between motive instances and regular typing of the closed source. These two entry points specialize the more general rules below to self-evaluating branch results.
 
 [IndexedResultAudit](../src/Agda/Core/Metatheory/IndexedResultAudit.agda) matches n with zero returning box zero and successor j returning box (successor j). The motive is Box n. Both branches share stability proofs across direct and computed tests. For an annotated successor the audit proves the indexed result for every intrinsically typed finite predecessor. Conversion retains the original annotated scrutinee in the result type.
+
+### Computing branches
+
+[IntrinsicCases](../src/Agda/Core/Metatheory/IntrinsicCases.agda) now supports a selected branch that takes further evaluation steps. A preservation proof for the instantiated branch supplies a typed result and the trace to that result. `Selected.exact` transports both across an exact motive equality. `Selected.resume` uses regular source typing and an explicit conversion from the constructor motive to the requested motive. The earlier self-evaluation rules are special cases.
+
+`Selected.execute` extends the outer closing environment with the dependent field spine and instantiates a preservation proof for the open branch. `Direct.continue-with` combines this with field transport for a visible constructor. [IndexedResults.through](../src/Agda/Core/Metatheory/IndexedResults.agda) carries the resulting finite tree through an enclosing evaluation. It derives reachability again at the outer indices, which may have different syntax.
+
+[IndexedResultAudit.dispatch-all](../src/Agda/Core/Metatheory/IndexedResultAudit.agda) proves the result at Box t when the zero branch calls pack zero and the successor branch calls pack (successor j). The inputs are preservation of t at N and a finite N tree. The tree selects the branch. Scrutinee preservation types the reconstructed successor, so no separate typing of j is needed. The annotated tests exercise both branches. `call-computes` proves that neither instantiated call can evaluate to itself. The general rule still needs a preservation proof for the branch computation. Recursive calls require an independently justified induction hypothesis.
 
 ### Ordinary acceptance and result certification
 
@@ -738,13 +746,13 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `CallRuns.agda` | 178 | Extract checker runs from raw acceptance through definition tables, lambdas, branches and lets |
 | `CallRunAudit.agda` | 82 | Inner and outer recursive plans from the original walk check given realized arguments |
 | `LetCallAudit.agda` | 175 | Recursive let bindings, repeated use and independent descent |
-| `IndexedResults.agda` | 87 | Recover typed fields and index conversion paths from preserved evaluations |
+| `IndexedResults.agda` | 97 | Recover typed fields and index conversion paths from preserved evaluations |
 | `OpenResultCalls.agda` | 108 | Family-specific argument and field checks before closing substitution |
 | `OpenResultAudit.agda` | 140 | Recursive list traversal, nested calls and arity controls |
 | `ConstructorCalls.agda` | 54 | Preservation under substitution for unary constructor bodies |
 | `OpenIndexedCalls.agda` | 63 | Preparation, index validation and typed specialization |
-| `IntrinsicCases.agda` | 141 | Selected branch substitution and motive conversion |
-| `IndexedResultAudit.agda` | 406 | Dependent packing, direct and computed cases, wrong-index rejection |
+| `IntrinsicCases.agda` | 184 | Branch computation, dependent field substitution and motive conversion |
+| `IndexedResultAudit.agda` | 503 | Dependent packing, computing branches and wrong-index rejection |
 | `NestedCallAudit.agda` | 169 | Nested recursion, output mismatches and separate descent tests |
 | `InlineCaseAudit.agda` | 139 | Computed heads, nested cases and an inline recursive argument |
 | `SpineTermination.agda` | 260 | Mixed arities and automatic coverage of the scoped definition table |
