@@ -80,10 +80,10 @@ opaque
     law (Suc n ⟨ IsSuc k ⟩) b eq = tail-link {x = x} {Γ = Γ} {Δ} {σ} h (n ⟨ k ⟩) t b
       (trans (sym (inBindCase-there (n ⟨ k ⟩) (λ q → weakenTerm (subBindDrop subRefl) <$> lookupLet Γ q) (λ _ → Nothing))) eq)
 
-  @0 define : ∀ {@0 x} {σ : α ⇒ β} {Γ Δ} {a : Type α} {v : Term α} →
-    Env σ Γ Δ → Δ ⊢ⁱ substTerm σ v ∶ substType σ a →
-    Env (σ ▹ x ↦ substTerm σ v) (CtxLet Γ x v a) Δ
-  define {β = β} {x = x} {σ} {Γ} {Δ} {a} {v} (im , h) d = I.let-image {x = x} {σ} {Γ} {Δ} {a = a} {v = v} im d , law
+  -- Extending the equation law needs no typing assumption on the image.
+  @0 define-law : ∀ {@0 x} {σ : α ⇒ β} {Γ Δ} {a : Type α} {v : Term α} →
+    Law σ Γ Δ → Law (σ ▹ x ↦ substTerm σ v) (CtxLet Γ x v a) Δ
+  define-law {β = β} {x = x} {σ} {Γ} {Δ} {a} {v} h = law
     where
     @0 t : Term β
     t = substTerm σ v
@@ -93,6 +93,12 @@ opaque
     law (Suc n ⟨ IsSuc k ⟩) b eq = tail-link {x = x} {Γ = Γ} {Δ} {σ} h (n ⟨ k ⟩) t b
       (trans (sym (inBindCase-there (n ⟨ k ⟩) (λ q → weakenTerm (subBindDrop subRefl) <$> lookupLet Γ q)
         (λ _ → Just (weakenTerm (subBindDrop subRefl) v)))) eq)
+
+  @0 define : ∀ {@0 x} {σ : α ⇒ β} {Γ Δ} {a : Type α} {v : Term α} →
+    Env σ Γ Δ → Δ ⊢ⁱ substTerm σ v ∶ substType σ a →
+    Env (σ ▹ x ↦ substTerm σ v) (CtxLet Γ x v a) Δ
+  define {β = β} {x = x} {σ} {Γ} {Δ} {a} {v} (im , h) d = I.let-image {x = x} {σ} {Γ} {Δ} {a = a} {v = v} im d ,
+    define-law {x = x} {σ} {Γ} {Δ} {a} {v} h
 
 -- Both beta and zeta now admit bodies which depend on earlier equations.
 @0 beta : ∀ {@0 x} {σ : α ⇒ β} {Γ Δ} {a : Type α}
