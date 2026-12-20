@@ -428,7 +428,24 @@ Suppose f has polymorphic identity type and k is `let i = 0 in i`. The applicati
 
 [SimpleValidity](../src/Agda/Core/Metatheory/SimpleValidity.agda) proves both worker results under this weaker premise, including typing after weakening. The regular entry points also certify the returned formation witness. [SimpleRecognition](../src/Agda/Core/Metatheory/SimpleRecognition.agda) proves that the scan finds every such input and that removing the added evidence recovers the original checker result. Whole-context clients retain their original theorems.
 
-[SimpleAccessAudit](../src/Agda/Core/Metatheory/SimpleAccessAudit.agda) uses a simple level and a polymorphic function with identical names. It reads the older level through a lambda and a let, checks scope-sensitive misses, and preserves fuel and type errors. [PolyComputedAudit](../src/Agda/Core/Metatheory/PolyComputedAudit.agda) certifies the original mixed-context example, a complete application and a computed Set target. The remaining miss is a computation that itself calls a polymorphic variable inside a let. The core checker accepts that example. The simple fragment requires a simple type for the variable it actually reads.
+[SimpleAccessAudit](../src/Agda/Core/Metatheory/SimpleAccessAudit.agda) uses a simple level and a polymorphic function with identical names. It reads the older level through a lambda and a let, checks scope-sensitive misses, and preserves fuel and type errors. [PolyComputedAudit](../src/Agda/Core/Metatheory/PolyComputedAudit.agda) certifies the original mixed-context example, a complete application and a computed Set target. Its `nested-result` witness also covers the former miss where a computation calls a polymorphic variable beneath a shadowing let.
+
+### Polymorphic calls inside level computations
+
+Consider the following closed calculation, where id is an annotated universe-polymorphic identity.
+
+```
+k = let f = id in f 0 Level 0
+id (suc k) (Set k) Level : Set k
+```
+
+[PolyMobility](../src/Agda/Core/Metatheory/PolyMobility.agda) proves that a body in the polymorphic grammar has a certified typing after every context weakening. This includes annotated lambdas, explicit type and level arguments, and dependent applications. In the application case the proof transports the formation evidence across the equality between weakening a substituted type and substituting the weakened argument.
+
+[PolyLevels](../src/Agda/Core/Metatheory/PolyLevels.agda) combines this typing with the exact result of inference for a let binding. The worker's inferred type determines the context used to check the body. The two workers follow different paths. Inference also checks formation of the inferred body type. Checking passes the expected type under the binder and finishes with a conversion. Both proofs certify the actual derivation returned by the worker.
+
+[PolyRecognitionComplete](../src/Agda/Core/Metatheory/PolyRecognitionComplete.agda) defines `Nested` using level-valued bodies satisfying `Ready`, zero, successor, maximum and lets binding either a synthesizable ready body or another nested level. The theorems `nested-inference` and `nested-checking` recover the original public result at every fuel after removing the certificate. The theorem `nested-complete` covers the same computations as level arguments to ready, synthesizable functions with a Level domain.
+
+[PolyLevelsAudit](../src/Agda/Core/Metatheory/PolyLevelsAudit.agda) certifies both lines above and checks that inference retains k in the result. A deeper shadowing example returns a checker error with fuel 20 and succeeds with fuel 48. A malformed argument fails in the checker. A separate valid expression, `(let f = id in f) 0 Level 0`, remains outside recognition because the let returns a function used as a call head.
 
 ### Universe levels in explicit annotations
 
@@ -1283,10 +1300,13 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `PolyHigherRank.agda` | 52 | Specialization of a polymorphic function argument |
 | `PolyAuditSupport.agda` | 35 | Shared witnesses for concrete successful runs |
 | `PolyApplyAudit.agda` | 107 | Application, composition and higher-rank regression checks |
-| `PolyComputedArguments.agda` | 174 | Converted arguments, residual advancement and computed targets |
-| `PolyComputedAudit.agda` | 131 | Computed calls, retained levels, rejections and a context limit |
-| `PolyRecognition.agda` | 262 | Bidirectional body recognition and certified public results |
-| `PolyRecognitionComplete.agda` | 177 | Recognition completeness and preservation of checker output |
+| `PolyMobility.agda` | 71 | Certified polymorphic typing under weakening |
+| `PolyLevels.agda` | 122 | Exact inference and checking of nested level computations |
+| `PolyLevelsAudit.agda` | 100 | Nested bindings, stored levels and fuel-sensitive calls |
+| `PolyComputedArguments.agda` | 194 | Converted arguments, residual advancement and computed targets |
+| `PolyComputedAudit.agda` | 131 | Computed calls, retained levels and nested polymorphic uses |
+| `PolyRecognition.agda` | 302 | Bidirectional body recognition and certified public results |
+| `PolyRecognitionComplete.agda` | 274 | Recognition completeness and preservation of checker output |
 | `PolyRecognitionAudit.agda` | 96 | Automatic certificates, annotation boundaries and misses |
 | `PolyCheckingAudit.agda` | 105 | Open, computed, higher-order and rejected calls |
 | `TypeSchemes.agda` | 115 | Formation and lifted substitution for Set 0 variables |
