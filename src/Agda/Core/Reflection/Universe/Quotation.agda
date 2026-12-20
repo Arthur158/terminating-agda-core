@@ -190,7 +190,9 @@ checkTypeOk _ (uDataTy _ _) = Left "universe check: datatype requires signature-
 checkTypeOk Γ (uPi _ _ A B) = do
   MkCheckedType k pA ← checkTypeOk Γ A
   MkCheckedType l pB ← checkTypeOk (uExt Γ (binderFor A)) B
-  Right (MkCheckedType (uPiSort k l) (tokPi pA pB))
+  sk ← checkSortOk Γ k
+  sl ← checkSortOk (uExt Γ (binderFor A)) l
+  Right (MkCheckedType (uPiSort k l) (tokPi sk sl pA pB))
 
 quoteCheckedType : UQuoteEnv → ∀ {n} (Γ : UCtx n) → R.Term → Either String (QuotedChecked Γ)
 quoteCheckedType env Γ t = do

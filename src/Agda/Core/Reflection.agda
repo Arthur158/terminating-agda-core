@@ -273,7 +273,7 @@ module VerifiedTransform
   stripTopAnn-sound d@(TyApp _ _)            = d
   stripTopAnn-sound d@(TyCase _ _ _ _)       = d
   stripTopAnn-sound d@(TyProj _ _ _)         = d
-  stripTopAnn-sound d@(TyPi _ _)             = d
+  stripTopAnn-sound d@(TyPi _ _ _ _)             = d
   stripTopAnn-sound d@(TyType _)             = d
   stripTopAnn-sound d@(TyProp _)             = d
   stripTopAnn-sound d@(TySSet _)             = d
@@ -329,7 +329,7 @@ module VerifiedTransform
   deepStripHeadAnns-sound d@(TyApp _ _)        = d
   deepStripHeadAnns-sound d@(TyCase _ _ _ _)   = d
   deepStripHeadAnns-sound d@(TyProj _ _ _)     = d
-  deepStripHeadAnns-sound d@(TyPi _ _)         = d
+  deepStripHeadAnns-sound d@(TyPi _ _ _ _)         = d
   deepStripHeadAnns-sound d@(TyType _)         = d
   deepStripHeadAnns-sound d@(TyProp _)         = d
   deepStripHeadAnns-sound d@(TySSet _)         = d

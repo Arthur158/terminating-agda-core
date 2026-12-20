@@ -92,7 +92,7 @@ children {Γ = Γ} n (TyLam {a = dom} t) = both (form n Γ dom) (inspect n t)
 children n (TyApp f v) = both (inspect n f) (inspect n v)
 children n (TyCase _ m bs v) = both (inspect n m) (both (branches n bs) (inspect n v))
 children n (TyProj _ _ t) = inspect n t
-children n (TyPi t v) = both (inspect n t) (inspect n v)
+children n (TyPi l k t v) = both (inspect n l) (both (inspect n k) (both (inspect n t) (inspect n v)))
 children n (TyType l) = inspect n l
 children n (TyProp l) = inspect n l
 children n (TySSet l) = inspect n l

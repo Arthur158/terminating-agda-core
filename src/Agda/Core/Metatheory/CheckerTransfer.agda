@@ -69,7 +69,7 @@ private
   factor fl env TyDef b p = refl
   factor fl env (TyData _ _) b p = refl
   factor fl env (TyRec _) b p = refl
-  factor fl env (TyPi _ _) b p = refl
+  factor fl env (TyPi _ _ _ _) b p = refl
   factor fl env TyLevel b p = refl
   factor fl env TyLZero b p = refl
   factor fl env (TyLSuc _) b p = refl
@@ -166,13 +166,18 @@ inferred {Γ = Γ} {u = TLMax l k} (More {{fl}}) env (TyLMax d e) (b , c) n (w ,
   bind-ok (runTCM (checkTypeF {{fl = fl}} Γ k levelType) env)
     {f = λ v → Right (levelType , TyLMax t v)} e₁ λ v ev e₂ →
   result {n = n} (TyLMax t v) e₂ w (checked fl env d b n p et , checked fl env e c n q ev)
-inferred {Γ = Γ} {u = TPi m x (El s u) (El k v)} (More {{fl}}) env (TyPi d e) (b , c) n (w , p , q) eq =
+inferred {Γ = Γ} {u = TPi m x (El s u) (El k v)} (More {{fl}}) env (TyPi l j d e) (a , z , b , c) n (w , i , o , p , q) eq
+  with runTCM (checkTypeF {{fl = fl}} Γ (annotationLevel s) levelType) env in el
+... | Left _ = case eq of λ ()
+... | Right dl with runTCM (checkTypeF {{fl = fl}} (Γ , x ∶ El s u) (annotationLevel k) levelType) env in ej
+...   | Left _ = case eq of λ ()
+...   | Right dj =
   bind-ok (runTCM (checkTypeF {{fl = fl}} Γ u (sortType s)) env)
-    {f = λ t → either Left (λ r → Right (_ , TyPi {q = m} t r))
+    {f = λ t → either Left (λ r → Right (_ , TyPi {q = m} dl dj t r))
       (runTCM (checkTypeF {{fl = fl}} (Γ , x ∶ El s u) v (sortType k)) env)} eq λ t et e₁ →
   bind-ok (runTCM (checkTypeF {{fl = fl}} (Γ , x ∶ El s u) v (sortType k)) env)
-    {f = λ r → Right (_ , TyPi {q = m} t r)} e₁ λ r er e₂ →
-  result {n = n} (TyPi t r) e₂ w (checked fl env d b n p et , checked fl env e c n q er)
+    {f = λ r → Right (_ , TyPi {q = m} dl dj t r)} e₁ λ r er e₂ →
+  result {n = n} (TyPi dl dj t r) e₂ w (checked fl env l a n i el , checked fl env j z n o ej , checked fl env d b n p et , checked fl env e c n q er)
 inferred {Γ = Γ} {u = TAnn u a} (More {{fl}}) env (TyAnn l d e) (a₀ , b , c) n (w , z , p , q) eq
   with runTCM (checkTypeF {{fl = fl}} Γ (annotationLevel (typeSort a)) levelType) env in el
 ... | Left _ = case eq of λ ()

@@ -126,12 +126,12 @@ opaque
   @0 arrow-ok : TypeCovered CtxEmpty arrow
   arrow-ok = ordinary {Γ = CtxEmpty} {s = STyp (TLMax TLZero TLZero)} {u = unType arrow} refl arrow-kind
     (pi-term {Γ = CtxEmpty} {x = "l"} QOmega {a = levelType} {b = levelType}
-      level-domain level-domain arrow-kind)
+      (check-at lzero level-type) (check-at lzero level-type) level-domain level-domain arrow-kind)
 
   @0 identity-ok : Intro.Checkable CtxEmpty identity arrow
   identity-ok = Intro.lambda {Γ = CtxEmpty} {x = "l"} {y = "l"} {u = TVar (⟨ "l" ⟩ inHere)}
     {a = arrow} {q = QOmega} {dom = levelType} {b = levelType}
-    ReducesTo-refl-Pi level-domain level-domain
+    ReducesTo-refl-Pi (TyLZero , 1 , (TyLevel , tt) , tt) (TyLZero , 1 , (TyLevel , tt) , tt) level-domain level-domain
     (check-at (var {Γ = CtxExtend CtxEmpty "l" levelType} (⟨ "l" ⟩ inHere) level-type)) arrow-kind
 
   @0 identity-success : ok (runTCM (checkType CtxEmpty identity arrow) env)

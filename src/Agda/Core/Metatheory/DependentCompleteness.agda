@@ -159,14 +159,16 @@ abstraction {rs = rs} {Γ = Γ} red dom cod body path =
       in TyConv (TyLam d) cv , either-right ep (either-right ea (either-right eb (either-right ed (either-right ec refl))))
 
 @0 function : ∀ {Γ : Context α} {q x a} {b : Type (α ▸ x)} →
+  Checks rs Γ (annotationLevel (typeSort a)) levelType →
+  Checks rs (Γ , x ∶ a) (annotationLevel (typeSort b)) levelType →
   Forms rs Γ a → Forms rs (Γ , x ∶ a) b →
   Infers rs Γ (TPi q x a b) (sortType (piSort (typeSort a) (typeSort b)))
-function {a = El _ _} {b = El _ _} dom cod =
-  let n , h = pair dom cod
+function {a = El _ _} {b = El _ _} lo hi dom cod =
+  let n , h = pair (pair lo hi) (pair dom cod)
   in More {{n}} , λ where
     i (More {{j}}) l (FLeMore r) →
-      let (d , ed) , e , ee = h i j (fLe-trans (fLe-step n) l) r
-      in TyPi d e , either-right ed (either-right ee refl)
+      let ((p , ep) , q , eq) , (d , ed) , e , ee = h i j (fLe-trans (fLe-step n) l) r
+      in TyPi p q d e , either-right ep (either-right eq (either-right ed (either-right ee refl)))
 
 @0 successor : Checks rs Γ u levelType → Infers rs Γ (TLSuc u) levelType
 successor (n , h) = More {{n}} , λ where

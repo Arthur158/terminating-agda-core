@@ -293,7 +293,7 @@ forgedProofIndex = case SC.checkRawSignature (MkRawSignature [] proofIndexData [
         empty = T.TyData two T.TyNil T.TyNil
         conflict = U.UStop U.UStepsNil (U.UConflictCon Zero Zero one)
         def = W.MkWfFunDef Zero
-          (T.TyPi (T.TyData one T.TyNil (T.TyCons (T.TyDataCon Zero one T.TyNil) T.TyNil)) empty)
+          (T.TyPi T.TyLZero T.TyLZero (T.TyData one T.TyNil (T.TyCons (T.TyDataCon Zero one T.TyNil) T.TyNil)) empty)
           (T.TyLam (T.TyCase one S.BsNil (S.El (S.STyp S.TLZero) (S.TData two S.TSNil S.TSNil))
             empty (T.TyBsCons (T.TyBAbsurd Zero conflict) T.TyBsNil) (T.TyTVar Zero)))
         term = SC.MkWfTermination [] (SC.WTTCons (TM.DCCFun Zero (TM.PLLam (TM.PLBody
@@ -400,6 +400,8 @@ publicSortTests =
           target v = S.El (S.STyp (S.TLet v S.TLZero)) S.TLevel
           invalid = target (S.TApp S.TLZero S.TLZero)
           valid = target S.TLZero
+          omega = S.El (S.SInf 1) (S.TSort (S.SInf 0))
+          inferPi a b = TC.runTCM (Typing.inferType Ctx.CtxEmpty (S.TPi QOmega a b)) env
           check a = TC.runTCM (Typing.checkType Ctx.CtxEmpty S.TLZero a) env
           inferVar a = TC.runTCM
             (Typing.inferType (Ctx.CtxExtend Ctx.CtxEmpty a) (S.TVar Zero)) env
@@ -412,10 +414,35 @@ publicSortTests =
          , expect "public check accepts reducible expected level" True (check valid)
          , expect "public inference rejects malformed result level" False (inferVar invalid)
          , expect "public inference accepts reducible result level" True (inferVar valid)
+         , expect "Pi rejects hidden domain level" False (inferPi invalid omega)
+         , expect "Pi rejects hidden codomain level" False (inferPi omega invalid)
+         , expect "Pi accepts reducible domain level" True (inferPi valid omega)
+         , expect "Pi accepts reducible codomain level" True (inferPi omega valid)
          ]
 
+forgedPiTests :: [TestResult]
+forgedPiTests =
+  [ let name = "Pi level evidence " <> show (tamper, wrap)
+        raw = MkRawSignature [mkDef "id" (REl (RSTyp (RLMax RLZero RLZero)) (rPi rawLevelTy rawLevelTy))
+                              (RFunctionDef (RLam (RVar 0)))] [] []
+    in case SC.checkRawSignature raw fuel of
+      Right (_, SC.MkWfFullSignature pr dt ranks ct rt
+        (SC.WDFTCons (W.MkWfFunDef idx (T.TyConv (T.TyPi l k d e) cv) body) SC.WDFTNil) term) ->
+        let proof = case tamper of
+              Nothing    -> T.TyPi l k d e
+              Just True  -> T.TyPi T.TyLevel k d e
+              Just False -> T.TyPi l T.TyLevel d e
+            w = if wrap then T.TyConv proof cv else proof
+            defs = SC.WDFTCons (W.MkWfFunDef idx w body) SC.WDFTNil
+            cert = SC.MkWfFullSignature pr dt ranks ct rt defs term
+        in case tamper of
+          Just _  -> expectRejectTier2 name raw cert
+          Nothing -> either (Fail name) (const (Pass name)) (verifyFullSignature raw cert)
+      _ -> Fail name "unexpected certificate shape"
+  | tamper <- [Nothing, Just True, Just False], wrap <- [True, False] ]
+
 allTests :: [TestResult]
-allTests = publicSortTests ++ introductionTests ++ neutralTests ++ [forgedNeutral] ++
+allTests = forgedPiTests ++ publicSortTests ++ introductionTests ++ neutralTests ++ [forgedNeutral] ++
   -- 1. Positive tests (Tier 1 + Tier 2)
   [ expectPassBoth "positive: Bool + not" sigValidBool
   , expectPassBoth "positive: nested constructor match and conflict" (sigNestedIndices False)
@@ -618,7 +645,7 @@ allTests = publicSortTests ++ introductionTests ++ neutralTests ++ [forgedNeutra
             let forgedData = W.MkWfDatatype (Suc Zero) W.WfTelEmpty (W.WfSortTyp T.TyLZero) W.WfTelEmpty
                 forgedCon  = W.MkWfDataConstructor (Suc Zero) Zero
                   (W.WfTelBExtend
-                    (T.TyPi (T.TyData (Suc Zero) T.TyNil T.TyNil) (T.TyData Zero T.TyNil T.TyNil))
+                    (T.TyPi T.TyLZero T.TyLZero (T.TyData (Suc Zero) T.TyNil T.TyNil) (T.TyData Zero T.TyNil T.TyNil))
                     (W.SLeqTyp C.LLRefl) W.WfTelBEmpty)
                   (P.SPTelExtend
                     (P.SPPi (P.NoOccData (Suc Zero) P.NoOccNil P.NoOccNil)
@@ -687,7 +714,7 @@ allTests = publicSortTests ++ introductionTests ++ neutralTests ++ [forgedNeutra
           Left err -> Fail "forged T2: UConflictCon claiming true /= true" ("setup failed: " <> err)
           Right (_, SC.MkWfFullSignature pr dTab _ cTab rTab _ _) ->
             let forgedDef = W.MkWfFunDef Zero
-                  (T.TyPi (T.TyData (Suc Zero)
+                  (T.TyPi T.TyLZero T.TyLZero (T.TyData (Suc Zero)
                             (T.TyCons (T.TyData Zero T.TyNil T.TyNil)
                               (T.TyCons (T.TyDataCon Zero Zero T.TyNil) T.TyNil))
                             (T.TyCons (T.TyDataCon Zero Zero T.TyNil) T.TyNil))
@@ -781,7 +808,7 @@ allTests = publicSortTests ++ introductionTests ++ neutralTests ++ [forgedNeutra
           Left err -> Fail "forged T2: LevelLeq claiming lsuc a <= a" ("setup failed: " <> err)
           Right (_, SC.MkWfFullSignature pr dTab _ cTab rTab _ _) ->
             let forgedDef = W.MkWfFunDef Zero
-                  (T.TyPi T.TyLevel
+                  (T.TyPi T.TyLZero T.TyLZero T.TyLevel
                     (T.TyData Zero
                       (T.TyCons T.TyLZero
                         (T.TyCons T.TyLevel
@@ -885,7 +912,7 @@ allTests = publicSortTests ++ introductionTests ++ neutralTests ++ [forgedNeutra
           Left err -> Fail "forged T2: non-terminating loop [[OLe]]" ("setup failed: " <> err)
           Right (_, SC.MkWfFullSignature pr dTab _ cTab rTab _ _) ->
             let tyLoop = W.MkWfFunDef Zero
-                  (T.TyPi (T.TyData Zero T.TyNil T.TyNil) (T.TyData Zero T.TyNil T.TyNil))
+                  (T.TyPi T.TyLZero T.TyLZero (T.TyData Zero T.TyNil T.TyNil) (T.TyData Zero T.TyNil T.TyNil))
                   (T.TyLam (T.TyApp (S.El (S.STyp S.TLZero) (S.TData Zero S.TSNil S.TSNil)) (T.TyDef Zero) (T.TyTVar Zero)))
                 forgedEdge = TM.MkCallEdge 0 (Suc (Suc Zero)) 0 [[TM.OLe, TM.OUn], [TM.OUn, TM.OLe]]
                 forgedTerm = SC.MkWfTermination [forgedEdge]
@@ -911,10 +938,10 @@ allTests = publicSortTests ++ introductionTests ++ neutralTests ++ [forgedNeutra
           Left err -> Fail "forged T2: non-closed mutual loop graph" ("setup failed: " <> err)
           Right (_, SC.MkWfFullSignature pr dTab _ cTab rTab _ _) ->
             let tyF = W.MkWfFunDef Zero
-                  (T.TyPi (T.TyData Zero T.TyNil T.TyNil) (T.TyData Zero T.TyNil T.TyNil))
+                  (T.TyPi T.TyLZero T.TyLZero (T.TyData Zero T.TyNil T.TyNil) (T.TyData Zero T.TyNil T.TyNil))
                   (T.TyLam (T.TyApp (S.El (S.STyp S.TLZero) (S.TData Zero S.TSNil S.TSNil)) (T.TyDef (Suc Zero)) (T.TyTVar Zero)))
                 tyG = W.MkWfFunDef (Suc Zero)
-                  (T.TyPi (T.TyData Zero T.TyNil T.TyNil) (T.TyData Zero T.TyNil T.TyNil))
+                  (T.TyPi T.TyLZero T.TyLZero (T.TyData Zero T.TyNil T.TyNil) (T.TyData Zero T.TyNil T.TyNil))
                   (T.TyLam (T.TyApp (S.El (S.STyp S.TLZero) (S.TData Zero S.TSNil S.TSNil)) (T.TyDef Zero) (T.TyTVar Zero)))
                 eFG = TM.MkCallEdge 0 (Suc (Suc Zero)) 1 [[TM.OLe, TM.OUn], [TM.OUn, TM.OLe]]
                 eGF = TM.MkCallEdge 1 (Suc (Suc Zero)) 0 [[TM.OLe, TM.OUn], [TM.OUn, TM.OLe]]
@@ -1016,7 +1043,7 @@ allTests = publicSortTests ++ introductionTests ++ neutralTests ++ [forgedNeutra
           Left err -> Fail "forged T2: Prop->Set TyCase on Squash" ("setup failed: " <> err)
           Right (_, SC.MkWfFullSignature pr dTab _ cTab rTab _ _) ->
             let bogusDef = W.MkWfFunDef Zero
-                  (T.TyPi (T.TyData (Suc Zero) (T.TyCons (T.TyData Zero T.TyNil T.TyNil) T.TyNil) T.TyNil)
+                  (T.TyPi T.TyLZero T.TyLZero (T.TyData (Suc Zero) (T.TyCons (T.TyData Zero T.TyNil T.TyNil) T.TyNil) T.TyNil)
                           (T.TyData Zero T.TyNil T.TyNil))
                   (T.TyLam
                     (T.TyCase (Suc Zero) S.BsNil (S.El (S.STyp S.TLZero) (S.TData Zero S.TSNil S.TSNil))
@@ -1090,7 +1117,7 @@ allTests = publicSortTests ++ introductionTests ++ neutralTests ++ [forgedNeutra
                 wfB  = W.MkWfDatatype (Suc (Suc Zero)) W.WfTelEmpty (W.WfSortTyp T.TyLZero) W.WfTelEmpty
                 conA = W.MkWfDataConstructor (Suc Zero) Zero
                   (W.WfTelBExtend
-                    (T.TyPi (T.TyData (Suc (Suc Zero)) T.TyNil T.TyNil) (T.TyData Zero T.TyNil T.TyNil))
+                    (T.TyPi T.TyLZero T.TyLZero (T.TyData (Suc (Suc Zero)) T.TyNil T.TyNil) (T.TyData Zero T.TyNil T.TyNil))
                     (W.SLeqTyp C.LLRefl) W.WfTelBEmpty)
                   (P.SPTelExtend
                     (P.SPPi (P.NoOccData (Suc (Suc Zero)) P.NoOccNil P.NoOccNil)
@@ -1520,7 +1547,7 @@ allTests = publicSortTests ++ introductionTests ++ neutralTests ++ [forgedNeutra
                   (P.SPTelExtend (P.SPNoOcc (P.NoOccDefRank Zero)) P.SPTelEmpty)
                   T.TyNil
                 defAlias = W.MkWfFunDef Zero (T.TyType T.TyLZero)
-                  (T.TyPi (T.TyData (Suc Zero) T.TyNil T.TyNil) (T.TyData Zero T.TyNil T.TyNil))
+                  (T.TyPi T.TyLZero T.TyLZero (T.TyData (Suc Zero) T.TyNil T.TyNil) (T.TyData Zero T.TyNil T.TyNil))
                 okTerm = SC.MkWfTermination [] (SC.WTTCons (TM.DCCFun Zero (TM.PLBody
                   (TM.TCPi (TM.TCType (TM.SCSortTyp TM.TCLZero) (TM.TCData (Suc Zero) TM.TCSNil TM.TCSNil))
                            (TM.TCType (TM.SCSortTyp TM.TCLZero) (TM.TCData Zero TM.TCSNil TM.TCSNil))))) SC.WTTNil)
@@ -1637,8 +1664,8 @@ allTests = publicSortTests ++ introductionTests ++ neutralTests ++ [forgedNeutra
          Left err -> Fail "forged T2: TCSpine SCSDone on non-empty argRows" ("setup failed: " <> err)
          Right (_, SC.MkWfFullSignature _ wDatas _ wCons _ _ _) ->
            let natS = S.El (S.STyp S.TLZero) (S.TData Zero S.TSNil S.TSNil)
-               forgedDef = W.MkWfFunDef Zero (T.TyPi (T.TyData Zero T.TyNil T.TyNil) (T.TyData Zero T.TyNil T.TyNil))
-                 (T.TyLam (T.TyApp natS (T.TyAnn T.TyLZero (T.TyPi (T.TyData Zero T.TyNil T.TyNil) (T.TyData Zero T.TyNil T.TyNil)) (T.TyLam (T.TyApp natS (T.TyDef Zero) (T.TyTVar Zero)))) (T.TyTVar Zero)))
+               forgedDef = W.MkWfFunDef Zero (T.TyPi T.TyLZero T.TyLZero (T.TyData Zero T.TyNil T.TyNil) (T.TyData Zero T.TyNil T.TyNil))
+                 (T.TyLam (T.TyApp natS (T.TyAnn T.TyLZero (T.TyPi T.TyLZero T.TyLZero (T.TyData Zero T.TyNil T.TyNil) (T.TyData Zero T.TyNil T.TyNil)) (T.TyLam (T.TyApp natS (T.TyDef Zero) (T.TyTVar Zero)))) (T.TyTVar Zero)))
                -- Forge empty call graph + SCSDone on non-empty argRows `[unitRow 0 1]`!
                forgedTerm = SC.MkWfTermination [] (SC.WTTCons (TM.DCCFun Zero (TM.PLLam (TM.PLBody
                  (TM.TCSpine (TM.TCLCons (TM.TCVar Zero) TM.TCLNil)
@@ -1785,7 +1812,7 @@ allTests = publicSortTests ++ introductionTests ++ neutralTests ++ [forgedNeutra
          Left err -> Fail "forged T2 @0: CTPi equating QOmega and Q0" ("setup failed: " <> err)
          Right (_, SC.MkWfFullSignature _ wDatas _ wCons _ (SC.WDFTCons wfIdB SC.WDFTNil) _) ->
            let forgedBadQ = W.MkWfFunDef (Suc Zero)
-                 (T.TyPi (T.TyData Zero T.TyNil T.TyNil) (T.TyData Zero T.TyNil T.TyNil))
+                 (T.TyPi T.TyLZero T.TyLZero (T.TyData Zero T.TyNil T.TyNil) (T.TyData Zero T.TyNil T.TyNil))
                  (T.TyConv (T.TyDef Zero)
                    (C.CType C.CSortRefl
                      (C.CTPi (C.CType C.CSortRefl (C.CTData Zero C.CSNil C.CSNil))

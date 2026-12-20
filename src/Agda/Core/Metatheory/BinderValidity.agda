@@ -25,7 +25,7 @@ Components Γ x b c = ValidType Γ b × ValidType (Γ , x ∶ b) c
 @0 expose : ∀ {@0 q} {b : Type α} {c : Type (α ▸ x)} →
   Γ ⊢ⁱ TPi q x b c ∶ a → Components Γ x b c
 expose (TyConv t _ , suc n , _ , p) = expose (t , n , p)
-expose (TyPi t s , suc n , _ , p , r) = (t , n , p) , s , n , r
+expose (TyPi _ _ t s , suc n , _ , _ , _ , p , r) = (t , n , p) , s , n , r
 
 @0 function : ∀ {@0 q} {b : Type α} {c : Type (α ▸ x)} {k} →
   Γ ⊢ⁱ u ∶ El k (TPi q x b c) → Components Γ x b c
@@ -34,7 +34,7 @@ function (d , h) = expose (result-type d h)
 -- For applications and lets retain both the open family and its
 -- instantiated result. No substitution theorem is assumed here.
 @0 BoundaryTypes : Property
-BoundaryTypes {Γ = Γ} {u = TPi _ x b c} (TyPi _ _) = Components Γ x b c
+BoundaryTypes {Γ = Γ} {u = TPi _ x b c} (TyPi _ _ _ _) = Components Γ x b c
 BoundaryTypes {Γ = Γ} (TyLam {x = x} {a = b} {b = c} _) = Components Γ x b c
 BoundaryTypes {Γ = Γ} {a = a} (TyApp {x = x} {c = c} {b = b} _ _) =
   Components Γ x b c × ValidType Γ a
@@ -45,7 +45,7 @@ BoundaryTypes {Γ = Γ} {a = a} (TyAnn _ _ _) = ValidType Γ a
 BoundaryTypes _ = ⊤
 
 @0 recover : (t : Γ ⊢ u ∶ a) → Certified t → BoundaryTypes t
-recover d@(TyPi _ _) h = expose (d , h)
+recover d@(TyPi _ _ _ _) h = expose (d , h)
 recover d@(TyLam _) h = function (d , h)
 recover d@(TyApp f _) h@(suc n , _ , p , _) = function (f , n , p) , result-type d h
 recover d@(TyLet t s) h@(suc n , _ , p , r) =

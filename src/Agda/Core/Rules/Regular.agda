@@ -39,9 +39,11 @@ annotation-formed (TyAnn _ wa _) = wa
 annotation-formed (TyConv t _) = annotation-formed t
 
 @0 lambda : ∀ {@0 x q} {v : Term (α ▸ x)} {c : Type (α ▸ x)}
+  → Γ ⊢ annotationLevel (typeSort a) ∶ levelType
+  → (Γ , x ∶ a) ⊢ annotationLevel (typeSort c) ∶ levelType
   → WfType Γ a → (Γ , x ∶ a) ⊢ʳ v ∶ c
   → Γ ⊢ʳ TLam x v ∶ El (piSort (typeSort a) (typeSort c)) (TPi q x a c)
-lambda {a = El _ _} {c = El _ _} wa (t , wc) = TyLam t , TyPi wa wc
+lambda {a = El _ _} {c = El _ _} l k wa (t , wc) = TyLam t , TyPi l k wa wc
 
 @0 definition : ∀ {f : NameIn defScope} → WfDef f → CtxEmpty ⊢ʳ TDef f ∶ getType sig f
 definition (MkWfFunDef _ _ _ wa _) = TyDef , wa

@@ -223,6 +223,8 @@ data TypeOk {n : Nat} (Γ : UCtx n) : UType n → USort n → Set where
   tokSort  : ∀ {s} → SortOk Γ s → TypeOk Γ (uSortTy s) (uSucSort s)
   tokTVar  : ∀ {i s} → lookupUCtx Γ i ≡ bType s → TypeOk Γ (uTVar i) s
   tokPi    : ∀ {v q A B k l}
+           → SortOk Γ k
+           → SortOk (uExt Γ (binderFor A)) l
            → TypeOk Γ A k
            → TypeOk (uExt Γ (binderFor A)) B l
            → TypeOk Γ (uPi v q A B) (uPiSort k l)

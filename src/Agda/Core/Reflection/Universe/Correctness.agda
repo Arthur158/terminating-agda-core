@@ -366,6 +366,14 @@ module ScopedCorrectness {{@0 globals : Globals}} where
     sort-ty _  sokInf      = TyInf
     sort-ty _  sokPropInf  = TyPropInf
 
+    @0 sort-level : ∀ {n} {@0 Γ : Context α} {uctx : UCtx n} {ρ : ScopeEnv n α} {s : USort n}
+                 → CtxAligned Γ uctx ρ → SortOk uctx s
+                 → Γ ⊢ annotationLevel (sortToCore ρ s) ∶ levelType
+    sort-level al (sokSet p) = level-ty al p
+    sort-level al (sokProp p) = level-ty al p
+    sort-level _ sokInf = TyLZero
+    sort-level _ sokPropInf = TyLZero
+
     -- Type formation theorem: translated well-formed types satisfy Core's `TyTerm` formation judgment.
     @0 type-ty : ∀ {n} {@0 Γ : Context α} {uctx : UCtx n} {ρ : ScopeEnv n α}
                  {A : UType n} {s : USort n}
@@ -379,10 +387,11 @@ module ScopedCorrectness {{@0 globals : Globals}} where
              (sort-ty al ps)
     type-ty {Γ = Γ} {ρ = ρ} al (tokTVar {i} {s} eq) =
       subst0 (λ t → Γ ⊢ TVar (ρ i) ∶ t) (caType al i s eq) TyTVar
-    type-ty {Γ = Γ} {ρ = ρ} al (tokPi {q = q} {k = k} {l = l} pA pB) =
+    type-ty {Γ = Γ} {ρ = ρ} al (tokPi {q = q} {k = k} {l = l} sk sl pA pB) =
       subst0 (λ t → Γ ⊢ TPi q defaultBinderName (typeElToCore ρ pA) (typeElToCore (extScopeEnv defaultBinderName ρ) pB) ∶ sortType t)
              (sym (sortToCore-uPiSort {x = defaultBinderName} ρ k l))
-             (TyPi (type-ty al pA) (type-ty (ctxAligned-ext {x = defaultBinderName} al pA) pB))
+             (TyPi (sort-level al sk) (sort-level (ctxAligned-ext {x = defaultBinderName} al pA) sl)
+                   (type-ty al pA) (type-ty (ctxAligned-ext {x = defaultBinderName} al pA) pB))
 
     -- End-to-end closed-type corollary from executable `quoteCheckedType`:
     -- any closed native `R.Term` accepted by `quoteCheckedType` translates to a

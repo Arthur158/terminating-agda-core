@@ -803,7 +803,7 @@ module WithRawSig (rs : RawSignature) where
       mapRight (λ p → fst p , TEAnn dl ta (snd p)) (eraseFromTyTerm fl Γ qenv du)
     eraseFromTyTermBody fl Γ qenv (TyConv du cv) =
       mapRight (λ p → fst p , TEConv (snd p) cv) (eraseFromTyTerm fl Γ qenv du)
-    eraseFromTyTermBody _ _ _ (TyPi _ _)     = Left "typed erasure: unreduced type TPi in relevant position"
+    eraseFromTyTermBody _ _ _ (TyPi _ _ _ _)     = Left "typed erasure: unreduced type TPi in relevant position"
     eraseFromTyTermBody _ _ _ (TyData _ _)   = Left "typed erasure: unreduced type TData in relevant position"
     eraseFromTyTermBody _ _ _ (TyRec _)      = Left "typed erasure: unreduced type TRec in relevant position"
     eraseFromTyTermBody _ _ _ (TyType _)     = Left "typed erasure: unreduced TSort in relevant position"

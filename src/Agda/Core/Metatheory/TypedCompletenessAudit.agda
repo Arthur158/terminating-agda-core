@@ -15,7 +15,7 @@ open import Agda.Core.Metatheory.CheckerCompleteness
 open import Agda.Core.Metatheory.CheckerTransfer using (check-certified; infer-certified)
 
 open import Agda.Core.Metatheory.IntrinsicUniverses
-open import Agda.Core.Metatheory.CheckerCoverage using (attach; join)
+open import Agda.Core.Metatheory.CheckerCoverage using (attach; join; attach-pi)
 open import Agda.Core.Metatheory.TypedCheckerCompleteness
 open import Agda.Core.Metatheory.ConversionFragment
 open import Agda.Core.Metatheory.ConversionSubst using (evalC-reduces)
@@ -87,7 +87,7 @@ opaque
     dep x = El k (TPi QOmega x (sortType levelSort) (El levelSort (TVar (⟨ x ⟩ inHere))))
 
     @0 dep-wf : WfType CtxEmpty (dep "X")
-    dep-wf = TyPi (TyType TyLZero) TyTVar
+    dep-wf = TyPi (TyLSuc TyLZero) TyLZero (TyType TyLZero) TyTVar
 
     @0 dep-tree : Certified dep-wf
     dep-tree =
@@ -96,13 +96,14 @@ opaque
                 1 ((TyLevel , tt) , tt)
           v = attach {Γ = CtxExtend CtxEmpty "X" (sortType levelSort)} (TyTVar {x = ⟨ "X" ⟩ inHere})
                 (sort-formed {s = levelSort} level-kind) 0 tt
-          n , h = join (TyType {Γ = CtxEmpty} TyLZero)
-                (TyTVar {Γ = CtxExtend CtxEmpty "X" (sortType levelSort)} {x = ⟨ "X" ⟩ inHere}) w v
-      in attach dep-wf (sort-formed {s = k} (fun-kind {s = sucSort levelSort} {k = levelSort}
-            (next-kind {s = levelSort} level-kind) level-kind)) n h
+      in attach-pi {Γ = CtxEmpty} {x = "X"} {q = QOmega}
+        (TyLSuc TyLZero) TyLZero (TyType TyLZero) TyTVar
+        (2 , (TyLevel , tt) , (TyLevel , tt) , tt) (1 , (TyLevel , tt) , tt) w v
+        (fun-kind {s = sucSort levelSort} {k = levelSort}
+          (next-kind {s = levelSort} level-kind) level-kind)
 
   @0 dependent-sites : Sites Typed dep-wf
-  dependent-sites = typed empty dep-wf (tt , tt) dep-tree
+  dependent-sites = typed empty dep-wf (tt , tt , tt , tt) dep-tree
 
   @0 rename-product : Fragment CtxEmpty (dep "X") (dep "Y")
   rename-product = pi-types {q = QOmega} {x = "X"} {y = "Y"}

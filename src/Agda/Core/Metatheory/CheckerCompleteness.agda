@@ -186,7 +186,7 @@ BidirComplete TyTVar         = ⊤
 BidirComplete TyDef          = ⊤
 BidirComplete (TyData dp di) = BidirCompleteS dp × BidirCompleteS di
 BidirComplete (TyRec dp)     = BidirCompleteS dp
-BidirComplete (TyPi du dv)   = BidirComplete du × BidirComplete dv
+BidirComplete (TyPi dl dk du dv)   = BidirComplete dl × (BidirComplete dk × (BidirComplete du × BidirComplete dv))
 BidirComplete TyLevel        = ⊤
 BidirComplete TyLZero        = ⊤
 BidirComplete (TyLSuc du)    = BidirComplete du
@@ -241,7 +241,7 @@ Subsites R TyTVar         = ⊤
 Subsites R TyDef          = ⊤
 Subsites R (TyData dp di) = SpineSites R dp × SpineSites R di
 Subsites R (TyRec dp)     = SpineSites R dp
-Subsites R (TyPi du dv)   = Sites R du × Sites R dv
+Subsites R (TyPi dl dk du dv)   = Sites R dl × (Sites R dk × (Sites R du × Sites R dv))
 Subsites R TyLevel        = ⊤
 Subsites R TyLZero        = ⊤
 Subsites R (TyLSuc du)    = Sites R du
@@ -342,21 +342,30 @@ checkTypeF-complete-conv {rsig = sing sig} Γ (TyRec dp) c bcP =
               (cv  , eqC) = okC flEnv (fLe-trans (fLe-maxR flP flC) leEnvM)
           in  TyConv (TyRec dp') cv ,
                 either-right (either-right eqP refl) (map-right (TyConv (TyRec dp')) eqC))
-checkTypeF-complete-conv {rsig = rsig} Γ (TyPi du dv) c (bcU , bcV) =
-  let (flU , okU) = checkTypeF-complete-conv Γ du (fst bcU) (snd bcU)
+checkTypeF-complete-conv {rsig = rsig} Γ (TyPi dl dk du dv) c (bcL , bcK , bcU , bcV) =
+  let (flL , okL) = checkTypeF-complete-conv Γ dl (fst bcL) (snd bcL)
+      (flK , okK) = checkTypeF-complete-conv _ dk (fst bcK) (snd bcK)
+      (flU , okU) = checkTypeF-complete-conv Γ du (fst bcU) (snd bcU)
       (flV , okV) = checkTypeF-complete-conv _ dv (fst bcV) (snd bcV)
+      lo = maxFuel flL flK
+      hi = maxFuel flU flV
+      m = maxFuel lo hi
       (flC , okC) = c
-      flUV = maxFuel flU flV
-      flM  = maxFuel flUV flC
-      fl₀  = More {{flM}}
-  in  fl₀ , (λ where
-        flEnv (More {{flRec}}) leEnv (FLeMore leRec) →
-          let leEnvM = fLe-trans (fLe-step flM) leEnv
-              (du' , eqU) = okU flEnv flRec (fLe-trans (fLe-maxL flU flV) (fLe-trans (fLe-maxL flUV flC) leEnvM)) (fLe-trans (fLe-maxL flU flV) (fLe-trans (fLe-maxL flUV flC) leRec))
-              (dv' , eqV) = okV flEnv flRec (fLe-trans (fLe-maxR flU flV) (fLe-trans (fLe-maxL flUV flC) leEnvM)) (fLe-trans (fLe-maxR flU flV) (fLe-trans (fLe-maxL flUV flC) leRec))
-              (cv  , eqC) = okC flEnv (fLe-trans (fLe-maxR flUV flC) leEnvM)
-          in  TyConv (TyPi du' dv') cv ,
-                either-right (either-right eqU (either-right eqV refl)) (map-right (TyConv (TyPi du' dv')) eqC))
+  in More {{(maxFuel m flC)}} , (λ where
+      env (More {{rec}}) le (FLeMore lr) →
+        let em = fLe-trans (fLe-step (maxFuel m flC)) le
+            e = fLe-trans (fLe-maxL m flC) em
+            r = fLe-trans (fLe-maxL m flC) lr
+            (cv , ec) = okC env (fLe-trans (fLe-maxR m flC) em)
+            elo = fLe-trans (fLe-maxL lo hi) e
+            rlo = fLe-trans (fLe-maxL lo hi) r
+            (dl′ , el) = okL env rec (fLe-trans (fLe-maxL flL flK) elo) (fLe-trans (fLe-maxL flL flK) rlo)
+            (dk′ , ek) = okK env rec (fLe-trans (fLe-maxR flL flK) elo) (fLe-trans (fLe-maxR flL flK) rlo)
+            ehi = fLe-trans (fLe-maxR lo hi) e
+            rhi = fLe-trans (fLe-maxR lo hi) r
+            (du′ , eu) = okU env rec (fLe-trans (fLe-maxL flU flV) ehi) (fLe-trans (fLe-maxL flU flV) rhi)
+            (dv′ , ev) = okV env rec (fLe-trans (fLe-maxR flU flV) ehi) (fLe-trans (fLe-maxR flU flV) rhi)
+        in TyConv (TyPi dl′ dk′ du′ dv′) cv , either-right (either-right el (either-right ek (either-right eu (either-right ev refl)))) (map-right (TyConv (TyPi dl′ dk′ du′ dv′)) ec))
 checkTypeF-complete-conv Γ TyLevel c _ =
   atomic-check-complete Γ TLevel TyLevel (λ _ _ → refl) c
 checkTypeF-complete-conv Γ TyLZero c _ =
@@ -525,16 +534,28 @@ inferTypeF-complete-gen {rsig = sing sig} Γ (TyRec dp) bcP =
         flEnv (More {{flRec}}) leEnv (FLeMore leRec) →
           let (dp' , eqP) = okP flEnv flRec (fLe-trans (fLe-step flP) leEnv) leRec
           in  TyRec dp' , either-right eqP refl)
-inferTypeF-complete-gen Γ (TyPi du dv) (bcU , bcV) =
-  let (flU , okU) = checkTypeF-complete-conv Γ du (fst bcU) (snd bcU)
+inferTypeF-complete-gen Γ (TyPi dl dk du dv) (bcL , bcK , bcU , bcV) =
+  let (flL , okL) = checkTypeF-complete-conv Γ dl (fst bcL) (snd bcL)
+      (flK , okK) = checkTypeF-complete-conv _ dk (fst bcK) (snd bcK)
+      (flU , okU) = checkTypeF-complete-conv Γ du (fst bcU) (snd bcU)
       (flV , okV) = checkTypeF-complete-conv _ dv (fst bcV) (snd bcV)
-      flM = maxFuel flU flV
-  in  More {{flM}} , (λ where
-        flEnv (More {{flRec}}) leEnv (FLeMore leRec) →
-          let leEnvM = fLe-trans (fLe-step flM) leEnv
-              (du' , eqU) = okU flEnv flRec (fLe-trans (fLe-maxL flU flV) leEnvM) (fLe-trans (fLe-maxL flU flV) leRec)
-              (dv' , eqV) = okV flEnv flRec (fLe-trans (fLe-maxR flU flV) leEnvM) (fLe-trans (fLe-maxR flU flV) leRec)
-          in  TyPi du' dv' , either-right eqU (either-right eqV refl))
+      lo = maxFuel flL flK
+      hi = maxFuel flU flV
+      m = maxFuel lo hi
+  in More {{m}} , (λ where
+      env (More {{rec}}) le (FLeMore lr) →
+        let em = fLe-trans (fLe-step m) le
+            e = em
+            r = lr
+            elo = fLe-trans (fLe-maxL lo hi) e
+            rlo = fLe-trans (fLe-maxL lo hi) r
+            (dl′ , el) = okL env rec (fLe-trans (fLe-maxL flL flK) elo) (fLe-trans (fLe-maxL flL flK) rlo)
+            (dk′ , ek) = okK env rec (fLe-trans (fLe-maxR flL flK) elo) (fLe-trans (fLe-maxR flL flK) rlo)
+            ehi = fLe-trans (fLe-maxR lo hi) e
+            rhi = fLe-trans (fLe-maxR lo hi) r
+            (du′ , eu) = okU env rec (fLe-trans (fLe-maxL flU flV) ehi) (fLe-trans (fLe-maxL flU flV) rhi)
+            (dv′ , ev) = okV env rec (fLe-trans (fLe-maxR flU flV) ehi) (fLe-trans (fLe-maxR flU flV) rhi)
+        in TyPi dl′ dk′ du′ dv′ , either-right el (either-right ek (either-right eu (either-right ev refl))))
 inferTypeF-complete-gen Γ TyLevel _ =
   More {{None}} , (λ where _ (More {{_}}) _ _ → TyLevel , refl)
 inferTypeF-complete-gen Γ TyLZero _ =
@@ -642,7 +663,7 @@ unique-synthesis TyTVar TyTVar _ = refl
 unique-synthesis TyDef TyDef _ = refl
 unique-synthesis (TyData _ _) (TyData _ _) _ = refl
 unique-synthesis (TyRec _) (TyRec _) _ = refl
-unique-synthesis (TyPi _ _) (TyPi _ _) _ = refl
+unique-synthesis (TyPi _ _ _ _) (TyPi _ _ _ _) _ = refl
 unique-synthesis TyLevel TyLevel _ = refl
 unique-synthesis TyLZero TyLZero _ = refl
 unique-synthesis (TyLSuc _) (TyLSuc _) _ = refl

@@ -61,7 +61,7 @@ Premises P (TyLam t) = Every P t
 Premises P (TyApp f v) = Every P f × Every P v
 Premises P (TyCase _ m bs v) = Every P m × (OnBranches P bs × Every P v)
 Premises P (TyProj _ _ t) = Every P t
-Premises P (TyPi t v) = Every P t × Every P v
+Premises P (TyPi l k t v) = Every P l × (Every P k × (Every P t × Every P v))
 Premises P (TyType l) = Every P l
 Premises P (TyProp l) = Every P l
 Premises P (TySSet l) = Every P l
@@ -115,7 +115,7 @@ module Traverse (@0 P : Property)
   read-kids (TyApp f v) n (x , y) = read-term f n x , read-term v n y
   read-kids (TyCase _ m bs v) n (x , y , z) = read-term m n x , read-cases bs n y , read-term v n z
   read-kids (TyProj _ _ t) n x = read-term t n x
-  read-kids (TyPi t v) n (x , y) = read-term t n x , read-term v n y
+  read-kids (TyPi l k t v) n (a , b , x , y) = read-term l n a , read-term k n b , read-term t n x , read-term v n y
   read-kids (TyType l) n x = read-term l n x
   read-kids (TyProp l) n x = read-term l n x
   read-kids (TySSet l) n x = read-term l n x
@@ -152,7 +152,7 @@ hidden (TyRec p) n _ = tt
 hidden (TyApp f v) n _ = tt
 hidden (TyCase _ m bs v) n _ = tt
 hidden (TyProj _ _ t) n _ = tt
-hidden (TyPi t v) n _ = tt
+hidden (TyPi l k t v) n _ = tt
 hidden (TyType l) n _ = tt
 hidden (TyProp l) n _ = tt
 hidden (TySSet l) n _ = tt
@@ -220,7 +220,13 @@ build-kids (TyCase _ m bs v) _ (x , y , z) = pair (λ h → H.inspect h m)
     (pair (λ h → H.branches h bs) (λ h → H.inspect h v)
       (build-cases bs y) (build-term v z))
 build-kids (TyProj _ _ t) _ x = build-term t x
-build-kids (TyPi t v) _ (x , y) = pair (λ h → H.inspect h t) (λ h → H.inspect h v) (build-term t x) (build-term v y)
+build-kids (TyPi l k t v) _ (a , b , x , y) =
+  pair (λ h → H.inspect h l)
+    (λ h p → H.inspect h k (fst p) , H.inspect h t (fst (snd p)) , H.inspect h v (snd (snd p)))
+    (build-term l a)
+    (pair (λ h → H.inspect h k) (λ h p → H.inspect h t (fst p) , H.inspect h v (snd p))
+      (build-term k b)
+      (pair (λ h → H.inspect h t) (λ h → H.inspect h v) (build-term t x) (build-term v y)))
 build-kids (TyType l) _ x = build-term l x
 build-kids (TyProp l) _ x = build-term l x
 build-kids (TySSet l) _ x = build-term l x

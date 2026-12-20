@@ -60,6 +60,8 @@ data Synth where
   lsuc : Check Γ u levelType → Synth Γ (TLSuc u) levelType
   universe : Check Γ u levelType → Synth Γ (TSort (STyp u)) (sortType (STyp (TLSuc u)))
   pi : ∀ {Γ : Context α} {q x a} {b : Type (α ▸ x)} →
+    Check Γ (annotationLevel (typeSort a)) levelType →
+    Check (Γ , x ∶ a) (annotationLevel (typeSort b)) levelType →
     Form Γ a → Form (Γ , x ∶ a) b →
     Synth Γ (TPi q x a b) (sortType (piSort (typeSort a) (typeSort b)))
   ann : Check Γ (annotationLevel (typeSort a)) levelType → Form Γ a → Check Γ u a → Synth Γ (TAnn u a) a
@@ -193,7 +195,7 @@ module @0 Solve (rs : Singleton sig) where
   syn {Γ = Γ} lzero = inferTypeF-complete-gen Γ TyLZero tt
   syn (lsuc p) = D.successor (chk p)
   syn (universe p) = D.universe (chk p)
-  syn (pi p q) = D.function (chk p) (chk q)
+  syn (pi l k p q) = D.function (chk l) (chk k) (chk p) (chk q)
   syn (ann l w t) = D.annotate (chk l) (chk w) (chk t)
   syn (app f red w t) = D.application (syn f) red (chk w) (chk t)
   syn (let-infer t w d z) = D.binding (syn t) (chk w) (syn d) (chk z)

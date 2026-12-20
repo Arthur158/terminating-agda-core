@@ -87,7 +87,12 @@ worker (More {{fl}}) ρ Γ (TAnn u a) eq with runTCM (checkTypeF {{fl = fl}} Γ 
 ...   | Left _ = case eq of λ ()
 ...   | Right _ with eq
 ...     | refl = tt , refl
-worker (More {{fl}}) ρ Γ (TPi q x (El s u) (El t v)) eq with runTCM (checkTypeF {{fl = fl}} Γ u (sortType s)) ρ
+worker (More {{fl}}) ρ Γ (TPi q x (El s u) (El t v)) eq
+  with runTCM (checkTypeF {{fl = fl}} Γ (annotationLevel s) levelType) ρ
+... | Left _ = case eq of λ ()
+... | Right _ with runTCM (checkTypeF {{fl = fl}} (Γ , x ∶ El s u) (annotationLevel t) levelType) ρ
+... | Left _ = case eq of λ ()
+... | Right _ with runTCM (checkTypeF {{fl = fl}} Γ u (sortType s)) ρ
 ... | Left _ = case eq of λ ()
 ... | Right _ with runTCM (checkTypeF {{fl = fl}} (Γ , x ∶ El s u) v (sortType t)) ρ
 ...   | Left _ = case eq of λ ()

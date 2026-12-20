@@ -697,7 +697,9 @@ verifyTyTerm sig ctx (RProj rn u f) expected (T.TyProj rIdx _ _ fIdx _ _ du) = d
       unless (expected == actual) $ Left "[Verify] TyProj result type mismatch"
     other -> Left $ "[Verify] TyProj expected Rec type, got " <> show other
 
-verifyTyTerm sig ctx (RPi _ (REl ku u) (REl kv v)) expected (T.TyPi du dv) = do
+verifyTyTerm sig ctx (RPi _ (REl ku u) (REl kv v)) expected (T.TyPi lu lv du dv) = do
+  verifyTyTermWithConv sig ctx (annotationLevelV ku) levelTypeV lu
+  verifyTyTermWithConv sig (VVar (REl ku u) : ctx) (annotationLevelV kv) levelTypeV lv
   verifyTyTermWithConv sig ctx u (sortTypeV ku) du
   verifyTyTermWithConv sig (VVar (REl ku u) : ctx) v (sortTypeV kv) dv
   unless (expected == sortTypeV (piSortV sig ku kv)) $ Left "[Verify] TyPi sort mismatch"
@@ -816,7 +818,9 @@ inferTyFromDeriv sig ctx (RProj rn u f) (T.TyProj rIdx _ _ fIdx _ _ du) = do
         Left "[Verify] infer TyProj violates Prop-record projection soundness!"
       Right actual
     other -> Left $ "[Verify] infer TyProj expected Rec type, got " <> show other
-inferTyFromDeriv sig ctx (RPi _ (REl ku u) (REl kv v)) (T.TyPi du dv) = do
+inferTyFromDeriv sig ctx (RPi _ (REl ku u) (REl kv v)) (T.TyPi lu lv du dv) = do
+  verifyTyTermWithConv sig ctx (annotationLevelV ku) levelTypeV lu
+  verifyTyTermWithConv sig (VVar (REl ku u) : ctx) (annotationLevelV kv) levelTypeV lv
   verifyTyTermWithConv sig ctx u (sortTypeV ku) du
   verifyTyTermWithConv sig (VVar (REl ku u) : ctx) v (sortTypeV kv) dv
   Right (sortTypeV (piSortV sig ku kv))

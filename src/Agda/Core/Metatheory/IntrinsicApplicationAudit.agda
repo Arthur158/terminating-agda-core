@@ -8,7 +8,7 @@ open import Agda.Core.Rules.Conversion
 open import Agda.Core.Rules.Intrinsic
 open import Agda.Core.Metatheory.IntrinsicLets using (Stable; now; empty; define)
 open import Agda.Core.Metatheory.IntrinsicUniverses using (level-kind; level-type; sort-formed)
-open import Agda.Core.Metatheory.CheckerCoverage using (attach)
+open import Agda.Core.Metatheory.CheckerCoverage using (attach; attach-pi)
 open import Agda.Core.Metatheory.ReductionSubst using (equations)
 import Agda.Core.Metatheory.StructuralSubstitution as S
 import Agda.Core.Metatheory.EquationConversion as C
@@ -52,10 +52,11 @@ opaque
     let (n , p) = attach {Γ = ctx} TyLevel (sort-formed {s = levelSort} level-kind) 0 tt
         (c , m , q) = I.set-at {Γ = ctx , "l" ∶ levelType}
           (I.variable-at (⟨ "l" ⟩ inHere) level-type)
-        (j , nn , mm) = H.merge n m
-        t = TyPi {x = "l"} {q = QOmega} TyLevel c
-        (k , h) = attach t (sort-formed {s = SInf 0} (0 , tt)) j
-          (H.inspect nn TyLevel p , H.inspect mm c q)
+        t = TyPi {x = "l"} {q = QOmega} TyLZero (TyLSuc TyTVar) TyLevel c
+        (k , h) = attach-pi {Γ = ctx} {x = "l"} {q = QOmega}
+          TyLZero (TyLSuc TyTVar) TyLevel c
+          (1 , (TyLevel , tt) , tt) (2 , (TyLevel , tt) , (TyLevel , tt) , tt)
+          (n , p) (m , q) (0 , tt)
     in k , t , h
   ok (⟨ _ ⟩ (Suc _ ⟨ IsSuc () ⟩))
 

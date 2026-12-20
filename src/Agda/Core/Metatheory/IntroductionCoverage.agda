@@ -161,14 +161,15 @@ record-con {Γ = Γ} {r} {us} {a} {ps} red pars args k w (More {{fl}}) env eq
 open import Agda.Core.Rules.WellFormed using (WfType)
 
 @0 pi-formation : ∀ {Γ : Context α} {x} (q : Qty) {dom : Type α} {cod : Type (α ▸ x)}
+  → Γ ⊢ⁱ annotationLevel (typeSort dom) ∶ levelType
+  → (Γ , x ∶ dom) ⊢ⁱ annotationLevel (typeSort cod) ∶ levelType
   → (w : WfType Γ dom) → Certified w
   → (z : WfType (Γ , x ∶ dom) cod) → Certified z
   → Kind Γ (piSort (typeSort dom) (typeSort cod))
   → Formed Γ (El (piSort (typeSort dom) (typeSort cod)) (TPi q x dom cod))
-pi-formation {Γ = Γ} {x} q {El s u} {El k v} w hw z hz kind =
-  let n , p , r = join w z hw hz
-      j , h = attach (TyPi {q = q} w z) (sort-formed {s = piSort {x = x} s k} kind) n (p , r)
-  in j , TyPi w z , h
+pi-formation {Γ = Γ} {x} q {El s u} {El k v} (l , hl) (r , hr) w hw z hz kind =
+  let j , h = attach-pi {q = q} l r w z hl hr hw hz kind
+  in j , TyPi l r w z , h
 
 @0 lambda : ∀ {Γ : Context α} {x y} {u : Term (α ▸ x)} {a : Type α}
   {q dom} {b : Type (α ▸ y)}
@@ -176,11 +177,13 @@ pi-formation {Γ = Γ} {x} q {El s u} {El k v} w hw z hz kind =
        cod = renameTopType (singScope Γ) b
        Δ = Γ , x ∶ dom)
   → ReducesTo Γ (unType a) (TPi q y dom b)
+  → Γ ⊢ⁱ annotationLevel (typeSort dom) ∶ levelType
+  → Δ ⊢ⁱ annotationLevel (typeSort cod) ∶ levelType
   → TypeCovered Γ dom → TypeCovered Δ cod → Checkable Δ u cod
   → Kind Γ (piSort (typeSort dom) (typeSort cod))
   → Checkable Γ (TLam x u) a
-lambda red domain range body kind wf None env ()
-lambda {Γ = Γ} {x} {y} {u} {a} {q} {dom} {b} red domain range body kind wf (More {{fl}}) env eq
+lambda red lo hi domain range body kind wf None env ()
+lambda {Γ = Γ} {x} {y} {u} {a} {q} {dom} {b} red lo hi domain range body kind wf (More {{fl}}) env eq
   with lambda-success fl env Γ x u a eq
 ... | lambda-intro path w ew z ez t et cv with ReducesTo-det red path
 ...   | refl =
@@ -188,5 +191,5 @@ lambda {Γ = Γ} {x} {y} {u} {a} {q} {dom} {b} red domain range body kind wf (Mo
       wc , hz = range fl env ez
       m , p = body wc fl env et
       j , l , r = H.merge n m
-      formed = pi-formation {x = x} q {dom} {renameTopType (singScope Γ) b} w hw z hz kind
+      formed = pi-formation {x = x} q {dom} {renameTopType (singScope Γ) b} lo hi w hw z hz kind
   in cast cv wf (attach (TyLam {q = q} t) formed j (H.form l Γ dom f , H.inspect r t p))

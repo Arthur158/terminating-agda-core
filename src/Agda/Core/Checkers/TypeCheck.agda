@@ -116,10 +116,12 @@ inferPiF
   (b : Type (α ▸ x))
   → TCM (Σ[ ty ∈ Type α ] Γ ⊢ TPi q x a b ∶ ty)
 inferPiF {{fl}} ctx q x (El su u) (El sv v) = do
+  lu ← checkTypeF {{fl}} ctx (annotationLevel su) levelType
+  lv ← checkTypeF {{fl}} (ctx , x ∶ El su u) (annotationLevel sv) levelType
   tu ← checkTypeF {{fl}} ctx u (sortType su)
   tv ← checkTypeF {{fl}} (ctx , x ∶ El su u) v (sortType sv)
   let spi = piSort su sv
-  return $ sortType spi , TyPi tu tv
+  return $ sortType spi , TyPi lu lv tu tv
 {-# COMPILE AGDA2HS inferPiF #-}
 
 inferTySortF : {{fl : Fuel}} → ∀ Γ (s : Sort α) → TCM (Σ[ ty ∈ Type α ] Γ ⊢ TSort s ∶ ty)

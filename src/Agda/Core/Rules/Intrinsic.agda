@@ -124,7 +124,7 @@ Children {Γ = Γ} n (TyLam {a = dom} t) = Form n Γ dom × Tree n t
 Children n (TyApp f v) = Tree n f × Tree n v
 Children n (TyCase _ m bs v) = Tree n m × (BranchesOK n bs × Tree n v)
 Children n (TyProj _ _ t) = Tree n t
-Children n (TyPi t v) = Tree n t × Tree n v
+Children n (TyPi l k t v) = Tree n l × (Tree n k × (Tree n t × Tree n v))
 Children n (TyType l) = Tree n l
 Children n (TyProp l) = Tree n l
 Children n (TySSet l) = Tree n l

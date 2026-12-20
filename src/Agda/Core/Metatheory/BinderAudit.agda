@@ -93,7 +93,7 @@ opaque
   branch-ann = ok (runTCM
     (CR.refined right-solution ((SNil ▹ "y" ↦ ff) ▹ "x" ↦ annotated-no)
       (TAnn ident (endo (TVar (⟨ "x" ⟩ inHere))))
-      (endo (TVar (⟨ "x" ⟩ inHere))) (endo annotated-no) (TyAnn (TyLMax TyLZero TyLZero) (TyPi (TyData TyNil (TyCons (TyDataCon TyNil) TyNil)) (TyData TyNil (TyCons (TyDataCon TyNil) TyNil))) (TyLam TyTVar)))
+      (endo (TVar (⟨ "x" ⟩ inHere))) (endo annotated-no) (TyAnn (TyLMax TyLZero TyLZero) (TyPi TyLZero TyLZero (TyData TyNil (TyCons (TyDataCon TyNil) TyNil)) (TyData TyNil (TyCons (TyDataCon TyNil) TyNil))) (TyLam TyTVar)))
     (MkTCEnv (sing sig) (fuel 48)))
   @0 changed-annotation : branch-ann
   changed-annotation = tt

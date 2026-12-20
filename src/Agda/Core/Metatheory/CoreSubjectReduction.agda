@@ -2161,7 +2161,7 @@ SubstDirectTy (TyLam tu)          = SubstDirectTy tu
 SubstDirectTy (TyApp tu tv)       = SubstDirectTy tu ∧ SubstDirectTy tv
 SubstDirectTy (TyCase _ _ _ _)    = ⊥
 SubstDirectTy (TyProj _ _ tr)     = SubstDirectTy tr
-SubstDirectTy (TyPi tu tv)        = SubstDirectTy tu ∧ SubstDirectTy tv
+SubstDirectTy (TyPi lu lv tu tv)        = SubstDirectTy lu ∧ SubstDirectTy lv ∧ SubstDirectTy tu ∧ SubstDirectTy tv
 SubstDirectTy (TyType tl)         = SubstDirectTy tl
 SubstDirectTy (TyProp tl)         = SubstDirectTy tl
 SubstDirectTy (TySSet tl)         = SubstDirectTy tl
@@ -2238,7 +2238,7 @@ TyTerm-subst {σ = σ} {Γ = Γ} {Δ = Δ} {u = TProj {rn = rn} u f} cs (TyProj 
                            (trans (subst-propProjOk σ rsort (typeSort pty0)) pp))
   in transport (λ ty → Δ ⊢ TProj (substTerm σ u) f ∶ ty) (sym ptyEq)
                (TyProj rfields pp' (TyTerm-subst cs tr dtr))
-TyTerm-subst {σ = σ} {Δ = Δ} {u = TPi q x (El k u) (El l v)} cs (TyPi tu tv) (dtu , dtv) =
+TyTerm-subst {σ = σ} {Δ = Δ} {u = TPi q x (El k u) (El l v)} cs (TyPi lu lv tu tv) (dlu , dlv , dtu , dtv) =
   let tu' = transport (λ ty → Δ ⊢ substTerm σ u ∶ ty) (subst-sortType σ k) (TyTerm-subst cs tu dtu)
       tv' = transport (λ ty → Δ , x ∶ El (substSort σ k) (substTerm σ u) ⊢ substTerm (liftBindSubst {x = x} {y = x} σ) v ∶ ty)
                       (subst-sortType (liftBindSubst {x = x} {y = x} σ) l)
@@ -2246,7 +2246,11 @@ TyTerm-subst {σ = σ} {Δ = Δ} {u = TPi q x (El k u) (El l v)} cs (TyPi tu tv)
   in transport (λ ty → Δ ⊢ TPi q x (El (substSort σ k) (substTerm σ u)) (El (substSort (liftBindSubst {x = x} {y = x} σ) l) (substTerm (liftBindSubst {x = x} {y = x} σ) v)) ∶ ty)
                (sym (trans (subst-sortType σ (piSort k l))
                            (cong sortType (substSort-piSort {x = x} σ k l))))
-               (TyPi tu' tv')
+               (TyPi
+                 (transport (λ z → Δ ⊢ z ∶ levelType) (subst-annotationLevel σ k) (TyTerm-subst cs lu dlu))
+                 (transport (λ z → Δ , x ∶ El (substSort σ k) (substTerm σ u) ⊢ z ∶ levelType)
+                   (subst-annotationLevel (liftBindSubst {x = x} {y = x} σ) l) (TyTerm-subst (ctxSubst-keep-extend {x = x} cs (El k u)) lv dlv))
+                 tu' tv')
 TyTerm-subst cs (TyType tl)    dtl         = TyType (TyTerm-subst cs tl dtl)
 TyTerm-subst cs (TyProp tl)    dtl         = TyProp (TyTerm-subst cs tl dtl)
 TyTerm-subst cs (TySSet tl)    dtl         = TySSet (TyTerm-subst cs tl dtl)

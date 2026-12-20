@@ -63,7 +63,8 @@ opaque
   cod-ok = via tt (universe (via tt (lsuc var-ok) (same refl))) (same refl)
 
   @0 fn-ok : ∀ {@0 α} {Γ : Context α} → Form Γ fn
-  fn-ok = via tt (pi {q = QOmega} {x = "l"} {a = levelType} {b = cod} level cod-ok) (same refl)
+  fn-ok = via tt (pi {q = QOmega} {x = "l"} {a = levelType} {b = cod}
+    (via tt lzero (same refl)) (via tt (lsuc (via tt (lsuc var-ok) (same refl))) (same refl)) level cod-ok) (same refl)
 
   @0 lambda-ok : Check CtxEmpty (TLam "k" (TSort (STyp top))) fn
   lambda-ok = lam {x = "k"} {y = "l"} {q = QOmega} {a = levelType} {b = cod}

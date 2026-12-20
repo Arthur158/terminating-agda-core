@@ -175,6 +175,8 @@ data TyTerm {α} Γ where
 
   TyPi :
       {@0 q : Qty}
+    → Γ ⊢ annotationLevel k ∶ levelType
+    → Γ , x ∶ (El k u) ⊢ annotationLevel l ∶ levelType
     → Γ ⊢ u ∶ sortType k
     → Γ , x ∶ (El k u) ⊢ v ∶ sortType l
     ------------------------------------------------------------

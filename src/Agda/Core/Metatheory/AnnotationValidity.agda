@@ -31,3 +31,19 @@ universe (SSSetInf _) _ = WfSortSSetInf
 
 @0 valid : Γ ⊢ TAnn u a ∶ b → WfSort Γ (typeSort a) × WfType Γ a
 valid {a = a} t = universe (typeSort a) (level t) , annotation-formed t
+
+-- Even when piSort discards a finite component, both original levels
+-- have derivations, with the codomain checked under its own binder.
+@0 pi-levels : ∀ {@0 x q} {c : Type (α ▸ x)} {Γ : Context α} {a b} →
+  Γ ⊢ TPi q x a c ∶ b →
+  (Γ ⊢ annotationLevel (typeSort a) ∶ levelType) ×
+  ((Γ , x ∶ a) ⊢ annotationLevel (typeSort c) ∶ levelType)
+pi-levels (TyConv t _) = pi-levels t
+pi-levels (TyPi l k _ _) = l , k
+
+@0 pi-valid : ∀ {@0 x q} {c : Type (α ▸ x)} {Γ : Context α} {a b} →
+  Γ ⊢ TPi q x a c ∶ b →
+  (WfSort Γ (typeSort a) × WfType Γ a) ×
+  (WfSort (Γ , x ∶ a) (typeSort c) × WfType (Γ , x ∶ a) c)
+pi-valid (TyConv t _) = pi-valid t
+pi-valid (TyPi {k = s} {l = r} l k d e) = (universe s l , d) , universe r k , e

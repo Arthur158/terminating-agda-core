@@ -196,17 +196,39 @@ annotated {Γ = Γ} {a} {u} lev h k = (λ fl env eq →
 @0 annotation : Covered Γ (annotationLevel (typeSort a)) → TypeCovered Γ a → Covered Γ u → Covered Γ (TAnn u a)
 annotation l h k = annotated l h (check-at k)
 
+@0 attach-pi : ∀ {Γ : Context α} {x} {q : Qty} {s u} {k : Sort (α ▸ x)} {v}
+  (l : Γ ⊢ annotationLevel s ∶ levelType)
+  (r : (Γ , x ∶ El s u) ⊢ annotationLevel k ∶ levelType)
+  (t : Γ ⊢ u ∶ sortType s) (d : (Γ , x ∶ El s u) ⊢ v ∶ sortType k) →
+  Certified l → Certified r → Certified t → Certified d →
+  Kind Γ (piSort s k) → Certified (TyPi {q = q} l r t d)
+attach-pi {x = x} {q} {s} {k = k} l r t d hl hr ht hd kind
+  with join l r hl hr | join t d ht hd
+... | m , a , b | n , c , e with H.merge m n
+...   | j , i , o = attach (TyPi {q = q} l r t d)
+  (sort-formed {s = piSort {x = x} s k} kind) j
+  (H.inspect i l a , H.inspect i r b , H.inspect o t c , H.inspect o d e)
+
 @0 pi-term : ∀ {Γ : Context α} {x} (q : Qty) {a} {b : Type (α ▸ x)}
+  → Checks Γ (annotationLevel (typeSort a)) levelType
+  → Checks (Γ , x ∶ a) (annotationLevel (typeSort b)) levelType
   → TypeCovered Γ a → TypeCovered (Γ , x ∶ a) b
   → Kind Γ (piSort (typeSort a) (typeSort b)) → Covered Γ (TPi q x a b)
-pi-term {Γ = Γ} {x} m {El s u} {El k v} h j kind = (λ fl env eq →
-  let rhs = runTCM (checkTypeF {{fl = fl}} (Γ , x ∶ El s u) v (sortType k)) env
-  in bind-ok (runTCM (checkTypeF {{fl = fl}} Γ u (sortType s)) env)
-    {f = λ t → either Left (λ r → Right (_ , TyPi {q = m} t r)) rhs} eq λ t et e₁ →
-  bind-ok rhs {f = λ r → Right (_ , TyPi {q = m} t r)} e₁ λ r er e₂ →
-  let n , p , z = join t r (snd (h fl env et)) (snd (j fl env er))
-  in finish (TyPi t r) e₂ (attach (TyPi t r)
-    (sort-formed {s = piSort {x = x} s k} kind) n (p , z))) , (λ _ _ _ → refl)
+pi-term {Γ = Γ} {x} m {El s u} {El k v} lo hi h j kind = syn , (λ _ _ _ → refl)
+  where
+  @0 syn : Synthesizes Γ (TPi m x (El s u) (El k v))
+  syn fl env eq
+    with runTCM (checkTypeF {{fl = fl}} Γ (annotationLevel s) levelType) env in el
+  ... | Left _ = case eq of λ ()
+  ... | Right dl with runTCM (checkTypeF {{fl = fl}} (Γ , x ∶ El s u) (annotationLevel k) levelType) env in ek
+  ...   | Left _ = case eq of λ ()
+  ...   | Right dk =
+    let rhs = runTCM (checkTypeF {{fl = fl}} (Γ , x ∶ El s u) v (sortType k)) env
+    in bind-ok (runTCM (checkTypeF {{fl = fl}} Γ u (sortType s)) env)
+      {f = λ t → either Left (λ r → Right (_ , TyPi {q = m} dl dk t r)) rhs} eq λ t et e₁ →
+    bind-ok rhs {f = λ r → Right (_ , TyPi {q = m} dl dk t r)} e₁ λ r er e₂ →
+    finish (TyPi dl dk t r) e₂ (attach-pi dl dk t r (lo fl env el) (hi fl env ek)
+      (snd (h fl env et)) (snd (j fl env er)) kind)
 
 @0 public-formation : ∀ {Γ : Context α} {u a} (env : TCEnv) {d : Γ ⊢ u ∶ a}
   → TypeCovered Γ a → runTCM (checkType Γ u a) env ≡ Right d → Formed Γ a

@@ -1885,7 +1885,7 @@ DirectTy (TyLam tu)              = DirectTy tu
 DirectTy (TyApp tu tv)           = DirectTy tu ∧ DirectTy tv
 DirectTy (TyCase _ tm tbs tu)    = DirectTy tm ∧ DirectTyBranches tbs ∧ DirectTy tu
 DirectTy (TyProj _ _ tr)         = DirectTy tr
-DirectTy (TyPi tu tv)            = DirectTy tu ∧ DirectTy tv
+DirectTy (TyPi lu lv tu tv)            = DirectTy lu ∧ DirectTy lv ∧ DirectTy tu ∧ DirectTy tv
 DirectTy (TyType tl)             = DirectTy tl
 DirectTy (TyProp tl)             = DirectTy tl
 DirectTy (TySSet tl)             = DirectTy tl
@@ -2022,7 +2022,7 @@ TyTerm-wk {p = p} {Γ = Γ} {Δ = Δ} {u = TProj {rn = rn} u f} cw (TyProj {rsor
                            (trans (weaken-propProjOk p rsort (typeSort pty0)) pp))
   in transport (λ ty → Δ ⊢ TProj (weakenTerm p u) f ∶ ty) (sym ptyEq)
                (TyProj rfields pp' (TyTerm-wk cw tr dtr))
-TyTerm-wk {p = p} {Δ = Δ} {u = TPi q x (El k u) (El l v)} cw (TyPi tu tv) (dtu , dtv) =
+TyTerm-wk {p = p} {Δ = Δ} {u = TPi q x (El k u) (El l v)} cw (TyPi lu lv tu tv) (dlu , dlv , dtu , dtv) =
   let tu' = transport (λ ty → Δ ⊢ weakenTerm p u ∶ ty) (weaken-sortType p k) (TyTerm-wk cw tu dtu)
       tv' = transport (λ ty → Δ , x ∶ El (weakenSort p k) (weakenTerm p u) ⊢ weakenTerm (subBindKeep {y = x} p) v ∶ ty)
                       (weaken-sortType (subBindKeep {y = x} p) l)
@@ -2030,7 +2030,11 @@ TyTerm-wk {p = p} {Δ = Δ} {u = TPi q x (El k u) (El l v)} cw (TyPi tu tv) (dtu
   in transport (λ ty → Δ ⊢ TPi q x (El (weakenSort p k) (weakenTerm p u)) (El (weakenSort (subBindKeep {y = x} p) l) (weakenTerm (subBindKeep {y = x} p) v)) ∶ ty)
                (sym (trans (weaken-sortType p (piSort k l))
                            (cong sortType (weakenSort-piSort {x = x} p k l))))
-               (TyPi tu' tv')
+               (TyPi
+                 (transport (λ z → Δ ⊢ z ∶ levelType) (weaken-annotationLevel p k) (TyTerm-wk cw lu dlu))
+                 (transport (λ z → Δ , x ∶ El (weakenSort p k) (weakenTerm p u) ⊢ z ∶ levelType)
+                   (weaken-annotationLevel (subBindKeep {y = x} p) l) (TyTerm-wk (ctxWk-keep-extend {x = x} cw (El k u)) lv dlv))
+                 tu' tv')
 TyTerm-wk cw (TyType tl)    dtl         = TyType (TyTerm-wk cw tl dtl)
 TyTerm-wk cw (TyProp tl)    dtl         = TyProp (TyTerm-wk cw tl dtl)
 TyTerm-wk cw (TySSet tl)    dtl         = TySSet (TyTerm-wk cw tl dtl)

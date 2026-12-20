@@ -419,7 +419,7 @@ TyTerm-subst-full CS OUS {σ = σ} {Γ = Γ} {Δ = Δ} {u = TProj {rn = rn} u f}
                            (trans (subst-propProjOk σ rsort (typeSort pty0)) pp))
   in transport (λ ty → Δ ⊢ TProj (substTerm σ u) f ∶ ty) (sym ptyEq)
                (TyProj rfields pp' (TyTerm-subst-full CS OUS cs tr))
-TyTerm-subst-full CS OUS {σ = σ} {Δ = Δ} {u = TPi q x (El k u) (El l v)} cs (TyPi tu tv) =
+TyTerm-subst-full CS OUS {σ = σ} {Δ = Δ} {u = TPi q x (El k u) (El l v)} cs (TyPi lu lv tu tv) =
   let tu' = transport (λ ty → Δ ⊢ substTerm σ u ∶ ty) (subst-sortType σ k) (TyTerm-subst-full CS OUS cs tu)
       tv' = transport (λ ty → Δ , x ∶ El (substSort σ k) (substTerm σ u) ⊢ substTerm (liftBindSubst {x = x} {y = x} σ) v ∶ ty)
                       (subst-sortType (liftBindSubst {x = x} {y = x} σ) l)
@@ -427,7 +427,11 @@ TyTerm-subst-full CS OUS {σ = σ} {Δ = Δ} {u = TPi q x (El k u) (El l v)} cs 
   in transport (λ ty → Δ ⊢ TPi q x (El (substSort σ k) (substTerm σ u)) (El (substSort (liftBindSubst {x = x} {y = x} σ) l) (substTerm (liftBindSubst {x = x} {y = x} σ) v)) ∶ ty)
                (sym (trans (subst-sortType σ (piSort k l))
                            (cong sortType (substSort-piSort {x = x} σ k l))))
-               (TyPi tu' tv')
+               (TyPi
+                 (transport (λ z → Δ ⊢ z ∶ levelType) (Agda.Core.Metatheory.CoreSubjectReduction.subst-annotationLevel σ k) (TyTerm-subst-full CS OUS cs lu))
+                 (transport (λ z → Δ , x ∶ El (substSort σ k) (substTerm σ u) ⊢ z ∶ levelType)
+                   (Agda.Core.Metatheory.CoreSubjectReduction.subst-annotationLevel (liftBindSubst {x = x} {y = x} σ) l) (TyTerm-subst-full CS OUS (ctxSubst-keep-extend {x = x} cs (El k u)) lv))
+                 tu' tv')
 TyTerm-subst-full CS OUS cs (TyType tl)    = TyType (TyTerm-subst-full CS OUS cs tl)
 TyTerm-subst-full CS OUS cs (TyProp tl)    = TyProp (TyTerm-subst-full CS OUS cs tl)
 TyTerm-subst-full CS OUS cs (TySSet tl)    = TySSet (TyTerm-subst-full CS OUS cs tl)
@@ -779,7 +783,7 @@ closed-SpineHeadSafe _  (TyLam _)               = tt
 closed-SpineHeadSafe _  (TyApp _ _)             = tt
 closed-SpineHeadSafe _  (TyCase _ _ _ _)        = tt
 closed-SpineHeadSafe _  (TyProj _ _ _)          = tt
-closed-SpineHeadSafe _  (TyPi _ _)              = tt
+closed-SpineHeadSafe _  (TyPi _ _ _ _)              = tt
 closed-SpineHeadSafe _  (TyType _)              = tt
 closed-SpineHeadSafe _  (TyProp _)              = tt
 closed-SpineHeadSafe _  (TySSet _)              = tt

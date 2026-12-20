@@ -68,7 +68,7 @@ let-types = fst (B.hereditary good assembled)
 
 @0 pi-proof : CtxEmpty ⊢ TPi QOmega "x" levelType levelType ∶
   sortType (funSort levelSort levelSort)
-pi-proof = TyConv (TyConv (TyPi TyLevel TyLevel) CTypeRefl) CTypeRefl
+pi-proof = TyConv (TyConv (TyPi TyLZero TyLZero TyLevel TyLevel) CTypeRefl) CTypeRefl
 
 open import Agda.Core.Metatheory.IntrinsicUniverses
 
@@ -77,6 +77,7 @@ pi-local =
   let w = sort-formed {Γ = CtxEmpty} {s = funSort levelSort levelSort}
             (fun-kind {s = levelSort} {k = levelSort} level-kind level-kind)
   in (w , tt) , (w , tt) , (w , tt) ,
+    ((level-type , tt) , tt) , ((level-type , tt) , tt) ,
     (((sort-formed {s = levelSort} level-kind) , tt) , tt) ,
     (((sort-formed {s = levelSort} level-kind) , tt) , tt)
 

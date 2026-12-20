@@ -127,7 +127,7 @@ module ScopedWeakening {{@0 globals : Globals}} where
   typeToCore-ext _  tokLevel        = refl
   typeToCore-ext eq (tokSort {s} _) = cong TSort (sortToCore-ext eq s)
   typeToCore-ext eq (tokTVar {i} _) = cong TVar (eq i)
-  typeToCore-ext eq (tokPi {q = q} {k = k} {l = l} pA pB) =
+  typeToCore-ext eq (tokPi {q = q} {k = k} {l = l} sk sl pA pB) =
     cong₂ (TPi q defaultBinderName)
       (cong₂ El (sortToCore-ext eq k) (typeToCore-ext eq pA))
       (cong₂ El (sortToCore-ext (extScopeEnv-ext eq) l) (typeToCore-ext (extScopeEnv-ext eq) pB))
@@ -162,7 +162,7 @@ module ScopedWeakening {{@0 globals : Globals}} where
   typeToCore-weaken _ _ tokLevel        = refl
   typeToCore-weaken p ρ (tokSort {s} _) = cong TSort (sortToCore-weaken p ρ s)
   typeToCore-weaken _ _ (tokTVar _)     = refl
-  typeToCore-weaken p ρ (tokPi {q = q} {k = k} {l = l} pA pB) =
+  typeToCore-weaken p ρ (tokPi {q = q} {k = k} {l = l} sk sl pA pB) =
     cong₂ (TPi q defaultBinderName)
       (cong₂ El (sortToCore-weaken p ρ k) (typeToCore-weaken p ρ pA))
       (cong₂ El

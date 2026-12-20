@@ -146,7 +146,7 @@ derive {Γ = Γ} {u = TApp f v} (suc n) (TyApp {x = x} {c = c} {q = q} {b = b} d
 derive (suc n) (TyLet _ _) ()
 derive (suc n) (TyCase _ _ _ _) ()
 derive (suc n) (TyProj _ _ _) ()
-derive (suc n) (TyPi _ _) ()
+derive (suc n) (TyPi _ _ _ _) ()
 derive {Γ = Γ} {a = a} (suc n) (TyConv d cv@(CType _ _)) (p , r , h) {σ = σ} {Δ} e =
   I.cast (derive n d p e) (C.types {σ = σ} {Γ} {Δ} (equations (snd e)) cv r)
     (form {Γ = Γ} {a} n h e)
@@ -174,7 +174,7 @@ spine-safe (suc _) (TyLam _) _ = tt
 spine-safe (suc _) (TyApp _ _) _ = tt
 spine-safe (suc _) (TyCase _ _ _ _) _ = tt
 spine-safe (suc _) (TyProj _ _ _) _ = tt
-spine-safe (suc _) (TyPi _ _) _ = tt
+spine-safe (suc _) (TyPi _ _ _ _) _ = tt
 spine-safe (suc _) (TyType _) _ = tt
 spine-safe (suc _) (TyProp _) _ = tt
 spine-safe (suc _) (TySSet _) _ = tt

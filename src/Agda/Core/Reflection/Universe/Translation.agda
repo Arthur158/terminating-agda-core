@@ -33,7 +33,7 @@ typeOkToRawTerm : ∀ {n} {Γ : UCtx n} {A : UType n} {s : USort n} → TypeOk �
 typeOkToRawTerm tokLevel       = RLevel
 typeOkToRawTerm (tokSort {s} _) = RSort (sortToRaw s)
 typeOkToRawTerm (tokTVar {i} _) = RVar (ixToNat i)
-typeOkToRawTerm (tokPi {q = q} {k = k} {l = l} pA pB) =
+typeOkToRawTerm (tokPi {q = q} {k = k} {l = l} sk sl pA pB) =
   RPi q (REl (sortToRaw k) (typeOkToRawTerm pA)) (REl (sortToRaw l) (typeOkToRawTerm pB))
 
 typeOkToRaw : ∀ {n} {Γ : UCtx n} {A : UType n} {s : USort n} → TypeOk Γ A s → RawType
@@ -143,7 +143,7 @@ module Scoped {{@0 globals : Globals}} where
   typeToCore _ tokLevel        = TLevel
   typeToCore ρ (tokSort {s} _) = TSort (sortToCore ρ s)
   typeToCore ρ (tokTVar {i} _) = TVar (ρ i)
-  typeToCore ρ (tokPi {q = q} {k = k} {l = l} pA pB) =
+  typeToCore ρ (tokPi {q = q} {k = k} {l = l} sk sl pA pB) =
     TPi q defaultBinderName
       (El (sortToCore ρ k) (typeToCore ρ pA))
       (El (sortToCore (extScopeEnv defaultBinderName ρ) l) (typeToCore (extScopeEnv defaultBinderName ρ) pB))

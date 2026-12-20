@@ -77,7 +77,7 @@ children {Γ = Γ} h (TyLam {a = dom} t) (x , y) = form h Γ dom x , inspect h t
 children h (TyApp f v) (x , y) = inspect h f x , inspect h v y
 children h (TyCase _ m bs v) (x , y , z) = inspect h m x , branches h bs y , inspect h v z
 children h (TyProj _ _ t) x = inspect h t x
-children h (TyPi t v) (x , y) = inspect h t x , inspect h v y
+children h (TyPi l k t v) (a , b , x , y) = inspect h l a , inspect h k b , inspect h t x , inspect h v y
 children h (TyType l) x = inspect h l x
 children h (TyProp l) x = inspect h l x
 children h (TySSet l) x = inspect h l x
