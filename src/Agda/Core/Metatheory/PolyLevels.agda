@@ -161,3 +161,17 @@ let-argument {Γ = Γ} {x} {u} {b = b} {n} {v} (h , m) (k , r) p =
                 (substType-id (singScope Γ) b)
       w = transport (λ c → Poly Γ c n) (sym e) p
   in check-let h k (original p) , transport (Mobile Γ (TLet x u v)) e (mobile-let w m r)
+
+open import Agda.Core.Metatheory.PolyResidual using (Stable; current)
+open import Agda.Core.Metatheory.PolyFamilies using (valid)
+open import Agda.Core.Metatheory.PolyMobility using (stable-let; stable-app)
+
+@0 close-stable : ∀ {Γ : Context α} {x u a n} {v : Term (α ▸ x)} {b} →
+  Binding Γ u a → Binding (CtxLet Γ x u a) v b →
+  Stable Γ (substTop (singScope Γ) u b) n → Binding Γ (TLet x u v) (substTop (singScope Γ) u b)
+close-stable (f , m) (g , r) p = infer-let f g (valid (current p)) , stable-let p m r
+
+@0 call-stable : ∀ {Γ : Context α} {x q s a u v n} {b : Type (α ▸ x)} →
+  Binding Γ u (El s (TPi q x a b)) → Argument Γ v a →
+  Stable Γ (substTop (singScope Γ) v b) n → Binding Γ (TApp u v) (substTop (singScope Γ) v b)
+call-stable (f , m) (g , r) p = application f g (λ _ → valid (current p)) , stable-app p m r

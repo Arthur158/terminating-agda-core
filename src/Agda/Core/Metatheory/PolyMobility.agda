@@ -7,8 +7,9 @@ open import Agda.Core.Reduce
 open import Agda.Core.Rules.Typing
 open import Agda.Core.Rules.Conversion
 open import Agda.Core.Rules.Intrinsic
+open import Agda.Core.Metatheory.PolyResidual using (Stable; start-stable)
 open import Agda.Core.Metatheory.PolyChecking
-open import Agda.Core.Metatheory.PolyFamilies using (Poly; original; arr; sort-of)
+open import Agda.Core.Metatheory.PolyFamilies using (Poly; valid; original; arr; sort-of)
 open import Agda.Core.Metatheory.PolySubstitution using (wk-level; wk-poly)
 open import Agda.Core.Metatheory.LevelFamilies using (typed; index)
 open import Agda.Core.Metatheory.SimpleWeakening using (Mobile)
@@ -35,16 +36,21 @@ mobile-code (as-type {l = l} {u} h) {Δ = Δ} {p} cw =
   let f = weakened cw h
   in fst (snd f) , formation {a = weakenType p (El (STyp l) u)} f
 
-@0 mobile-app : ∀ {Γ : Context α} {x q a s u v n} {b : Type (α ▸ x)} →
-  Poly Γ (substTop (singScope Γ) v b) n → Mobile Γ u (El s (TPi q x a b)) →
+@0 stable-app : ∀ {Γ : Context α} {x q a s u v n} {b : Type (α ▸ x)} →
+  Stable Γ (substTop (singScope Γ) v b) n → Mobile Γ u (El s (TPi q x a b)) →
   Mobile Γ v a → Mobile Γ (TApp u v) (substTop (singScope Γ) v b)
-mobile-app {Γ = Γ} {x} {v = v} {b = b} h f g {Δ = Δ} {p} cw =
+stable-app {Γ = Γ} {x} {v = v} {b = b} h f g {Δ = Δ} {p} cw =
   let t , ht = f cw
       d , hd = g cw
       k , c = C.join t d ht hd
       e = weakenType-substTop {x = x} p (singScope Γ) (singScope Δ) v b
-      w = transport (I.Formed Δ) e (weakened cw h)
+      w = transport (I.Formed Δ) e (valid (h cw))
   in transport (λ a → Δ ⊢ⁱ _ ∶ a) (sym e) (TyApp t d , C.attach (TyApp t d) w k c)
+
+@0 mobile-app : ∀ {Γ : Context α} {x q a s u v n} {b : Type (α ▸ x)} →
+  Poly Γ (substTop (singScope Γ) v b) n → Mobile Γ u (El s (TPi q x a b)) →
+  Mobile Γ v a → Mobile Γ (TApp u v) (substTop (singScope Γ) v b)
+mobile-app p = stable-app (start-stable p)
 
 -- Rebuild a certified typing after any context weakening. This proof
 -- uses body syntax alone, independently of any successful worker run.
@@ -77,13 +83,18 @@ mobile-type {a = El s u} h {Δ = Δ} {p} cw =
 
 -- Keep the let entry when weakening the body, then commute weakening
 -- through the substitution that removes that entry from the result.
-@0 mobile-let : ∀ {Γ : Context α} {x u a n} {v : Term (α ▸ x)} {b : Type (α ▸ x)} →
-  Poly Γ (substTop (singScope Γ) u b) n → Mobile Γ u a → Mobile (CtxLet Γ x u a) v b →
+@0 stable-let : ∀ {Γ : Context α} {x u a n} {v : Term (α ▸ x)} {b : Type (α ▸ x)} →
+  Stable Γ (substTop (singScope Γ) u b) n → Mobile Γ u a → Mobile (CtxLet Γ x u a) v b →
   Mobile Γ (TLet x u v) (substTop (singScope Γ) u b)
-mobile-let {Γ = Γ} {x} {u} {a} {b = b} h mob r {Δ = Δ} {p} cw =
+stable-let {Γ = Γ} {x} {u} {a} {b = b} h mob r {Δ = Δ} {p} cw =
   let t , ht = mob cw
       d , hd = r (ctxWk-keep-let cw u a)
       k , c = C.join t d ht hd
       e = weakenType-substTop {x = x} p (singScope Γ) (singScope Δ) u b
-      w = transport (I.Formed Δ) e (weakened cw h)
+      w = transport (I.Formed Δ) e (valid (h cw))
   in transport (λ a → Δ ⊢ⁱ _ ∶ a) (sym e) (TyLet t d , C.attach (TyLet t d) w k c)
+
+@0 mobile-let : ∀ {Γ : Context α} {x u a n} {v : Term (α ▸ x)} {b : Type (α ▸ x)} →
+  Poly Γ (substTop (singScope Γ) u b) n → Mobile Γ u a → Mobile (CtxLet Γ x u a) v b →
+  Mobile Γ (TLet x u v) (substTop (singScope Γ) u b)
+mobile-let p = stable-let (start-stable p)
