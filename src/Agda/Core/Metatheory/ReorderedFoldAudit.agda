@@ -3,6 +3,7 @@ open import Agda.Core.Prelude
 open import Haskell.Prim.Maybe using (maybe)
 open import Agda.Core.Raw
 open import Agda.Core.Name
+open import Agda.Core.Checkers.Converter using (synEqTerm)
 open import Agda.Core.Syntax
 open import Agda.Core.Rules.Termination
 open import Agda.Core.Checkers.ScopeCheck as SC
@@ -132,7 +133,23 @@ opaque
   @0 wrong-type : WrongType.search U.read ≡ Nothing
   wrong-type = refl
 
-module @0 R = C.Run shape using (Items; stop; cell; preserve; simulate; fold)
+-- Keep the same scheme expression on both sides. Expanding the opaque
+-- shape alias here forces a large comparison of the checked signature.
+@0 detected : Maybe (C.Run.Push (C.Automatic.scheme inferred))
+detected = C.Automatic.output inferred
+
+opaque
+  unfolding ScopeThings RScope ScopeCheckThings SC.listToRScope sig f L B push end
+    extScope subExtScope G.AllNameCon shape pair list digit inferred
+    U.Check.var U.Check.no-pars U.Check.check U.Check.fields
+    U.Check.Evidence.compile C.cell-layout C.empty-layout C.read-cell C.read-empty
+  @0 law : C.Run.Push (C.Automatic.scheme inferred)
+  law = extract (maybe (Left "not a push fold") Right detected) tt
+
+module @0 R = C.Run (C.Automatic.scheme inferred) using (Items; stop; cell; preserve; simulate; fold;
+  Finite; module Finite; finite; Push; module Output; empty; heads)
+
+module @0 O = R.Output law
 
 -- Independent specification. Reverse by snoc, with no accumulator.
 join : List Bool → List Bool → List Bool
@@ -224,7 +241,7 @@ opaque
     extScope subExtScope G.AllNameCon shape pair list digit inferred
     U.Check.var U.Check.no-pars U.Check.check U.Check.fields
     U.Check.Evidence.compile C.cell-layout C.empty-layout
-    C.read-cell C.read-empty encode spine
+    C.read-cell C.read-empty encode spine encode-bit on off
 
   @0 replay : ∀ bs {t} → CtxEmpty ⊢ t ∶ list → EvalC t (encode bs) →
     R.Items t (len bs)
@@ -242,8 +259,8 @@ opaque
     (right-id (rev bs)) (exact bs [])
 
   @0 twice : ∀ bs → SR.Preserved (reverse-call (reverse-call (encode bs))) list
-  twice bs = R.preserve (literal [])
-    (replay (rev bs) (SR.Preserved.original (kept bs [])) (inner bs))
+  twice bs = R.Finite.kept (O.iterations (R.finite (literal []) (spine [])) 2
+    (R.finite (literal bs) (spine bs)))
 
   @0 round-trip : ∀ bs → SR.Preserved.valueC (twice bs) ≡ encode bs
   round-trip bs =
@@ -253,3 +270,43 @@ opaque
         eq = trans (replay-fold (rev bs) p e) (cong encode (involution bs))
     in EvalC-det (SR.Preserved.runs (twice bs))
          (backward (compose sim (equal eq)) (self bs))
+
+  @0 initial : SR.Preserved R.empty (C.Scheme.A (C.Automatic.scheme inferred))
+  initial = literal []
+
+  @0 element : (m : Term ε) → Maybe (C.Scheme.E (C.Automatic.scheme inferred) m)
+  element m with synEqTerm m (encode-bit True)
+  ... | Just (Erased refl) = Just (bit-ok True)
+  ... | Nothing = do
+    Erased refl ← synEqTerm m (encode-bit False)
+    Just (bit-ok False)
+
+module @0 Scan = O.Search initial element
+
+opaque
+  unfolding ScopeThings RScope ScopeCheckThings SC.listToRScope sig f L B push end
+    extScope subExtScope G.AllNameCon shape pair list digit inferred
+    U.Check.var U.Check.no-pars U.Check.check U.Check.fields
+    U.Check.Evidence.compile C.cell-layout C.empty-layout
+    C.read-cell C.read-empty encode encode-bit on off element law
+
+  -- Both the seed and the list compute. The inner tail is also a call.
+  @0 nested : Term ε
+  nested = C.call (reverse-call (encode (True ∷ False ∷ [])))
+    (reverse-call (pair (encode-bit False) (reverse-call (encode (True ∷ [])))))
+
+  @0 recovered : Scan.Result nested
+  recovered = extract (maybe (Left "computed list not recognized") Right (Scan.recover nested)) tt
+
+  @0 four : fst recovered ≡ 4
+  four = refl
+
+  @0 bad-head : Scan.recover (reverse-call (pair (encode []) (encode []))) ≡ Nothing
+  bad-head = refl
+
+  @0 bad-seed : Scan.recover (C.call (encode-bit False) (encode [])) ≡ Nothing
+  bad-seed = refl
+
+  @0 order : R.heads (R.Finite.items (snd recovered)) ≡
+    (encode-bit False ∷ encode-bit True ∷ encode-bit False ∷ encode-bit True ∷ [])
+  order = refl

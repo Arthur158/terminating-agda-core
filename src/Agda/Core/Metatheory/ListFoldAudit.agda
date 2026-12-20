@@ -124,6 +124,11 @@ opaque
   inferred f@(⟨ _ ⟩ (Suc Zero ⟨ IsSuc (IsZero refl) ⟩)) =
     extract (maybe (Left "count update") Right (Layout.Automatic.infer f)) tt
 
+  -- Both functions consume lists but return numbers. Neither is a list producer.
+  @0 no-output : ∀ f → Layout.Automatic.output f (inferred f) ≡ Nothing
+  no-output (⟨ _ ⟩ (Zero ⟨ IsZero refl ⟩)) = refl
+  no-output (⟨ _ ⟩ (Suc Zero ⟨ IsSuc (IsZero refl) ⟩)) = refl
+
   @0 missing-evaluation : TypedOnly.infer last-name ≡ Nothing
   missing-evaluation = refl
 
