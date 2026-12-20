@@ -22,17 +22,21 @@ private
   ty = REl set0 (RPi QOmega nat (REl set0 (RPi QOmega ns nat)))
   body = RCase 1 (RVar 0)
     (RBBranch 0 (RVar 1) ∷ RBBranch 1 (RApp (RApp (RDef 0) (RVar 1)) (RVar 0)) ∷ []) nat
-  rs = MkRawSignature
+
+audit-raw : RawSignature
+audit-raw = MkRawSignature
     (MkRawDefEntry "last" QOmega ty (RFunctionDef (RLam (RLam body))) ∷ [])
     (MkRawDataEntry "N" set0 [] []
        (MkRawConEntry "z" [] [] ∷ MkRawConEntry "s" ((QOmega , nat) ∷ []) [] ∷ []) ∷
      MkRawDataEntry "List" set0 [] []
        (MkRawConEntry "nil" [] [] ∷
         MkRawConEntry "cons" ((QOmega , nat) ∷ (QOmega , ns) ∷ []) [] ∷ []) ∷ []) []
-  open SC.Scoped rs
+
+private
+  open SC.Scoped audit-raw
   instance
     @0 ig : Globals
-    ig = buildGlobals rs
+    ig = buildGlobals audit-raw
   open module @0 G = Globals ig
 
 opaque
@@ -58,7 +62,7 @@ opaque
   nil = ⟨ "nil" ⟩ (Zero ⟨ IsZeroR refl ⟩)
   more = ⟨ "cons" ⟩ (Suc Zero ⟨ IsSucR (IsZeroR refl) ⟩)
 
-module @0 C = R.Whole rs {{sig}} (fuel 24) checked accepted
+module @0 C = R.Whole audit-raw {{sig}} (fuel 24) checked accepted
 module @0 D = C.D
 module @0 I = C.In last-name
 
@@ -70,7 +74,7 @@ opaque
   @0 total : C.Total
   total = extract (maybe (Left "last certificate missing") Right C.certify) tt
 
-module @0 S = Open.Whole.Search rs {{sig}} (fuel 24) checked accepted total
+module @0 S = Open.Whole.Search audit-raw {{sig}} (fuel 24) checked accepted total
 
 @0 scope : Scope Name
 scope = (mempty ▸ "n") ▸ "xs"
