@@ -133,9 +133,44 @@ open import Agda.Core.Metatheory.SimpleRecognition using (project)
 
 import Agda.Core.Metatheory.SimpleRecognition as S
 import Agda.Core.Metatheory.PolyComputedArguments as A
-open import Agda.Core.Metatheory.PolyFamilies using (initial)
+open import Agda.Core.Metatheory.PolyFamilies using (initial; stop)
 open import Agda.Core.Metatheory.TypeSchemes using (pi)
 open import Agda.Core.Metatheory.CheckerAgreement using (Ordinary)
+
+import Agda.Core.Metatheory.PolyLevels as L
+open import Agda.Core.Metatheory.IntrinsicUniverses using (level-type)
+
+@0 Source : Context α → Term α → Set
+Source Γ u = Σ[ a ∈ Type _ ] L.Binding Γ u a
+
+@0 source : (Γ : Context α) (u : Term α) → Maybe (Source Γ u)
+@0 calculation : (Γ : Context α) (u : Term α) → Maybe (L.Calculation Γ u)
+
+source Γ u with infer-body Γ u
+... | Just (a , _ , p) = Just (a , L.bound p)
+... | Nothing = do
+  h ← calculation Γ u
+  Just (levelType , fst h)
+
+calculation Γ TLZero = Just L.zero′
+calculation Γ (TLSuc l) = L.up <$> calculation Γ l
+calculation Γ (TLMax l k) = L.maximum′ <$> calculation Γ l <*> calculation Γ k
+calculation Γ (TLet x u v) = do
+  a , h ← source Γ u
+  k ← calculation (CtxLet Γ x u a) v
+  Just (L.let-level h k)
+calculation Γ u = do
+  _ , p ← check-body Γ u levelType
+  Just (L.from-body p)
+
+-- Keep the simple route for terms which can only be certified after
+-- observing the worker. The second route reconstructs a mobile typing.
+@0 level-check : (Γ : Context α) (v : Term α) → Maybe (A.LevelCheck Γ v)
+level-check Γ v with S.input Γ v
+... | Just p = Just (A.simple-level p)
+... | Nothing = do
+  (_ , m) , h ← calculation Γ v
+  Just (λ fl ρ eq → h fl ρ eq , m)
 
 -- Recognition supplies the argument grammar. The actual conversion and
 -- formation proofs are taken from the successful worker and its residual.
@@ -155,12 +190,12 @@ private
 
   @0 simple-offer : (Γ : Context α) (v : Term α) (a : Type α) → Maybe (A.Offer Γ v a)
   simple-offer Γ v (El (STyp TLZero) TLevel) = do
-    p ← S.input Γ v
-    Just (A.computed-level p)
+    p ← level-check Γ v
+    Just (A.offer-computation p)
   simple-offer Γ TLevel a = Just A.offer-level
   simple-offer Γ (TSort (STyp l)) a = do
-    p ← S.input Γ l
-    Just (A.offer-set-input p)
+    p ← level-check Γ l
+    Just (A.offer-set-check p)
   simple-offer Γ v a = do
     o , h ← plain v
     p ← S.input Γ v
@@ -200,7 +235,9 @@ spine Γ u with infer-body Γ u
 spine Γ (TApp u v) | Nothing = do
   f ← spine Γ u
   extend v f
-spine _ _ | Nothing = Nothing
+spine Γ u | Nothing = do
+  (h , _) , _ ← calculation Γ u
+  Just (levelType , 0 , λ fl ρ eq → let e , c = h fl ρ eq in e , c , stop level-type)
 
 @0 Public : (Γ : Context α) → Term α → Type α → Set
 Public Γ u a = (ρ : TCEnv) → ∀ {d} → runTCM (checkType Γ u a) ρ ≡ Right d → Certified d
@@ -210,9 +247,9 @@ private
   target Γ a h with family Γ a
   ... | Just (_ , p) = Just (C.public-covered h (domain p))
   target Γ (El (STyp l) v) h | Nothing = do
-    p ← S.input Γ l
+    p ← level-check Γ l
     arg ← offer Γ v (sortType (STyp l))
-    Just (A.public-target-input p arg h)
+    Just (A.public-target-check p arg h)
   target _ _ _ | Nothing = Nothing
 
 @0 coverage : (Γ : Context α) (u : Term α) (a : Type α) → Maybe (Public Γ u a)
@@ -221,6 +258,9 @@ coverage Γ u a with check-body Γ u a
 coverage Γ (TApp u v) a | Nothing = do
   _ , _ , f ← spine Γ (TApp u v)
   target Γ a ((λ fl ρ eq → snd (exact f (More {{fl}}) ρ eq)) , (λ _ _ _ → refl))
+coverage Γ u (El (STyp TLZero) TLevel) | Nothing = do
+  h ← level-check Γ u
+  Just (C.public-check (λ fl ρ eq → fst (h fl ρ eq)))
 coverage _ _ _ | Nothing = Nothing
 
 @0 Inferred : TCEnv → (Γ : Context α) → Term α → Set

@@ -127,5 +127,5 @@ opaque
   @0 raw-uses-f : ok (runTCM (inferType mixed uses-f) ρ)
   raw-uses-f = tt
 
-  @0 outside : infer ρ mixed uses-f ≡ Nothing
-  outside = refl
+  @0 nested-result : Inferred ρ mixed uses-f
+  nested-result = obtain (infer ρ mixed uses-f) tt

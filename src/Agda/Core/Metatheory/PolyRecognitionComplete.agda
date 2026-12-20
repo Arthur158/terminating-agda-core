@@ -158,20 +158,117 @@ input-hit {Γ = Γ} p rewrite S.input-ok {Γ = Γ} p = _ , refl
 @0 level-hit : F.Local Γ → F.Fragment v → Hit (offer Γ v levelType)
 level-hit {Γ = Γ} g p = input-hit {Γ = Γ} (Access.local-input g p)
 
-@0 computed-complete : ∀ {Γ : Context α} {x q u v n} {b : Type (α ▸ x)} →
+@0 offered-complete : ∀ {Γ : Context α} {x q u v n} {b : Type (α ▸ x)} →
   (ρ : TCEnv) (t : Body Γ u (pi q levelType b) (suc n)) →
-  CanInfer u → Ready t → Access.Input Γ v →
+  CanInfer u → Ready t → Hit (offer Γ v levelType) →
   project (infer ρ Γ (TApp u v)) ≡ Just (runTCM (inferType Γ (TApp u v)) ρ)
-computed-complete {Γ = Γ} {u = u} {v} ρ t h r p
+offered-complete {Γ = Γ} {u = u} {v} ρ t h r p
   = trans (infer-exact ρ Γ (TApp u v)) (cong (λ m → runTCM (inferType Γ (TApp u v)) ρ <$ m) (snd hit))
   where
   @0 hit : Hit (spine Γ (TApp u v))
   hit with infer-body Γ (TApp u v)
   ... | Just _ = _ , refl
-  ... | Nothing rewrite snd (function (synthesis t h r)) | snd (input-hit {Γ = Γ} p) = _ , refl
+  ... | Nothing rewrite snd (function (synthesis t h r)) | snd p = _ , refl
+
+@0 computed-complete : ∀ {Γ : Context α} {x q u v n} {b : Type (α ▸ x)} →
+  (ρ : TCEnv) (t : Body Γ u (pi q levelType b) (suc n)) →
+  CanInfer u → Ready t → Access.Input Γ v →
+  project (infer ρ Γ (TApp u v)) ≡ Just (runTCM (inferType Γ (TApp u v)) ρ)
+computed-complete {Γ = Γ} ρ t h r p = offered-complete ρ t h r (input-hit {Γ = Γ} p)
 
 @0 level-complete : ∀ {Γ : Context α} {x q u v n} {b : Type (α ▸ x)} →
   (ρ : TCEnv) (t : Body Γ u (pi q levelType b) (suc n)) →
   CanInfer u → Ready t → F.Local Γ → F.Fragment v →
   project (infer ρ Γ (TApp u v)) ≡ Just (runTCM (inferType Γ (TApp u v)) ρ)
 level-complete ρ t h r g p = computed-complete ρ t h r (Access.local-input g p)
+
+import Agda.Core.Metatheory.PolyLevels as L
+
+-- A let may bind a synthesizable polymorphic body or a recursively
+-- computed level. In both cases the next context is fixed by syntax.
+data Nested : ∀ {@0 α} → Context α → Term α → Set where
+  atom : (t : Body Γ u levelType n) → Ready t → Nested Γ u
+  base : Nested Γ TLZero
+  rise : Nested Γ u → Nested Γ (TLSuc u)
+  join : Nested Γ u → Nested Γ v → Nested Γ (TLMax u v)
+  let-body : ∀ {Γ : Context α} {x u a n} {v : Term (α ▸ x)} →
+    (t : Body Γ u a n) → CanInfer u → Ready t →
+    Nested (CtxLet Γ x u a) v → Nested Γ (TLet x u v)
+  let-level : ∀ {Γ : Context α} {x u} {v : Term (α ▸ x)} →
+    Nested Γ u → Nested (CtxLet Γ x u levelType) v → Nested Γ (TLet x u v)
+
+private
+  @0 atom-hit : Body Γ u a n → Hit (check-body Γ u levelType) → Hit (calculation Γ u)
+  atom-hit t@(use _) r rewrite snd r = _ , refl
+  atom-hit t@(annotated-body _) r rewrite snd r = _ , refl
+  atom-hit t@(app _ _ _) r rewrite snd r = _ , refl
+  atom-hit t@(call-code _ _) r rewrite snd r = _ , refl
+
+  @0 can : Body Γ u a n → a ≡ levelType → CanInfer u
+  can (use _) _ = tt
+  can (lam _ _) ()
+  can (annotated-body _) _ = tt
+  can (app _ _ _) _ = tt
+  can (call-code _ _) _ = tt
+
+  @0 level-source : Nested Γ u → Hit (calculation Γ u) →
+    Σ[ h ∈ L.Binding Γ u levelType ] source Γ u ≡ Just (levelType , h)
+  level-source (atom t r) _ rewrite snd (synthesis t (can t refl) r) = _ , refl
+  level-source base _ = _ , refl
+  level-source (rise _) (_ , e) rewrite e = _ , refl
+  level-source (join _ _) (_ , e) rewrite e = _ , refl
+  level-source (let-body _ _ _ _) (_ , e) rewrite e = _ , refl
+  level-source (let-level _ _) (_ , e) rewrite e = _ , refl
+
+@0 calculations : Nested Γ u → Hit (calculation Γ u)
+calculations (atom t r) = atom-hit t (checking t r)
+calculations base = _ , refl
+calculations (rise p) rewrite snd (calculations p) = _ , refl
+calculations (join p q) rewrite snd (calculations p) | snd (calculations q) = _ , refl
+calculations (let-body t h r p)
+  rewrite snd (synthesis t h r) | snd (calculations p) = _ , refl
+calculations (let-level p q)
+  rewrite snd (level-source p (calculations p)) | snd (calculations q) = _ , refl
+
+@0 nested-hit : Nested Γ v → Hit (offer Γ v levelType)
+nested-hit {Γ = Γ} {v} p with S.input Γ v
+... | Just _ = _ , refl
+... | Nothing rewrite snd (calculations p) = _ , refl
+
+@0 nested-complete : ∀ {Γ : Context α} {x q u v n} {b : Type (α ▸ x)} →
+  (ρ : TCEnv) (t : Body Γ u (pi q levelType b) (suc n)) →
+  CanInfer u → Ready t → Nested Γ v →
+  project (infer ρ Γ (TApp u v)) ≡ Just (runTCM (inferType Γ (TApp u v)) ρ)
+nested-complete ρ t h r p = offered-complete ρ t h r (nested-hit p)
+
+-- Standalone computations take the body route for atoms and the
+-- calculation route for the remaining level constructors.
+private
+  @0 standalone : Nested Γ u → Hit (spine Γ u)
+  standalone (atom t r) rewrite snd (synthesis t (can t refl) r) = _ , refl
+  standalone base = _ , refl
+  standalone p@(rise _) rewrite snd (calculations p) = _ , refl
+  standalone p@(join _ _) rewrite snd (calculations p) = _ , refl
+  standalone p@(let-body _ _ _ _) rewrite snd (calculations p) = _ , refl
+  standalone p@(let-level _ _) rewrite snd (calculations p) = _ , refl
+
+  @0 level-coverage : Nested Γ u → Hit (level-check Γ u)
+  level-coverage {Γ = Γ} {u} p with S.input Γ u
+  ... | Just _ = _ , refl
+  ... | Nothing rewrite snd (calculations p) = _ , refl
+
+  @0 checkable : Nested Γ u → Hit (coverage Γ u levelType)
+  checkable (atom t r) rewrite snd (checking t r) = _ , refl
+  checkable base = _ , refl
+  checkable p@(rise _) rewrite snd (level-coverage p) = _ , refl
+  checkable p@(join _ _) rewrite snd (level-coverage p) = _ , refl
+  checkable p@(let-body _ _ _ _) rewrite snd (level-coverage p) = _ , refl
+  checkable p@(let-level _ _) rewrite snd (level-coverage p) = _ , refl
+
+@0 nested-inference : (ρ : TCEnv) → Nested Γ u →
+  project (infer ρ Γ u) ≡ Just (runTCM (inferType Γ u) ρ)
+nested-inference {Γ = Γ} {u} ρ p rewrite infer-exact ρ Γ u | snd (standalone p) = refl
+
+@0 nested-checking : (ρ : TCEnv) → Nested Γ u →
+  project (check ρ Γ u levelType) ≡ Just (runTCM (checkType Γ u levelType) ρ)
+nested-checking {Γ = Γ} {u} ρ p rewrite check-exact ρ Γ u levelType | snd (checkable p) = refl
