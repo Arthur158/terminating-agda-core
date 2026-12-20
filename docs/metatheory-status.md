@@ -358,9 +358,30 @@ $$
 
 [PolyImages](../src/Agda/Core/Metatheory/PolyImages.agda) records what a substituted variable must supply for type formation under every context weakening. Level entries supply certified level terms. Entries at a finite Set supply formation of the type at the precise substituted level once that level is typed. Argument checking is a separate premise. [PolyFamilies](../src/Agda/Core/Metatheory/PolyFamilies.agda) lifts the invariant through mixed Pi binders. It counts only the binders in the original result path, so choosing a function type for A does not add a parameter to the declaration.
 
-[PolyChecking](../src/Agda/Core/Metatheory/PolyChecking.agda) covers annotated lambda chains ending in a variable, with types built from Level, finite Set expressions, variables declared at those universes, and dependent products. Level expressions use variables, zero, successor and maximum. Successful checks can additionally supply computed simple levels and universes over them as arguments. The last A → A step reuses the established formation of A for the result. The recognizer remains limited to the simple fragment. General value indices, arbitrary convertible universe annotations and certification of the separate regular formation witness are outside this result.
+[PolyChecking](../src/Agda/Core/Metatheory/PolyChecking.agda) covers annotated lambda chains with variables and applications in the body, with types built from Level, finite Set expressions, variables declared at those universes, and dependent products. Level expressions use variables, zero, successor and maximum. Successful checks can additionally supply computed simple levels and universes over them as arguments. The last A → A step reuses the established formation of A for the result. The recognizer remains limited to the simple fragment. General value indices, arbitrary convertible universe annotations and certification of the separate regular formation witness are outside this result.
 
 The [audit](../src/Agda/Core/Metatheory/PolyCheckingAudit.agda) tests a closed call, an open call with repeated binder names, a function-valued argument and a computed level. For `k = let j = 0 in j`, the checker accepts `id (suc k) (Set k) Level` and returns the unreduced type `Set k`. It also rejects supplying `Set 0` as a type living in `Set 0` at the tested budget.
+
+### Polymorphic application and composition
+
+The checker now has recursive certification theorems for these annotated functions, with all type parameters at a common finite universe level.
+
+```agda
+apply : (ℓ : Level) → (A B : Set ℓ) → (A → B) → A → B
+apply ℓ A B f x = f x
+
+compose : (ℓ : Level) → (A B C : Set ℓ) → (B → C) → (A → B) → A → C
+compose ℓ A B C g f x = g (f x)
+
+specialize : (ℓ : Level) → (A : Set ℓ) → ((Y : Set ℓ) → Y → Y) → A → A
+specialize ℓ A f x = f A x
+```
+
+[PolyChecking](../src/Agda/Core/Metatheory/PolyChecking.agda) now proves checking and synthesis together on bodies containing applications. A body application carries syntax evidence for the substituted result type. The proof certifies the exact function inference and argument check selected by a successful worker run. Lambda synthesis has no successful cases. The checking theorem handles lambda arguments directly. For a nondependent arrow, `apply-body` proves that substituting into the weakened codomain restores the original result, even in an open context.
+
+[PolyApply.call](../src/Agda/Core/Metatheory/PolyApply.agda) specializes all five arguments in an arbitrary context. Given argument coverage for the level, types and value, plus checking coverage for the function at the indicated arrow, every successful inference returns exactly B at the supplied level. [PolyCompose](../src/Agda/Core/Metatheory/PolyCompose.agda) and [PolyHigherRank](../src/Agda/Core/Metatheory/PolyHigherRank.agda) certify the declarations in arbitrary contexts. The first requires checking an application as an argument. The second requires using a type application as a function. Its inner binder shadows the outer type name.
+
+The [audit](../src/Agda/Core/Metatheory/PolyApplyAudit.agda) checks a closed call, infers an open call from Level to a distinct type B, and certifies complete calls to composition and specialization. It tests rejection of a non-function, a wrong value and a monomorphic argument at the higher-rank parameter. Success theorems use explicit body and argument evidence. The automatic recognizer is unchanged. The negative tests concern the concrete checker runs at fuel 20.
 
 ### Universe levels in explicit annotations
 
@@ -1205,9 +1226,14 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `ComputedSpinesAudit.agda` | 81 | Open beta redex and let arguments under repeated binders |
 | `PolyImages.agda` | 111 | Type and level images under context weakening |
 | `PolyFamilies.agda` | 137 | Formation and substitution through mixed binders |
-| `PolyChecking.agda` | 186 | Recursive checker certificates for polymorphic calls |
-| `PolyIdentity.agda` | 95 | Exact specialization of universe-polymorphic identity |
-| `PolyCheckingAudit.agda` | 122 | Open, computed, higher-order and rejected calls |
+| `PolyChecking.agda` | 231 | Recursive checker certificates for polymorphic calls |
+| `PolyIdentity.agda` | 106 | Exact specialization of universe-polymorphic identity |
+| `PolyApply.agda` | 153 | Specialization of polymorphic application at all five arguments |
+| `PolyCompose.agda` | 64 | Nested application under seven binders |
+| `PolyHigherRank.agda` | 55 | Specialization of a polymorphic function argument |
+| `PolyAuditSupport.agda` | 35 | Shared witnesses for concrete successful runs |
+| `PolyApplyAudit.agda` | 107 | Application, composition and higher-rank regression checks |
+| `PolyCheckingAudit.agda` | 105 | Open, computed, higher-order and rejected calls |
 | `TypeSchemes.agda` | 115 | Formation and lifted substitution for Set 0 variables |
 | `SchemeChecking.agda` | 119 | Certified type and value applications |
 | `SchemeCheckingAudit.agda` | 135 | Open and closed identity and two-type constant function |
