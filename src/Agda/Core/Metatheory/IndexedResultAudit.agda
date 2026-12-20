@@ -10,7 +10,7 @@ open import Agda.Core.Rules.Typing
 open import Agda.Core.Checkers.ScopeCheck as SC
 open import Agda.Core.TCM.TCM using (TCM; runTCM; MkTCEnv)
 open import Agda.Core.Metatheory.AuditSupport using (fuel; extract; ok)
-open import Agda.Core.Metatheory.ErasureCorrectness using (EvalC; EvCCaseBranch; EvCAnn; EvCDataCon; EvCData; EvCAppBeta; EvCDefSome; EvCLam)
+open import Agda.Core.Metatheory.ErasureCorrectness using (EvalC; EvalC-det; EvCCaseBranch; EvCAnn; EvCDataCon; EvCData; EvCAppBeta; EvCDefSome; EvCLam)
 import Agda.Core.Metatheory.IndexedResults as IR
 import Agda.Core.Metatheory.OpenIndexedCalls as OI
 import Agda.Core.Metatheory.TypedSubstitution as TS
@@ -280,7 +280,7 @@ opaque
   unfolding ScopeThings RScope ScopeCheckThings SC.listToRScope sig checked pack Box N z s box
     subExtScope extScope numeral pars index target natural call box-type at-index expression tags
     subId-nil substType-SNil-id weaken-dataConstructorType weaken-instConIndTel
-    ctx shifted step annotated packed G.AllNameCon arg-stable
+    ctx shifted step annotated packed G.AllNameCon arg-stable formal codomain
 
   @0 motive : ∀ {@0 α} → Type (α ◂▸ dataIxScope N ▸ "n")
   motive = El levelSort (TData Box TSNil (TSCons (TVar (⟨ "n" ⟩ inHere)) TSNil))
@@ -404,3 +404,100 @@ opaque
           {σ = SNil ▹ "i" ↦ v} {Δ = CtxEmpty}
           (L.extend {x = "i"} {σ = SNil} {Γ = CtxEmpty} {a = natural} L.empty q)
     in computes-step (TAnn (step v) natural) v p (EvCAnn EvCDataCon) q tree
+
+  -- Both branches now call pack, so neither branch is a value.
+  @0 call-zero : ∀ {@0 α} → Term (α ◂▸ dataFieldScope z)
+  call-zero = TApp (TDef pack) (TDataCon {d = N} z TSNil)
+
+  @0 next-field : ∀ {@0 α} → Term (α ◂▸ dataFieldScope s)
+  next-field = TDataCon {d = N} s (TSCons (TVar (⟨ "f" ⟩ inHere)) TSNil)
+
+  @0 call-step : ∀ {@0 α} → Term (α ◂▸ dataFieldScope s)
+  call-step = TApp (TDef pack) next-field
+
+  @0 calls : ∀ {@0 α} → Branches α N (AllNameCon N)
+  calls = BsCons (BBranch (sing z) (sing (dataFieldScope {d = N} z)) call-zero)
+    (BsCons (BBranch (sing s) (sing (dataFieldScope {d = N} s)) call-step) BsNil)
+
+  @0 dispatch : ∀ {@0 α} → Term α → Term α
+  dispatch t = TCase {x = "n"} N (sing (dataIxScope N)) t calls motive
+
+  @0 dispatch-typed : ∀ t → CtxEmpty ⊢ t ∶ natural → CtxEmpty ⊢ dispatch t ∶ box-type t
+  dispatch-typed t p = TyCase {d = N} {pars = TSNil} {ixs = TSNil} {return = motive} refl
+    (TyData {d = Box} TyNil (TyCons TyTVar TyNil))
+    (TyBsCons (TyBBranch z call-zero (TyApp (TyDef {f = pack}) (TyDataCon {pars = TSNil} TyNil)))
+      (TyBsCons (TyBBranch s call-step (TyApp (TyDef {f = pack})
+        (TyDataCon {pars = TSNil} (TyCons TyTVar TyNil)))) TyBsNil)) p
+
+  -- This proof needs no finite tree. The field enters the environment
+  -- used to instantiate the open unary call in the successor branch.
+  @0 dispatch-step : ∀ v → CtxEmpty ⊢ⁱ v ∶ natural →
+    SR.Preserved (dispatch (step v)) (box-type (step v))
+  dispatch-step v q = R.continue-with refl (S.prepare 1 (TyCons TyTVar TyNil) (tt , tt))
+    (W.instantiate {Γ = branchCtx ctx (sigCons sig N s) TSNil} next-field
+      (S.derive {Γ = branchCtx ctx (sigCons sig N s) TSNil} {u = next-field} 2
+        (TyDataCon {pars = TSNil} (TyCons TyTVar TyNil))
+        ((λ _ → level-kind) , S.prepare 0 TyNil tt , (TyNil , tt) , tt , tt)))
+    (SNil ▹ "i" ↦ v) (L.extend {x = "i"} {σ = SNil} {Γ = CtxEmpty} {a = natural} L.empty q)
+    (dispatch-typed (step v) (TyDataCon {pars = TSNil} (TyCons (fst q) TyNil)))
+    where
+    module @0 R = IC.Direct ctx s TSNil (TSCons (TVar (⟨ "i" ⟩ inHere)) TSNil)
+      "n" motive calls call-step
+    module @0 W = U.Unary pack "x" natural codomain {k = levelSort} {q = QOmega}
+      refl {d = Box} box (TSCons formal TSNil) refl body-stable
+
+  @0 dispatch-zero-result : ∀ t → CtxEmpty ⊢ t ∶ natural → EvalC t (numeral 0) →
+    X.Indexed (dispatch t) (box-type t) pars (at-index t)
+  dispatch-zero-result t p ev = X.through (R.run refl ev)
+    (R.resume refl ev
+      (CType CSortRefl (CTData Box CSNil (CSCons (CRedR (evalC-reduces ev) CRefl) CSNil)))
+      (dispatch-typed t p , TyData {d = Box} TyNil (TyCons p TyNil)))
+    EvCData (all-indices 0)
+    where
+    module @0 R = IC.Selected ctx z TSNil (TVar (⟨ "i" ⟩ inHere)) TSNil
+      "n" motive calls call-zero (SNil ▹ "i" ↦ t) TSNil
+
+  @0 dispatch-step-result : ∀ t v → CtxEmpty ⊢ t ∶ natural → EvalC t (step v) →
+    CtxEmpty ⊢ step v ∶ natural → D.Value (Just N) (step v) →
+    X.Indexed (dispatch t) (box-type t) pars (at-index t)
+  dispatch-step-result t v p ev q tree = X.through (R.run refl ev)
+    (R.resume refl ev
+      (CType CSortRefl (CTData Box CSNil (CSCons (CRedR (evalC-reduces ev) CRefl) CSNil)))
+      (dispatch-typed t p , TyData {d = Box} TyNil (TyCons p TyNil)))
+    EvCData (all-inputs (step v) q tree)
+    where
+    module @0 R = IC.Selected ctx s TSNil (TVar (⟨ "i" ⟩ inHere)) TSNil
+      "n" motive calls call-step (SNil ▹ "i" ↦ t) (TSCons v TSNil)
+
+  -- Split on the observed constructor. Even a converted typing of the
+  -- scrutinee suffices, since pack consumes the reconstructed successor.
+  @0 dispatch-all : ∀ t → SR.Preserved t natural → D.Value (Just N) t →
+    X.Indexed (dispatch t) (box-type t) pars (at-index t)
+  dispatch-all t kept (_ , D.node {c = ⟨ _ ⟩ (Zero ⟨ IsZeroR refl ⟩)} {ts = TSNil} ev _) =
+    dispatch-zero-result t (SR.Preserved.original kept) ev
+  dispatch-all t kept (n , D.node {c = ⟨ _ ⟩ (Suc Zero ⟨ IsSucR (IsZeroR refl) ⟩)}
+    {ts = TSCons v TSNil} ev kids) =
+    dispatch-step-result t v (SR.Preserved.original kept) ev
+      (SR.Preserved.subject-reduction kept ev) (n , D.node EvCDataCon kids)
+
+  @0 dispatch-annotation : X.Indexed (dispatch annotated)
+    (box-type annotated) pars (at-index annotated)
+  dispatch-annotation = dispatch-all annotated
+    (SR.certified (TyData {d = N} TyNil TyNil) (fst annotated-typed)
+      (numeral 0) (EvCAnn EvCDataCon) (number 0))
+    (0 , D.node (EvCAnn EvCDataCon) D.nil)
+
+  @0 dispatch-annotated-step : ∀ v → CtxEmpty ⊢ v ∶ natural → D.Value (Just N) v →
+    X.Indexed (dispatch (TAnn (step v) natural)) (box-type (TAnn (step v) natural))
+      pars (at-index (TAnn (step v) natural))
+  dispatch-annotated-step v p (n , tree) =
+    let q = TyDataCon {d = N} {c = s} {pars = TSNil} (TyCons p TyNil)
+        wf = TyData {d = N} {pars = TSNil} {ixs = TSNil} TyNil TyNil
+    in dispatch-all (TAnn (step v) natural)
+      (SR.certified wf (TyAnn wf q) (step v) (EvCAnn EvCDataCon) q)
+      (suc n , D.node (EvCAnn EvCDataCon) (D.cons tree D.nil))
+
+  -- The old self-evaluation premise cannot cover either instantiated arm.
+  @0 call-computes : ∀ t → EvalC (TApp (TDef pack) t) (TApp (TDef pack) t) → ⊥
+  call-computes t ev with EvalC-det ev (EvCAppBeta (EvCDefSome refl EvCLam) EvCDataCon)
+  ... | ()
