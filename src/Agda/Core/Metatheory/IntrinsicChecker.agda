@@ -118,6 +118,11 @@ branch n (TyBBranchRed _ _ _ t) = inspect n t
 branch n (TyBAbsurd _ _) = return tt
 branch n (TyBAbsurdRed _ _ _ _) = return tt
 
+@0 formed : Nat → (Γ : Context α) → (a : Type α) → TCM (Σ[ n ∈ Nat ] Form n Γ a)
+formed n Γ a = do
+  f ← form n Γ a
+  return (n , f)
+
 @0 certify : (n : Nat) (d : Γ ⊢ u ∶ a) → TCM (Certified d)
 certify n d = do
   h ← inspect n d
