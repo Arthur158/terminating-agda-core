@@ -83,7 +83,7 @@ opaque
   branch = index-refine {y = ⟨ "v" ⟩ inHere} {c = wrap} {Θ = Γ}
     (⟨ sing sig ⟩ (fuel 3 ⟨ refl ⟩)) refl
     (V.cut-left {y = "f"} {xp = inHere} {iv = IsVarHere} {d = N} {c = next} {v₀ = one}
-      (⟨ sing sig ⟩ (fuel 3 ⟨ refl ⟩)) ReducesTo-refl-DataCon ReducesTo-refl-Data refl refl refl)
+      (⟨ sing sig ⟩ (fuel 3 ⟨ refl ⟩)) ReducesTo-refl-DataCon ReducesTo-refl-Data refl refl refl V.done)
     (construct ReducesTo-refl-Data nil (cons one-ok nil) (same refl)) done
 
   @0 term : Term (mempty ▸ "v")
