@@ -8,10 +8,11 @@ open import Agda.Core.Syntax
 open import Agda.Core.Rules.Termination
 open import Agda.Core.Rules.Typing
 open import Agda.Core.Checkers.ScopeCheck as SC
-open import Agda.Core.TCM.TCM using (runTCM; MkTCEnv)
+open import Agda.Core.TCM.TCM using (TCM; runTCM; MkTCEnv)
 open import Agda.Core.Metatheory.AuditSupport using (fuel; extract; ok)
 open import Agda.Core.Metatheory.ErasureCorrectness using (EvCDataCon; EvCData; EvCAppBeta; EvCDefSome; EvCLam)
 import Agda.Core.Metatheory.IndexedResults as IR
+import Agda.Core.Metatheory.OpenIndexedCalls as OI
 import Agda.Core.Metatheory.TypedSubstitution as TS
 import Agda.Core.Metatheory.CheckedReduction as SR
 open import Agda.Core.Metatheory.ConversionConfluence using (subId-nil; substType-renameTop-closed)
@@ -157,3 +158,44 @@ opaque
   replayed-one = extract (runTCM
     (X.replay trace (TyApp (TyDef {f = pack}) (number 1) , TyData {d = Box} TyNil (TyCons (number 1) TyNil)) EvCData)
     (MkTCEnv (sing sig) (fuel 32))) tt
+
+module @0 P = OI.Whole.At rs {{sig}} (fuel 24) checked accepted Box using (prepare; check)
+module @0 Search = OI.Whole.O.Search rs {{sig}} (fuel 24) checked accepted certified
+
+opaque
+  unfolding ScopeThings RScope ScopeCheckThings SC.listToRScope sig checked pack Box N z s box
+    extScope extendSizeEnvR lookupSizeEnv rScopeVars D.lookupTag D.push D.infer D.inspect D.check-fields D.check-arms TS.run
+    I.inspect I.children I.arms I.arguments Search.inspect Search.arguments Search.fields Search.arms
+    A.P.wfFullSig-defs A.P.lookupWfDefTab subId-nil substType-renameTop-closed
+    subst-caseReturnType ctxSubst-cons-extend substType-SNil-id ctxSubst-empty
+    weaken-dataConstructorType weaken-instConIndTel numeral pars index target natural call
+
+  @0 tags : D.Env (mempty ▸ "i")
+  tags = D.add (Just N) D.none
+
+  @0 expression : Term (mempty ▸ "i")
+  expression = TApp (TDef pack) (TDataCon {d = N} s
+    (TSCons (TVar (⟨ "i" ⟩ inHere)) TSNil))
+
+  @0 plan : D.Expr tags (Just Box) expression
+  plan = extract (maybe (Left "open pack failed") Right (P.prepare (fuel 4) tags expression)) tt
+
+  @0 assignment : Nat → Subst (mempty ▸ "i") mempty
+  assignment n = SNil ▹ "i" ↦ numeral n
+
+  @0 inputs : ∀ n → D.Inputs tags (assignment n)
+  inputs n (⟨ _ ⟩ (Zero ⟨ IsZero refl ⟩)) = n , nat-ok n
+
+  @0 all-shifted : ∀ n → X.Indexed (call (suc n)) (target (suc n)) pars (index (suc n))
+  all-shifted n = X.connect (plan (assignment n) (inputs n))
+    (preserved (numeral (suc n)) (number (suc n))) EvCData
+
+  @0 try-index : ∀ n i → TCM (X.Indexed (call (suc n)) (target i) pars (index i))
+  try-index n i = P.check {δ = tags} {e = expression} plan (assignment n)
+    (inputs n) (fuel 24) (STyp TLZero) pars (index i)
+
+  @0 shifted-two : X.Indexed (call 2) (target 2) pars (index 2)
+  shifted-two = extract (runTCM (try-index 1 2) (MkTCEnv (sing sig) (fuel 32))) tt
+
+  @0 stale-index : ok (runTCM (try-index 1 1) (MkTCEnv (sing sig) (fuel 32))) → ⊥
+  stale-index ()
