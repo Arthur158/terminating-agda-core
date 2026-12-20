@@ -391,7 +391,17 @@ For a function with type `(A : Set ℓ) → A → A`, specializing A to `Level �
 
 [PolySubstitution](../src/Agda/Core/Metatheory/PolySubstitution.agda) proves closure under simultaneous substitutions mapping entries to correctly typed variables, level expressions or polymorphic types at the specified finite universe. Lifting under a binder preserves these conditions. From `Poly Γ a n` and such an environment into Δ, the theorem produces a count j and `Poly Δ (substType σ a) j`. The count can change. In [PolyChecking](../src/Agda/Core/Metatheory/PolyChecking.agda), `apply-variable` and `call-code` use the single substitution case. The latter also obtains checker coverage from the argument syntax.
 
-The [audit](../src/Agda/Core/Metatheory/PolyClosureAudit.agda) starts with an open variable of polymorphic identity type. It passes the maximum of two zero levels, the function type above, an identity lambda and a zero level. The certified counts are 3, 2, 2, 1 and 0. At fuel 20 the checker infers Level, rejects Level itself as the last input, and certifies a separate specialization using a level variable under a let. The general theorems require input evidence. Computed levels outside the expression grammar still require a separate argument for formation.
+The [audit](../src/Agda/Core/Metatheory/PolyClosureAudit.agda) starts with an open variable of polymorphic identity type. It passes the maximum of two zero levels, the function type above, an identity lambda and a zero level. The certified counts are 3, 2, 2, 1 and 0. At fuel 20 the checker infers Level, rejects Level itself as the last input, and certifies a separate specialization using a level variable under a let. The structural theorems take input evidence, which the recognizer below reconstructs for supported syntax. Computed levels outside the expression grammar still require a separate argument for formation.
+
+### Automatic recognition of polymorphic bodies
+
+[PolyRecognition](../src/Agda/Core/Metatheory/PolyRecognition.agda) reconstructs input proofs from syntax. Given a context and term, `infer-body` synthesizes a type, its arrow count and a body witness. Given an expected type, `check-body` also handles lambdas. The recognizer looks up variables, checks stored sorts, descends under binders, and checks annotated terms at their annotation. For applications it tries explicit level or type arguments first. Otherwise it checks the argument at the domain and recognizes the substituted result type.
+
+The erased Agda wrappers `infer` and `check` use the original public checker with its supplied environment and fuel. A successful result contains the original derivation, an equality witnessing the run, and its recursive certificate. A checker error is returned unchanged. A recognition miss is `Nothing`, which says nothing about whether the checker accepts the term.
+
+[PolyRecognitionComplete](../src/Agda/Core/Metatheory/PolyRecognitionComplete.agda) proves recognition for all `Expr`, `Poly` and `Code` witnesses. For a `Body` witness, `Ready` excludes a bare lambda in function position anywhere in the body. Under this condition `check-complete` proves that projecting out the additional evidence gives exactly the original checker result. For `infer-complete` the term itself must also have a synthesizable head. These statements hold for every checker environment. They establish completeness relative to this grammar, which requires exact binder names, quantities and stored sorts.
+
+The [audit](../src/Agda/Core/Metatheory/PolyRecognitionAudit.agda) automatically certifies polymorphic application, composition, higher-rank specialization, a returned function applied again, an open function variable and an annotated lambda in function position. It distinguishes fuel exhaustion from a recognition miss. A let-computed level is accepted by the checker but lies outside the grammar. The runtime checker is unchanged.
 
 ### Universe levels in explicit annotations
 
@@ -1239,13 +1249,16 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `PolyStrengthening.agda` | 97 | Recovery of polymorphic types from weakening |
 | `PolySubstitution.agda` | 128 | Simultaneous substitution with a new result arity |
 | `PolyClosureAudit.agda` | 85 | Function-valued specialization and open level arguments |
-| `PolyChecking.agda` | 295 | Recursive checker certificates for polymorphic calls |
+| `PolyChecking.agda` | 303 | Recursive checker certificates for polymorphic calls |
 | `PolyIdentity.agda` | 113 | Exact specialization of universe-polymorphic identity |
 | `PolyApply.agda` | 152 | Specialization of polymorphic application at all five arguments |
 | `PolyCompose.agda` | 62 | Nested application under seven binders |
 | `PolyHigherRank.agda` | 52 | Specialization of a polymorphic function argument |
 | `PolyAuditSupport.agda` | 35 | Shared witnesses for concrete successful runs |
 | `PolyApplyAudit.agda` | 107 | Application, composition and higher-rank regression checks |
+| `PolyRecognition.agda` | 170 | Bidirectional body recognition and certified public results |
+| `PolyRecognitionComplete.agda` | 138 | Recognition completeness and preservation of checker output |
+| `PolyRecognitionAudit.agda` | 93 | Automatic certificates, annotation boundaries and misses |
 | `PolyCheckingAudit.agda` | 105 | Open, computed, higher-order and rejected calls |
 | `TypeSchemes.agda` | 115 | Formation and lifted substitution for Set 0 variables |
 | `SchemeChecking.agda` | 119 | Certified type and value applications |
