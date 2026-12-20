@@ -241,17 +241,41 @@ nested-hit {Γ = Γ} {v} p with S.input Γ v
   project (infer ρ Γ (TApp u v)) ≡ Just (runTCM (inferType Γ (TApp u v)) ρ)
 nested-complete ρ t h r p = offered-complete ρ t h r (nested-hit p)
 
--- Standalone computations take the body route for atoms and the
--- calculation route for the remaining level constructors.
-private
-  @0 standalone : Nested Γ u → Hit (spine Γ u)
-  standalone (atom t r) rewrite snd (synthesis t (can t refl) r) = _ , refl
-  standalone base = _ , refl
-  standalone p@(rise _) rewrite snd (calculations p) = _ , refl
-  standalone p@(join _ _) rewrite snd (calculations p) = _ , refl
-  standalone p@(let-body _ _ _ _) rewrite snd (calculations p) = _ , refl
-  standalone p@(let-level _ _) rewrite snd (calculations p) = _ , refl
+-- Record both the exact result type and its available application count.
+@0 Tracks : Context α → Term α → Type α → Nat → Set
+Tracks Γ u a n = Σ[ f ∈ Chain Γ u a n ] spine Γ u ≡ Just (a , n , f)
 
+private
+  @0 agree : ∀ {i j} → Poly Γ a i → Poly Γ a j → i ≡ j
+  agree p q = trans (count p) (sym (count q))
+
+@0 tracks-body : (t : Body Γ u a n) → CanInfer u → Ready t → Tracks Γ u a n
+tracks-body t h r with synthesis t h r
+... | (j , f) , e with agree (shape t) (shape f)
+...   | refl rewrite e = _ , refl
+
+@0 tracks-let : ∀ {Γ : Context α} {x u a i j n} {v : Term (α ▸ x)} {b} →
+  Tracks Γ u a i → Tracks (CtxLet Γ x u a) v b j →
+  Poly Γ (substTop (singScope Γ) u b) n →
+  Tracks Γ (TLet x u v) (substTop (singScope Γ) u b) n
+tracks-let (_ , e) (_ , d) p with families p
+... | (_ , q) , h with agree p q
+...   | refl rewrite e | d | h = _ , refl
+
+@0 tracks-level : Nested Γ u → Tracks Γ u levelType 0
+tracks-level (atom t r) with count (shape t)
+... | refl = tracks-body t (can t refl) r
+tracks-level base = _ , refl
+tracks-level p@(rise _) rewrite snd (calculations p) = _ , refl
+tracks-level p@(join _ _) rewrite snd (calculations p) = _ , refl
+tracks-level (let-body t h r p) = tracks-let (tracks-body t h r) (tracks-level p) lev
+tracks-level (let-level p q) = tracks-let (tracks-level p) (tracks-level q) lev
+
+@0 tracked-inference : (ρ : TCEnv) → Tracks Γ u a n →
+  project (infer ρ Γ u) ≡ Just (runTCM (inferType Γ u) ρ)
+tracked-inference {Γ = Γ} {u} ρ (_ , e) rewrite infer-exact ρ Γ u | e = refl
+
+private
   @0 level-coverage : Nested Γ u → Hit (level-check Γ u)
   level-coverage {Γ = Γ} {u} p with S.input Γ u
   ... | Just _ = _ , refl
@@ -267,8 +291,16 @@ private
 
 @0 nested-inference : (ρ : TCEnv) → Nested Γ u →
   project (infer ρ Γ u) ≡ Just (runTCM (inferType Γ u) ρ)
-nested-inference {Γ = Γ} {u} ρ p rewrite infer-exact ρ Γ u | snd (standalone p) = refl
+nested-inference ρ p = tracked-inference ρ (tracks-level p)
 
 @0 nested-checking : (ρ : TCEnv) → Nested Γ u →
   project (check ρ Γ u levelType) ≡ Just (runTCM (checkType Γ u levelType) ρ)
 nested-checking {Γ = Γ} {u} ρ p rewrite check-exact ρ Γ u levelType | snd (checkable p) = refl
+
+-- The head may have come from a let. Only its recovered arrow and
+-- the argument offer matter for the next inference step.
+@0 tracked-application : ∀ {Γ : Context α} {x q s u v a n} {b : Type (α ▸ x)} →
+  (ρ : TCEnv) → Tracks Γ u (El s (TPi q x a b)) (suc n) → Hit (offer Γ v a) →
+  project (infer ρ Γ (TApp u v)) ≡ Just (runTCM (inferType Γ (TApp u v)) ρ)
+tracked-application {Γ = Γ} {u = u} {v} ρ (_ , e) h
+  rewrite infer-exact ρ Γ (TApp u v) | snd (extend-hit {Γ = Γ} {u = u} {v} e h) = refl

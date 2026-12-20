@@ -87,8 +87,7 @@ opaque
   @0 rejected : ok (runTCM (inferType CtxEmpty wrong-argument) ρ) → ⊥
   rejected ()
 
-  -- A function returned by a let in head position still lies outside
-  -- the body recognizer, even when the subsequent call returns Level.
+  -- After leaving the binder the identity retains all three parameters.
   @0 returned : Term mempty
   returned = TApp (TApp (TApp (TLet "f" poly-id (TVar (⟨ "f" ⟩ inHere)))
     TLZero) TLevel) TLZero
@@ -96,5 +95,18 @@ opaque
   @0 accepted-returned : ok (runTCM (inferType CtxEmpty returned) deeper)
   accepted-returned = tt
 
-  @0 missed-returned : infer deeper CtxEmpty returned ≡ Nothing
-  missed-returned = refl
+  @0 certified-returned : Inferred deeper CtxEmpty returned
+  certified-returned = obtain (infer deeper CtxEmpty returned) tt
+
+  @0 returned-type : fst (fst certified-returned) ≡ levelType
+  returned-type = refl
+
+  @0 checked-returned : Accepted deeper CtxEmpty returned levelType
+  checked-returned = obtain (check deeper CtxEmpty returned levelType) tt
+
+  -- The level-argument recognizer still needs a mobile typing witness.
+  @0 outer-ok : ok (runTCM (inferType CtxEmpty (TApp poly-id returned)) deeper)
+  outer-ok = tt
+
+  @0 outer-miss : infer deeper CtxEmpty (TApp poly-id returned) ≡ Nothing
+  outer-miss = refl

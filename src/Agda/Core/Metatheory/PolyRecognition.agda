@@ -13,7 +13,7 @@ open import Agda.Core.Metatheory.LevelFamilies using (Expr; var; z; up; mx)
 open import Agda.Core.Metatheory.PolyStrengthening using (locate)
 open import Agda.Core.Metatheory.PolyFamilies using (Poly; lev; set-at; ref; arr; original)
 open import Agda.Core.Metatheory.PolyChecking hiding (check)
-open import Agda.Core.Metatheory.DependentApplication using (public-result)
+open import Agda.Core.Metatheory.DependentApplication using (public-result; Exact)
 import Agda.Core.Metatheory.CheckerCoverage as C
 
 module Agda.Core.Metatheory.PolyRecognition
@@ -135,7 +135,7 @@ import Agda.Core.Metatheory.SimpleRecognition as S
 import Agda.Core.Metatheory.PolyComputedArguments as A
 open import Agda.Core.Metatheory.PolyFamilies using (initial; stop)
 open import Agda.Core.Metatheory.TypeSchemes using (pi)
-open import Agda.Core.Metatheory.CheckerAgreement using (Ordinary)
+open import Agda.Core.Metatheory.CheckerAgreement using (Ordinary; factor)
 
 import Agda.Core.Metatheory.PolyLevels as L
 open import Agda.Core.Metatheory.IntrinsicUniverses using (level-type)
@@ -201,7 +201,67 @@ private
     p ← S.input Γ v
     Just (A.ordinary-input p o h)
 
+@0 Spine : Context α → Term α → Set
+Spine Γ u = Σ[ a ∈ Type _ ] Σ[ n ∈ Nat ] Chain Γ u a n
+
+private
+  @0 extend : (v : Term α) → Spine Γ u → ((a : Type α) → Maybe (A.Offer Γ v a)) → Maybe (Spine Γ (TApp u v))
+  extend {Γ = Γ} v (El s (TPi q x a b) , suc n , f) arg = do
+    h ← arg a
+    Just (_ , n , A.resume f h)
+  extend _ _ _ = Nothing
+
+  @0 seed : Found Γ u → Spine Γ u
+  seed (a , n , t) = a , n , λ fl ρ eq →
+    let e , c = synth t fl ρ eq in e , c , initial (shape t)
+
+  -- Recount the arrows of the substituted result. A type variable in
+  -- the body can be replaced by a function type when the let closes.
+  @0 restart : ∀ {Γ : Context α} {u a n} →
+    Exact Γ u a → Poly Γ a n → Chain Γ u a n
+  restart h p fl ρ eq = let e , c = h fl ρ eq in e , c , initial p
+
+  @0 level-code : Exact Γ TLevel (sortType levelSort)
+  level-code None ρ ()
+  level-code (More {{fl}}) ρ refl = refl , C.attach TyLevel (original (set-at z)) 0 tt
+
+  open import Agda.Core.Metatheory.LevelFamilies using (covered; index; kind)
+  open import Agda.Core.Metatheory.PolyFamilies using (sort-of; pi-kind)
+
+  @0 pi-code : ∀ {Γ : Context α} {x q a n} {b : Type (α ▸ x)} →
+    Poly Γ (pi q a b) n → Exact Γ (TPi q x a b) (sortType (piSort (typeSort a) (typeSort b)))
+  pi-code _ None ρ ()
+  pi-code {Γ = Γ} {x} {q} {a@(El _ _)} {b = b@(El _ _)} (arr p r) (More {{fl}}) ρ eq =
+    pi-result eq , fst pi-covered fl ρ eq
+    where
+    @0 pi-covered : C.Covered Γ (TPi q x a b)
+    pi-covered = C.pi-term q (C.check-at (covered (index (sort-of p))) level-type)
+      (C.check-at (covered (index (sort-of r))) level-type) (domain p) (domain r)
+      (kind (pi-kind (sort-of p) (sort-of r)))
+
+    @0 pi-result : ∀ {t} → runTCM (inferTypeF {{fl = More {{fl}}}} Γ (TPi q x a b)) ρ ≡ Right t →
+      fst t ≡ sortType (piSort (typeSort a) (typeSort b))
+    pi-result e with runTCM (checkTypeF {{fl = fl}} Γ (annotationLevel (typeSort a)) levelType) ρ
+    ... | Left _ = case e of λ ()
+    ... | Right _ with runTCM (checkTypeF {{fl = fl}} (Γ , x ∶ a) (annotationLevel (typeSort b)) levelType) ρ
+    ...   | Left _ = case e of λ ()
+    ...   | Right _ with runTCM (checkTypeF {{fl = fl}} Γ (unType a) (sortType (typeSort a))) ρ
+    ...     | Left _ = case e of λ ()
+    ...     | Right _ with runTCM (checkTypeF {{fl = fl}} (Γ , x ∶ a) (unType b) (sortType (typeSort b))) ρ
+    ...       | Left _ = case e of λ ()
+    ...       | Right _ = case e of λ where refl → refl
+
+open import Agda.Core.Metatheory.CoreTypingMetatheory using (ctxWk-let)
+open import Agda.Core.Metatheory.PolySubstitution using (wk-poly)
+
+-- Checking a let can succeed even if its body is a bare lambda.
+@0 check-result : ∀ {n} (Γ : Context α) (u : Term α) (a : Type α) →
+  Poly Γ a n → Maybe (C.Checks Γ u a)
 @0 offer : (Γ : Context α) (v : Term α) (a : Type α) → Maybe (A.Offer Γ v a)
+-- Prefer a complete body witness, which can recover extra arrows
+-- introduced by substitution. Otherwise advance the declaration spine.
+@0 spine : (Γ : Context α) (u : Term α) → Maybe (Spine Γ u)
+
 offer Γ v a with simple-offer Γ v a
 ... | Just h = Just h
 ... | Nothing = fallback v a
@@ -209,35 +269,53 @@ offer Γ v a with simple-offer Γ v a
   @0 fallback : (u : Term _) (b : Type _) → Maybe (A.Offer Γ u b)
   fallback u (El s (TPi q x d b)) = do
     Erased refl ← synEqSort s (piSort (typeSort d) (typeSort b))
-    _ , h ← check-body Γ u (pi q d b)
-    Just (function-arg (intro h))
+    _ , p ← family Γ (pi q d b)
+    h ← check-result Γ u (pi q d b) p
+    Just (function-arg (λ _ → h))
   fallback _ _ = Nothing
 
-@0 Spine : Context α → Term α → Set
-Spine Γ u = Σ[ a ∈ Type _ ] Σ[ n ∈ Nat ] Chain Γ u a n
-
-private
-  @0 extend : (v : Term α) → Spine Γ u → Maybe (Spine Γ (TApp u v))
-  extend {Γ = Γ} v (El s (TPi q x a b) , suc n , f) = do
-    h ← offer Γ v a
-    Just (_ , n , A.resume f h)
-  extend _ _ = Nothing
-
-  @0 seed : Found Γ u → Spine Γ u
-  seed (a , n , t) = a , n , λ fl ρ eq →
-    let e , c = synth t fl ρ eq in e , c , initial (shape t)
-
--- Prefer a complete body witness, which can recover extra arrows
--- introduced by substitution. Otherwise advance the declaration spine.
-@0 spine : (Γ : Context α) (u : Term α) → Maybe (Spine Γ u)
 spine Γ u with infer-body Γ u
 ... | Just t = Just (seed t)
+spine Γ TLevel | Nothing = Just (_ , 0 , restart level-code (set-at z))
+spine Γ (TPi q x a b) | Nothing = do
+  _ , h ← family Γ (pi q a b)
+  _ , p ← family Γ (sortType (piSort (typeSort a) (typeSort b)))
+  Just (_ , _ , restart (pi-code h) p)
+spine Γ (TLet x u v) | Nothing = do
+  a , _ , h ← spine Γ u
+  b , _ , k ← spine (CtxLet Γ x u a) v
+  _ , p ← family Γ (substTop (singScope Γ) u b)
+  Just (_ , _ , restart (L.infer-let (exact h) (exact k) (original p)) p)
 spine Γ (TApp u v) | Nothing = do
   f ← spine Γ u
-  extend v f
+  extend v f (offer Γ v)
 spine Γ u | Nothing = do
   (h , _) , _ ← calculation Γ u
   Just (levelType , 0 , λ fl ρ eq → let e , c = h fl ρ eq in e , c , stop level-type)
+
+check-result Γ (TLet x u v) a p = do
+  b , _ , h ← spine Γ u
+  k ← check-result (CtxLet Γ x u b) v (weakenType (subBindDrop subRefl) a)
+    (wk-poly (ctxWk-let Γ u b) p)
+  Just (L.check-let (exact h) k (original p))
+check-result Γ (TLam x v) a p = do
+  _ , h ← check-body Γ (TLam x v) a
+  Just (intro h (original p))
+check-result Γ u a p = do
+  o ← ordinary-head u
+  _ , _ , f ← spine Γ u
+  Just (C.check-at ((λ fl ρ eq → snd (exact f (More {{fl}}) ρ eq)) , factor Γ u o) (original p))
+  where
+  @0 ordinary-head : (v : Term _) → Maybe (Ordinary v)
+  ordinary-head (TVar _) = Just tt
+  ordinary-head (TAnn _ _) = Just tt
+  ordinary-head (TApp _ _) = Just tt
+  ordinary-head TLevel = Just tt
+  ordinary-head (TPi _ _ _ _) = Just tt
+  ordinary-head TLZero = Just tt
+  ordinary-head (TLSuc _) = Just tt
+  ordinary-head (TLMax _ _) = Just tt
+  ordinary-head _ = Nothing
 
 @0 Public : (Γ : Context α) → Term α → Type α → Set
 Public Γ u a = (ρ : TCEnv) → ∀ {d} → runTCM (checkType Γ u a) ρ ≡ Right d → Certified d
@@ -258,9 +336,13 @@ coverage Γ u a with check-body Γ u a
 coverage Γ (TApp u v) a | Nothing = do
   _ , _ , f ← spine Γ (TApp u v)
   target Γ a ((λ fl ρ eq → snd (exact f (More {{fl}}) ρ eq)) , (λ _ _ _ → refl))
-coverage Γ u (El (STyp TLZero) TLevel) | Nothing = do
-  h ← level-check Γ u
-  Just (C.public-check (λ fl ρ eq → fst (h fl ρ eq)))
+coverage Γ u (El (STyp TLZero) TLevel) | Nothing with level-check Γ u
+... | Just h = Just (C.public-check (λ fl ρ eq → fst (h fl ρ eq)))
+... | Nothing = C.public-check <$> check-result Γ u levelType lev
+coverage Γ (TLet x u v) a | Nothing = do
+  _ , p ← family Γ a
+  h ← check-result Γ (TLet x u v) a p
+  Just (C.public-check h)
 coverage _ _ _ | Nothing = Nothing
 
 @0 Inferred : TCEnv → (Γ : Context α) → Term α → Set
