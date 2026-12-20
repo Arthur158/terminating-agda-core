@@ -84,7 +84,7 @@ Every `unquoteDecl ... = install ...` and `unquoteDecl ... = installAll ...` dec
 
 ## 5. Remaining Limitations
 
-- **Universe polymorphism**: `Discover.small` still targets the two-level fragment (`Set` and `Set₁`); universe-polymorphic `Level` binders are out of scope for R04.
+- **Universe polymorphism**: Resolved in R07 — `Discover.translateType`, `UniverseRaw`, `Reflection`, `Visibility`, and `Patterns` now support end-to-end universe-polymorphic discovery, Core checking, transformation pipelines, and installation (see [`docs/reflection-universe-integration.md`](reflection-universe-integration.md)).
 - **Dependent declaration installation**: `Install.declareGroup` rejects groups whose type signatures depend on a function being replaced, and `RPi` terms inside term-level `unquoteWithVis` default to visible binders (types are reconstructed from the original native `R.getType`, not via `unquoteWithVis`).
 - **Parameterized records**: `Discover` continues to restrict discovered records to unparameterized records in `Set`.
 - **Datatype applications**. The executable `splitData` recurses over arbitrary parameter counts. The example lemmas cover zero, one and two parameters. `SupportedTerm` excludes `RData` at every arity. It includes `RDataCon` with arbitrary parameter counts and supported fields.

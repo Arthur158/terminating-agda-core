@@ -72,9 +72,9 @@ Probing actual native declarations via `Agda.Builtin.Reflection.getType`, `getDe
 - **Term-level body quotation**: R05 focuses on universe-polymorphic level, sort, and type quotation/translation/reconstruction; automatic discovery of universe-polymorphic function bodies and datatype declarations is left to integration with `Discover.agda` (see Section 5).
 - **`SSet` / strict sorts**: Not yet included in `USort` (can be added directly alongside `uSet`/`uProp`).
 
-## 5. Future integration with automatic discovery
+## 5. Integration with automatic discovery (Completed in R07)
 
-R04 and R05 coexist as separate entry points. The following steps are proposed work. Each needs its own checks for quotation, scope and native installation.
+The steps below have been implemented and verified in R07 (see [`docs/reflection-universe-integration.md`](reflection-universe-integration.md)): `Reflection.agda`, `Visibility.agda`, `Patterns.agda`, `UniverseRaw.agda`, and `Discover.agda` now handle universe-polymorphic functions and datatypes end-to-end, with mechanized compatibility, round-trip, and datatype sort-instantiation proofs in [`UniverseFidelity.agda`](../src/Agda/Core/Reflection/UniverseFidelity.agda) and 26 positive / 16 negative audits in [`UniverseIntegrationAudit.agda`](../src/Agda/Core/Reflection/UniverseIntegrationAudit.agda).
 
 1. **`src/Agda/Core/Reflection/Visibility.agda` (R04)**: Map `Universe.Syntax.Vis` (`uVis`/`uHid`) directly to R04's `Vis` (`vis`/`hid`) — they are isomorphic 2-constructor enums.
 2. **`src/Agda/Core/Reflection.agda`**: Recognize `Agda.Primitive.Level`, `lzero`, `lsuc`, and `_⊔_` in `QuoteWith.reflectTerm` (delegating to `RLevel`, `RLZero`, `RLSuc`, `RLMax`) and add `RLevel`/`RLZero`/`RLSuc`/`RLMax` cases to `unquoteRawTerm` / `unquoteWithVis` (delegating to `Reconstruction.reconstructLevel`).
