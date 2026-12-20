@@ -244,6 +244,14 @@ For a fixed positive path length, `Blocks.Tracked.accessible` also permits indiv
 
 [ComputedFieldAudit](../src/Agda/Core/Metatheory/ComputedFieldAudit.agda) transports evidence through a let and through a case with two possibly different height functions. The production type checker accepts both examples at selector 2. Selecting the constant field yields 0 in one recursive transition. Selecting the let-bound grow function yields 2 in three. The constant field descends strictly yet cannot satisfy the identity height specification.
 
+### Field evidence search
+
+[FieldSearch](../src/Agda/Core/Metatheory/FieldSearch.agda) takes a primitive recognizer and a way to transport its evidence backwards through evaluation equivalence. Given a closed Core term, it removes annotations, substitutes lets, evaluates function heads to contract applications and selects case bodies by constructor lookup. Every step carries a proof in both evaluation directions. At fixed head evaluation fuel, success is equivalent to reaching a recognized term within the wrapper budget. Increasing that budget preserves the returned evidence. This completeness statement is relative to the supported steps and primitives.
+
+[TreeFieldSearch](../src/Agda/Core/Metatheory/TreeFieldSearch.agda) recognizes grow and functions whose bodies are a finite prefix of step constructors over leaf or grow applied to the bound variable. For any argument, every successful body evaluation exposes leaf or step. For numeral inputs the proof also constructs the whole chain. With k steps the inferred height is k or k + n, respectively. Evaluation determinism implies pointwise agreement of any two successful height certificates.
+
+[FieldSearchAudit](../src/Agda/Core/Metatheory/FieldSearchAudit.agda) checks nested branch choices producing 0 and 7 on input 7. A branch adding two steps to grow gives 5 on input 3. The audit also covers an annotated identity application, a renamed binder, both search budgets, and an ill-typed dead branch. A valid function ignoring its input and returning grow applied to 1 remains outside the body grammar.
+
 ### Accessibility for arbitrary graph paths
 
 [GraphTermination](../src/Agda/Core/Metatheory/GraphTermination.agda) proves `Certified.accessible` and `Certified.no-run`. Let a finite graph have correctly sized rows, pass `isClosedGraph` and pass `isTerminatingGraph`. Assign each operational state a function name and a vector over a well-founded size domain. If every transition satisfies some graph edge between the corresponding names, every state is accessible. There is no prescribed coordinate or bound on the number of steps between decreases of a particular argument.
@@ -710,6 +718,9 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `SpineAudit.agda` | 115 | Checked branch, argument order and fallback regressions |
 | `ClosedTraceAudit.agda` | 82 | Accessibility and exact execution by recursion on closed observation targets |
 | `SignatureTerminationAudit.agda` | 195 | Branching example using the graph stored in the full certificate |
+| `FieldSearch.agda` | 102 | Proof-producing exposure, depth stability and bounded route characterization |
+| `TreeFieldSearch.agda` | 119 | Lambda body analysis, checked certification and height agreement |
+| `FieldSearchAudit.agda` | 105 | Nested selections, shifted heights and negative controls |
 | `FieldObservations.agda` | 55 | Rank observations under pending arguments |
 | `TreeFieldAudit.agda` | 107 | Finite chain witnesses and open call measurements |
 | `FieldExecution.agda` | 95 | Field selection, accessibility and exact path length |
