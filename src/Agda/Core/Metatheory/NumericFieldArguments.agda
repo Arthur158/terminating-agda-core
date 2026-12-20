@@ -38,6 +38,11 @@ opaque
     let (_ , e , w) = grow-rank q in
     _ , EvCAppBeta (EvCDefSome refl EvCLam) (EvCCaseBranch p refl EvCDataCon) , step e w
 
-@0 instantiate : ∀ {@0 x} {a : Term (mempty ▸ x)} → N.Expr a → ∀ n →
-  N.Value (substTerm (SNil ▹ x ↦ T.numeral n) a)
-instantiate {x} {a} p n = N.close _ (N.extend {θ = SNil} {x = x} N.empty (n , literal n)) a p
+module WithCalls (@0 table : N.Table) where
+  module SyntaxOf = N.WithCalls table
+
+  @0 instantiate : ∀ {@0 x} {a : Term (mempty ▸ x)} → SyntaxOf.Expr a → ∀ n →
+    N.Value (substTerm (SNil ▹ x ↦ T.numeral n) a)
+  instantiate {x} {a} p n = SyntaxOf.close _ (N.extend {θ = SNil} {x = x} N.empty (n , literal n)) a p
+
+open WithCalls (λ _ → Nothing) public
