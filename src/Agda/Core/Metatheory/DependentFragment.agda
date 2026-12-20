@@ -21,9 +21,13 @@ import Agda.Core.Metatheory.InferencePrincipality as P
 import Agda.Core.Metatheory.CrossFuelAgreement as X
 open import Agda.Core.Metatheory.CheckerAgreement using (NonLet; conversion)
 
+import Agda.Core.Metatheory.ConstructorCompleteness as C
+import Agda.Core.Metatheory.EliminationCompleteness as E
+
 module Agda.Core.Metatheory.DependentFragment
   {{@0 globals : Globals}} {{@0 sig : Signature}} where
 
+private open module @0 G = Globals globals
 private variable
   @0 α : Scope Name
   @0 Γ : Context α
@@ -34,6 +38,11 @@ private variable
 -- The two judgments describe the different paths taken for a let.
 data Synth : ∀ {@0 α} → Context α → Term α → Type α → Set
 data Check : ∀ {@0 α} → Context α → Term α → Type α → Set
+
+data Args : ∀ {@0 α r} → Context α → TermS α r → Telescope α r → Set
+data Arms {α : Scope Name} (Γ : Context α) {d : NameData} (ps : TermS α (dataParScope d))
+  (ix : TermS α (dataIxScope d)) (u : Term α) {x : Name} (rt : Type (α ◂▸ dataIxScope d ▸ x))
+  : ∀ {@0 cs : RScope (NameDataCon d)} → Branches α d cs → Set
 
 @0 Form : Context α → Type α → Set
 Form Γ a = Check Γ (unType a) (sortType (typeSort a))
@@ -58,6 +67,29 @@ data Synth where
     Synth Γ u a → Form Γ a → Synth (CtxLet Γ x u a) v b → Form (CtxLet Γ x u a) b →
     Synth Γ (TLet x u v) (substTop (singScope Γ) u b)
 
+  family : ∀ {Γ : Context α} {d : NameData} {ps ix} →
+    (let dt = sigData sig d) →
+    Args Γ ps (instDataParTel dt) → Args Γ ix (instDataIxTel dt ps) →
+    Synth Γ (TData d ps ix) (sortType (instDataSort dt ps))
+  record-type : ∀ {Γ : Context α} {r : NameRec} {ps} →
+    Args Γ ps (instRecParTel (sigRecs sig r)) →
+    Synth Γ (TRec r ps) (sortType (instRecSort (sigRecs sig r) ps))
+  project : ∀ {Γ : Context α} {r : NameRec} {u s t ps} {f : NameProj r} →
+    Synth Γ u (El s t) → ReducesTo Γ t (TRec r ps) →
+    Check Γ (TRec r ps) (sortType s) →
+    propProjOk s (typeSort (E.field-type Γ u ps f)) ≡ True →
+    Synth Γ (TProj u f) (E.field-type Γ u ps f)
+  split : ∀ {Γ : Context α} {x : Name} {d : NameData} {u s t ps ix}
+    {bs : Branches α d (AllNameCon d)} {rt : Type (α ◂▸ dataIxScope d ▸ x)} →
+    (let dt = sigData sig d
+         ds = instDataSort dt ps) →
+    Synth Γ u (El s t) → ReducesTo Γ t (TData d ps ix) →
+    propElimOk ds (typeSort rt) bs ≡ True →
+    Check Γ (TData d ps ix) (sortType ds) → SortPath Γ s ds →
+    Form (caseMotiveCtx Γ d dt (sing (dataIxScope d)) ps x) rt →
+    Arms Γ ps ix u rt bs →
+    Synth Γ (TCase d (sing (dataIxScope d)) u bs rt) (caseReturnType Γ u ix rt)
+
 data Check where
   via : Ordinary u → Synth Γ u a → Fragment Γ a b → Check Γ u b
   lam : ∀ {Γ : Context α} {x y : Name} {s t q a} {b : Type (α ▸ y)}
@@ -72,9 +104,47 @@ data Check where
     Fragment Γ (substTop (singScope Γ) u (weakenType (subBindDrop {y = x} subRefl) b)) b →
     Check Γ (TLet x u v) b
 
+  construct : ∀ {Γ : Context α} {d : NameData} {c : NameDataCon d} {us s t ps ix} →
+    (let dt = sigData sig d
+         con = sigCons sig d c) →
+    ReducesTo Γ t (TData d ps ix) →
+    Args Γ ps (instDataParTel dt) → Args Γ us (instConIndTel con ps) →
+    Fragment Γ (dataConstructorType dt con ps us) (El s t) →
+    Check Γ (TDataCon c us) (El s t)
+  build-record : ∀ {Γ : Context α} {d : NameRec} {us s t ps} →
+    (let dt = sigRecs sig d) →
+    ReducesTo Γ t (TRec d ps) →
+    Args Γ ps (instRecParTel dt) → Args Γ us (instRecConArgTel dt ps) →
+    Fragment Γ (recordConstructorType dt ps) (El s t) →
+    Check Γ (TRecCon d us) (El s t)
+
+data Args where
+  nil : Args Γ TSNil EmptyTel
+  cons : ∀ {@0 r} {Γ : Context α} {x q a u} {us : TermS α r} {tel : Telescope (α ▸ x) r} →
+    Check Γ u a → Args Γ us (substTelescope (idSubst (singScope Γ) ▹ x ↦ u) tel) →
+    Args Γ (TSCons {x = x} u us) (ExtendTel q x a tel)
+
+-- These cases use the reduced scrutinee directly, bypassing unification.
+data Arms {α} Γ {d} ps ix u {x} rt where
+  done : Arms Γ ps ix u rt BsNil
+  selected : ∀ {cs} {c : NameDataCon d} {args} {rhs : Term (α ◂▸ dataFieldScope c)}
+    {bs : Branches α d cs} →
+    ReducesTo Γ u (TDataCon c args) →
+    Check Γ (subst (extSubst (idSubst (singScope Γ)) args) rhs) (caseReturnType Γ u ix rt) →
+    Arms Γ ps ix u rt bs →
+    Arms Γ ps ix u rt (BsCons (BBranch (sing c) (sing (dataFieldScope c)) rhs) bs)
+  excluded : ∀ {cs} {c k : NameDataCon d} {args} {bs : Branches α d cs} →
+    ReducesTo Γ u (TDataCon k args) → (k ≡ c → ⊥) → Arms Γ ps ix u rt bs →
+    Arms Γ ps ix u rt (BsCons (BAbsurd (sing c) (sing (dataFieldScope c))) bs)
+
 module @0 Solve (rs : Singleton sig) where
   @0 syn : Synth Γ u a → D.Infers rs Γ u a
   @0 chk : Check Γ u a → D.Checks rs Γ u a
+  @0 args : ∀ {@0 r} {Γ : Context α} {us : TermS α r} {tel} →
+    Args Γ us tel → C.Spine rs Γ us tel
+  @0 arms : ∀ {Γ : Context α} {d : NameData} {cs x ps ix u}
+    {rt : Type (α ◂▸ dataIxScope d ▸ x)} {bs : Branches α d cs} →
+    Arms Γ ps ix u rt bs → E.BranchesOK rs Γ bs ps ix u rt
   syn (certified g d p t h) = D.seed g d p t h
   syn {Γ = Γ} var = inferTypeF-complete-gen Γ TyTVar tt
   syn {Γ = Γ} level = inferTypeF-complete-gen Γ TyLevel tt
@@ -85,9 +155,21 @@ module @0 Solve (rs : Singleton sig) where
   syn (ann w t) = D.annotate (chk w) (chk t)
   syn (app f red w t) = D.application (syn f) red (chk w) (chk t)
   syn (let-infer t w d z) = D.binding (syn t) (chk w) (syn d) (chk z)
+  syn (family p i) = C.family (args p) (args i)
+  syn (record-type p) = C.record-type (args p)
+  syn (project t r w p) = E.projection (syn t) r (chk w) p
+  syn (split t r p w s m b) = E.eliminate (syn t) r p (chk w) s (chk m) (arms b)
   chk (via p d c) = D.check-at p (syn d) c
   chk (lam r w z d p) = D.abstraction r (chk w) (chk z) (chk d) p
   chk (let-at t w d c) = D.check-binding (syn t) (chk w) (chk d) c
+
+  chk (construct r p f c) = C.construct r (args p) (args f) c
+  chk (build-record r p f c) = C.build-record r (args p) (args f) c
+  args nil = C.nil
+  args (cons t ts) = C.cons (chk t) (args ts)
+  arms done = E.Split.empty
+  arms (selected r t bs) = E.Split.cons (E.Split.selected r (chk t)) (arms bs)
+  arms (excluded r neq bs) = E.Split.cons (E.Split.excluded r neq) (arms bs)
 
   @0 inference : Synth Γ u a → Form Γ a →
     Σ[ n ∈ Fuel ] (∀ i → n ≤F i → Σ[ d ∈ (Γ ⊢ u ∶ a) ]
@@ -96,6 +178,19 @@ module @0 Solve (rs : Singleton sig) where
 
   @0 checking : Check Γ u a → Form Γ a → EventuallyOk rs (λ _ → checkType Γ u a)
   checking d w = D.check (chk d) (chk w)
+
+  @0 Runs : Context α → Term α → Type α → Set
+  Runs Γ u a = Σ[ n ∈ Fuel ] (∀ i j → n ≤F i → n ≤F j →
+    (Σ[ d ∈ (Γ ⊢ u ∶ a) ]
+      runTCM (inferType Γ u) (MkTCEnv rs i) ≡ Right (a , d)) ×
+    TCMOk (MkTCEnv rs j) (checkType Γ u a))
+
+  @0 both : Synth Γ u a → Check Γ u a → Form Γ a → Runs Γ u a
+  both p q w =
+    let n , h = inference p w
+        m , g = checking q w
+    in maxFuel n m , λ i j l r →
+      h i (fLe-trans (fLe-maxL n m) l) , g j (fLe-trans (fLe-maxR n m) r)
 
 -- Soundness needs only a single budget selected by the proof.
 @0 principal : Synth Γ u a → Σ[ d ∈ (Γ ⊢ u ∶ a) ] P.Principal d
