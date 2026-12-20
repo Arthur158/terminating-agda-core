@@ -17,6 +17,7 @@ open import Agda.Core.Metatheory.CoreSyntaxAlgebra using (substType-comp)
 open import Agda.Core.Metatheory.CoreSubjectReduction using (substType-SNil-id)
 open import Agda.Core.Metatheory.ErasureCorrectness using (EvalC)
 open import Agda.Core.Metatheory.SpineReplay using (Same; compose; equal; open-case)
+import Agda.Core.Metatheory.FoldUpdate as U
 import Agda.Core.Metatheory.CheckedReduction as SR
 import Agda.Core.Metatheory.SignatureTermination as ST
 import Agda.Core.Metatheory.RecursivePreservation as RP
@@ -410,3 +411,70 @@ module Checked {{@0 sig : Signature}} (fl : Fuel) (s : SC.Scoped.WfFullSignature
 
       @0 run : Maybe Result
       run = inspect (getType sig f) (getBody sig f)
+
+  -- The only external choices are the element type and what a caller
+  -- can establish about each head. The update comes from the body.
+  module Synthesis (H : Type ε) (E : Term ε → Set)
+      (@0 typed : ∀ {m} → E m → CtxEmpty ⊢ m ∶ H)
+      (@0 selected : Maybe (∀ {m} → E m → SR.Preserved m H)) where
+    module @0 Parser = Auto (Term U.γ) U.apply
+    @0 select : (A : Type ε) → Maybe (∀ {m} → E m → SR.Preserved m A)
+    select A = do
+      Erased refl ← same-type A H
+      selected
+
+    module @0 Update (A : Type ε) = U.Check.Evidence A H E typed (select A)
+
+    record Certificate : Set where
+      constructor certified
+      field
+        parsed : Parser.Result
+        advance : Update.Keeps (Parser.Result.A parsed) (Parser.Result.operation parsed)
+
+      @0 scheme : Scheme
+      scheme = Parser.Result.build parsed E (U.stable (Parser.Result.operation parsed)) advance
+
+    @0 complete : Parser.Result → Maybe Certificate
+    complete p =
+      finish p (Update.compile (Parser.Result.A p) (Parser.Result.operation p))
+      where
+      @0 finish : (p : Parser.Result) → Maybe (Update.Keeps (Parser.Result.A p) (Parser.Result.operation p)) → Maybe Certificate
+      finish p Nothing = Nothing
+      finish p (Just h) = Just (certified p h)
+
+    @0 infer : Maybe Certificate
+    infer = Parser.Scan.run U.read >>= complete
+
+  -- Choose a sufficient head predicate from the actual constructor
+  -- telescope. Try typing alone before asking for head evaluation.
+  module Automatic where
+    module @0 Parser = Auto (Term U.γ) U.apply
+    module @0 Weak (H : Type ε) = Synthesis H (λ m → CtxEmpty ⊢ m ∶ H) (λ p → p) Nothing
+    module @0 Strong (H : Type ε) = Synthesis H (λ m → SR.Preserved m H)
+      SR.Preserved.original (Just (λ p → p))
+
+    data Result : Set where
+      typing-only : ∀ H → Weak.Certificate H → Result
+      evaluated : ∀ H → Strong.Certificate H → Result
+
+    @0 scheme : Result → Scheme
+    scheme (typing-only H p) = Weak.Certificate.scheme H p
+    scheme (evaluated H p) = Strong.Certificate.scheme H p
+
+    @0 first : ∀ {@0 r} → Telescope ε r → Maybe (Type ε)
+    first EmptyTel = Nothing
+    first (ExtendTel _ _ a _) = Just a
+
+    @0 choose : (H : Type ε) → Parser.Result → Maybe Result
+    choose H p with Weak.complete H p
+    ... | Just q = Just (typing-only H q)
+    ... | Nothing = evaluated H <$> Strong.complete H p
+
+    @0 infer : Maybe Result
+    infer = do
+      p ← Parser.Scan.run U.read
+      let d = Parser.Result.d p
+          c = Parser.Result.cons p
+      pars ← read-empty (dataParScope d)
+      H ← first (instConIndTel (sigCons sig d c) (EmptyLayout.us pars))
+      choose H p
