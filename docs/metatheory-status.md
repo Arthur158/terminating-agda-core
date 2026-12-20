@@ -264,9 +264,17 @@ For every expression a in that grammar and every k, `covers` proves that recogni
 
 [CertifiedNumericCalls](../src/Agda/Core/Metatheory/CertifiedNumericCalls.agda) checks a separate signature containing recursive double and identity. The proof registers double by induction on finite input evidence. For every n, the recognized expression double(suc(double(n))) has depth 4n + 2. At 3 it gives 14. The empty table rejects the same expression. The populated table also rejects double(identity(3)) even though it typechecks.
 
-[DeriveCallTable](../src/Agda/Core/Metatheory/DeriveCallTable.agda) reads a stored lambda and checks its body against the previous table. If the check succeeds, closing the body with any finite input and replaying definition unfolding and beta reduction supplies the new entry. Every round preserves the previous entries. One round recovers identity, so double(identity(3)) now computes 6. Starting from an empty table, two rounds still leave recursive double unavailable. It needs the independent induction proof.
+[DeriveCallTable](../src/Agda/Core/Metatheory/DeriveCallTable.agda) reads a stored lambda and checks its body against the previous table. If the check succeeds, closing the body with any finite input and replaying definition unfolding and beta reduction supplies the new entry. Every round preserves the previous entries. One round recovers identity, so double(identity(3)) now computes 6. Starting from an empty table, two rounds still leave recursive double unavailable. Staging alone needs a seed for this cycle. The graph-based construction below removes that requirement for supported signatures.
 
 The tree field recognizer takes an optional table for its own signature. The branching fixture retains its original definitions and empty table. The arithmetic example exercises the common finite-expression machinery separately. Turning arbitrary successful signature checks into table entries remains open.
+
+### Recursive table synthesis
+
+[RecursiveCallTable](../src/Agda/Core/Metatheory/RecursiveCallTable.agda) starts with a successful raw signature check and runs the existing whole-program result recognizer. The resulting totality proof recurses using accessibility from the checked size-change graph. For a selected datatype D, an entry is available when the stored body has one argument and both the domain and result tags are D. A failed whole-program or datatype check returns no table. A missing entry in a successful table means the individual definition failed the interface checks.
+
+[HomogeneousShapes](../src/Agda/Core/Metatheory/HomogeneousShapes.agda) checks all constructor telescopes of D. Every field must carry the same datatype tag D. This permits translating a finite input tree into the field-by-field evidence required by the result theorem, then translating its output back. Both translations preserve depth exactly. [HomogeneousShapeAudit](../src/Agda/Core/Metatheory/HomogeneousShapeAudit.agda) accepts unary naturals and rejects the branching tree because its limit constructor stores a function.
+
+[RecursiveCallAudit](../src/Agda/Core/Metatheory/RecursiveCallAudit.agda) checks the combined derivation on the arithmetic signature and constructs the table from its two computed witnesses. The new table recognizes both double(suc(double(n))) and double(identity(3)). The independent induction proof is used only afterwards to establish the first result's depth of 4n + 2 via table agreement. Changing the recursive call to use the whole input leaves the successor branch well scoped but causes the production termination checker to reject the cycle.
 
 ### Accessibility for arbitrary graph paths
 
@@ -684,7 +692,11 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `FiniteCalls.agda` | 49 | Derive direct call support from a finite-data frame |
 | `DeriveCallTable.agda` | 49 | Staged synthesis from unary lambda bodies and retention of earlier entries |
 | `CallTableExtension.agda` | 59 | Recognition under table extension and depth agreement |
-| `CertifiedNumericCalls.agda` | 148 | Checked recursive doubling, nested calls and missing entries |
+| `HomogeneousShapes.agda` | 76 | Constructor field checks and depth-preserving shape conversions |
+| `HomogeneousShapeAudit.agda` | 26 | Unary naturals and a negative function-field example |
+| `RecursiveCallTable.agda` | 56 | Unary table synthesis from graph-based result certificates |
+| `RecursiveCallAudit.agda` | 90 | Unseeded recursive recognition, independent agreement and rejected cycle |
+| `CertifiedNumericCalls.agda` | 154 | Checked recursive doubling, nested calls and missing entries |
 | `FiniteCases.agda` | 256 | Homogeneous case expressions, branch lookup and finite substitutions |
 | `UnaryTermination.agda` | 288 | Shared body traversal and unary group certification |
 | `BinaryTermination.agda` | 162 | Binary group certification using both argument heights |
