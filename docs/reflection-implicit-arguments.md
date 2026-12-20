@@ -85,7 +85,7 @@ Every `unquoteDecl ... = install ...` and `unquoteDecl ... = installAll ...` dec
 ## 5. Remaining Limitations
 
 - **Universe polymorphism**: `Discover.small` still targets the two-level fragment (`Set` and `Set₁`); universe-polymorphic `Level` binders are out of scope for R04.
-- **Dependent declaration installation**: `Install.declareGroup` rejects groups whose type signatures depend on a function being replaced, and `RPi` terms inside term-level `unquoteWithVis` default to visible binders (types are reconstructed from the original native `R.getType`, not via `unquoteWithVis`).
+- **Dependent declaration installation**: `Install.declareGroup` rejects groups whose type signatures depend on a function being replaced. Term-level `RPi` reconstruction now preserves binder visibility when unquoted against `vPi v domVt codVt` (see [`docs/reflection-dependent-fidelity.md`](reflection-dependent-fidelity.md)), while `vAtom` preserves backward-compatible visible defaults; non-`Set₀` `RPi` sorts remain outside `QuoteWith.reflectTerm`.
 - **Parameterized records**: `Discover` continues to restrict discovered records to unparameterized records in `Set`.
-- **Datatype applications**. The executable `splitData` recurses over arbitrary parameter counts. The example lemmas cover zero, one and two parameters. `SupportedTerm` excludes `RData` at every arity. It includes `RDataCon` with arbitrary parameter counts and supported fields.
+- **Datatype applications**: Resolved in R06 — [`VisibilityFidelity.agda`](../src/Agda/Core/Reflection/VisibilityFidelity.agda) now proves `splitData-append`, `splitData-short`, `splitData-reconstruct`, and `splitData-unique` for arbitrary parameter and index counts, and extends `SupportedTerm` and `unquoteWithVis-roundtrip` to arbitrary `RData` applications (see [`docs/reflection-dependent-fidelity.md`](reflection-dependent-fidelity.md)).
 - **Instance and irrelevant arguments**: remain explicitly rejected rather than translated.
