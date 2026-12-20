@@ -401,7 +401,24 @@ The erased Agda wrappers `infer` and `check` use the original public checker wit
 
 [PolyRecognitionComplete](../src/Agda/Core/Metatheory/PolyRecognitionComplete.agda) proves recognition for all `Expr`, `Poly` and `Code` witnesses. For a `Body` witness, `Ready` excludes a bare lambda in function position anywhere in the body. Under this condition `check-complete` proves that projecting out the additional evidence gives exactly the original checker result. For `infer-complete` the term itself must also have a synthesizable head. These statements hold for every checker environment. They establish completeness relative to this grammar, which requires exact binder names, quantities and stored sorts.
 
-The [audit](../src/Agda/Core/Metatheory/PolyRecognitionAudit.agda) automatically certifies polymorphic application, composition, higher-rank specialization, a returned function applied again, an open function variable and an annotated lambda in function position. It distinguishes fuel exhaustion from a recognition miss. A let-computed level is accepted by the checker but lies outside the grammar. The runtime checker is unchanged.
+The [audit](../src/Agda/Core/Metatheory/PolyRecognitionAudit.agda) automatically certifies polymorphic application, composition, higher-rank specialization, a returned function applied again, an open function variable and an annotated lambda in function position. It distinguishes fuel exhaustion from a recognition miss. A let-computed level falls outside the body grammar and now succeeds through the application fallback. The runtime checker is unchanged.
+
+### Computed levels in polymorphic calls
+
+Let `k = let i = 0 in i`. The two complete calls below illustrate how the public wrappers in [PolyRecognition](../src/Agda/Core/Metatheory/PolyRecognition.agda) now handle computed levels.
+
+```
+id k       Level   0       : Level
+id (suc k) (Set k) Level   : Set k
+```
+
+The first call stores k as the level of the result type Level. The second infers Set k and also checks against Set 0. Both preserve the original syntax in inference. The checker supplies the conversions.
+
+When structural recognition misses an application, `spine` looks for a recognized prefix with a remaining parameter. [PolyComputedArguments](../src/Agda/Core/Metatheory/PolyComputedArguments.agda) uses its residual to establish the domain and recover the function sort. It transports the checker conversion through context weakening. Level and universe codes get separate formation proofs. A public target at a finite universe can use the checker's independent validation of its stored level and type code.
+
+[PolyRecognitionComplete.level-complete](../src/Agda/Core/Metatheory/PolyRecognitionComplete.agda) covers a ready, synthesizable body whose next domain is Level, in a simple context with an argument in the simple fragment. Removing the recursive certificate recovers the exact public inference result for every environment, including failures. The more general `extend-hit` proves that recognition continues whenever a prior spine has a remaining Pi and the argument recognizer succeeds.
+
+The [audit](../src/Agda/Core/Metatheory/PolyComputedAudit.agda) checks exact inferred types, conversion, a beta redex, shadowing, invalid inputs, wrong targets and fuel exhaustion. It also checks a limit. With a polymorphic function variable in the context, applying that variable to a let-computed level succeeds in the core checker but misses the simple-context fallback. This is a coverage gap. No executable checker rule changed.
 
 ### Universe levels in explicit annotations
 
@@ -1256,9 +1273,11 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `PolyHigherRank.agda` | 52 | Specialization of a polymorphic function argument |
 | `PolyAuditSupport.agda` | 35 | Shared witnesses for concrete successful runs |
 | `PolyApplyAudit.agda` | 107 | Application, composition and higher-rank regression checks |
-| `PolyRecognition.agda` | 170 | Bidirectional body recognition and certified public results |
-| `PolyRecognitionComplete.agda` | 138 | Recognition completeness and preservation of checker output |
-| `PolyRecognitionAudit.agda` | 93 | Automatic certificates, annotation boundaries and misses |
+| `PolyComputedArguments.agda` | 156 | Converted arguments, residual advancement and computed targets |
+| `PolyComputedAudit.agda` | 106 | Computed calls, retained levels, rejections and a context limit |
+| `PolyRecognition.agda` | 266 | Bidirectional body recognition and certified public results |
+| `PolyRecognitionComplete.agda` | 166 | Recognition completeness and preservation of checker output |
+| `PolyRecognitionAudit.agda` | 96 | Automatic certificates, annotation boundaries and misses |
 | `PolyCheckingAudit.agda` | 105 | Open, computed, higher-order and rejected calls |
 | `TypeSchemes.agda` | 115 | Formation and lifted substitution for Set 0 variables |
 | `SchemeChecking.agda` | 119 | Certified type and value applications |
