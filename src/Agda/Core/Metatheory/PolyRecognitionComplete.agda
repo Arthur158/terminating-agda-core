@@ -136,3 +136,31 @@ infer-complete {Γ = Γ} {u} ρ t h r rewrite infer-exact ρ Γ u | snd (synthes
 @0 check-complete : (ρ : TCEnv) (t : Body Γ u a n) → Ready t →
   project (check ρ Γ u a) ≡ Just (runTCM (checkType Γ u a) ρ)
 check-complete {Γ = Γ} {u} {a} ρ t r rewrite check-exact ρ Γ u a | snd (checking t r) = refl
+
+import Agda.Core.Metatheory.SimpleFormation as F
+import Agda.Core.Metatheory.SimpleRecognition as S
+open import Agda.Core.Metatheory.PolyChecking using (Chain)
+
+-- Extend any previously recognized spine. The preferred body route
+-- might also succeed, so the two paths need not return the same proof.
+@0 extend-hit : ∀ {Γ : Context α} {x q s u v a n} {b : Type (α ▸ x)}
+  {f : Chain Γ u (El s (TPi q x a b)) (suc n)} →
+  spine Γ u ≡ Just (_ , suc n , f) → Hit (offer Γ v a) → Hit (spine Γ (TApp u v))
+extend-hit {Γ = Γ} {u = u} {v} e h with infer-body Γ (TApp u v)
+... | Just _ = _ , refl
+... | Nothing rewrite e | snd h = _ , refl
+
+@0 level-hit : F.Local Γ → F.Fragment v → Hit (offer Γ v levelType)
+level-hit g p rewrite S.context-ok g | S.term-ok p = _ , refl
+
+@0 level-complete : ∀ {Γ : Context α} {x q u v n} {b : Type (α ▸ x)} →
+  (ρ : TCEnv) (t : Body Γ u (pi q levelType b) (suc n)) →
+  CanInfer u → Ready t → F.Local Γ → F.Fragment v →
+  project (infer ρ Γ (TApp u v)) ≡ Just (runTCM (inferType Γ (TApp u v)) ρ)
+level-complete {Γ = Γ} {u = u} {v} ρ t h r g p
+  = trans (infer-exact ρ Γ (TApp u v)) (cong (λ m → runTCM (inferType Γ (TApp u v)) ρ <$ m) (snd hit))
+  where
+  @0 hit : Hit (spine Γ (TApp u v))
+  hit with infer-body Γ (TApp u v)
+  ... | Just _ = _ , refl
+  ... | Nothing rewrite snd (function (synthesis t h r)) | snd (level-hit g p) = _ , refl

@@ -73,8 +73,11 @@ opaque
   @0 raw-ok : ok (runTCM (inferType CtxEmpty computed) ρ)
   raw-ok = tt
 
-  @0 outside : infer ρ CtxEmpty computed ≡ Nothing
-  outside = refl
+  @0 outside-body : infer-body CtxEmpty computed ≡ Nothing
+  outside-body = refl
+
+  @0 automatic : Inferred ρ CtxEmpty computed
+  automatic = obtain (infer ρ CtxEmpty computed) tt
 
   -- This check compares complete Pi types, including the inner binder.
   @0 open-Γ : Context (mempty ▸ "f")

@@ -131,6 +131,102 @@ check-body Γ u a = do
 open import Agda.Core.Metatheory.CheckPath using (Accepted)
 open import Agda.Core.Metatheory.SimpleRecognition using (project)
 
+import Agda.Core.Metatheory.SimpleRecognition as S
+import Agda.Core.Metatheory.PolyComputedArguments as A
+open import Agda.Core.Metatheory.PolyFamilies using (initial)
+open import Agda.Core.Metatheory.TypeSchemes using (pi)
+open import Agda.Core.Metatheory.CheckerAgreement using (Ordinary)
+
+-- Recognition supplies the argument grammar. The actual conversion and
+-- formation proofs are taken from the successful worker and its residual.
+private
+  @0 plain : (v : Term α) → Maybe (Ordinary v × A.Plain v)
+  plain (TVar _) = Just (tt , λ _ _ → refl)
+  plain (TDef _) = Just (tt , λ _ _ → refl)
+  plain (TApp _ _) = Just (tt , λ _ _ → refl)
+  plain (TPi _ _ _ _) = Just (tt , λ _ _ → refl)
+  plain TLZero = Just (tt , λ _ _ → refl)
+  plain (TLSuc _) = Just (tt , λ _ _ → refl)
+  plain (TLMax _ _) = Just (tt , λ _ _ → refl)
+  plain (TPrimTy _) = Just (tt , λ _ _ → refl)
+  plain (TLit _) = Just (tt , λ _ _ → refl)
+  plain (TAnn _ _) = Just (tt , λ _ _ → refl)
+  plain _ = Nothing
+
+  @0 simple-offer : (Γ : Context α) (v : Term α) (a : Type α) → Maybe (A.Offer Γ v a)
+  simple-offer Γ v (El (STyp TLZero) TLevel) = do
+    g ← S.context Γ
+    p ← S.term v
+    Just (λ _ → level-arg g p)
+  simple-offer Γ TLevel a = Just A.offer-level
+  simple-offer Γ (TSort (STyp l)) a = do
+    g ← S.context Γ
+    p ← S.term l
+    Just (A.offer-set g p)
+  simple-offer Γ v a = do
+    o , h ← plain v
+    g ← S.context Γ
+    p ← S.term v
+    Just (A.ordinary g p o h)
+
+@0 offer : (Γ : Context α) (v : Term α) (a : Type α) → Maybe (A.Offer Γ v a)
+offer Γ v a with simple-offer Γ v a
+... | Just h = Just h
+... | Nothing = fallback v a
+  where
+  @0 fallback : (u : Term _) (b : Type _) → Maybe (A.Offer Γ u b)
+  fallback u (El s (TPi q x d b)) = do
+    Erased refl ← synEqSort s (piSort (typeSort d) (typeSort b))
+    _ , h ← check-body Γ u (pi q d b)
+    Just (function-arg (intro h))
+  fallback _ _ = Nothing
+
+@0 Spine : Context α → Term α → Set
+Spine Γ u = Σ[ a ∈ Type _ ] Σ[ n ∈ Nat ] Chain Γ u a n
+
+private
+  @0 extend : (v : Term α) → Spine Γ u → Maybe (Spine Γ (TApp u v))
+  extend {Γ = Γ} v (El s (TPi q x a b) , suc n , f) = do
+    h ← offer Γ v a
+    Just (_ , n , A.resume f h)
+  extend _ _ = Nothing
+
+  @0 seed : Found Γ u → Spine Γ u
+  seed (a , n , t) = a , n , λ fl ρ eq →
+    let e , c = synth t fl ρ eq in e , c , initial (shape t)
+
+-- Prefer a complete body witness, which can recover extra arrows
+-- introduced by substitution. Otherwise advance the declaration spine.
+@0 spine : (Γ : Context α) (u : Term α) → Maybe (Spine Γ u)
+spine Γ u with infer-body Γ u
+... | Just t = Just (seed t)
+spine Γ (TApp u v) | Nothing = do
+  f ← spine Γ u
+  extend v f
+spine _ _ | Nothing = Nothing
+
+@0 Public : (Γ : Context α) → Term α → Type α → Set
+Public Γ u a = (ρ : TCEnv) → ∀ {d} → runTCM (checkType Γ u a) ρ ≡ Right d → Certified d
+
+private
+  @0 target : (Γ : Context α) (a : Type α) → C.Covered Γ u → Maybe (Public Γ u a)
+  target Γ a h with family Γ a
+  ... | Just (_ , p) = Just (C.public-covered h (domain p))
+  target Γ (El (STyp l) v) h | Nothing = do
+    g ← S.context Γ
+    p ← S.term l
+    arg ← offer Γ v (sortType (STyp l))
+    Just (A.public-target g p arg h)
+  target _ _ _ | Nothing = Nothing
+
+@0 coverage : (Γ : Context α) (u : Term α) (a : Type α) → Maybe (Public Γ u a)
+coverage Γ u a with check-body Γ u a
+... | Just (_ , h) = Just (C.public-check (intro h (original (shape h))))
+coverage Γ (TApp u v) a | Nothing = do
+  _ , _ , f ← spine Γ (TApp u v)
+  target Γ a ((λ fl ρ eq → snd (exact f (More {{fl}}) ρ eq)) , (λ _ _ _ → refl))
+coverage _ _ _ | Nothing = Nothing
+
 @0 Inferred : TCEnv → (Γ : Context α) → Term α → Set
 Inferred ρ Γ u = Σ[ r ∈ (Σ[ a ∈ Type _ ] Γ ⊢ u ∶ a) ]
   ((runTCM (inferType Γ u) ρ ≡ Right r) × Certified (snd r))
@@ -151,20 +247,20 @@ private
   forget (Just h) (Right _) _ = refl
 
 @0 infer : (ρ : TCEnv) (Γ : Context α) (u : Term α) → Maybe (Either TCError (Inferred ρ Γ u))
-infer ρ Γ u = certify (infer-body Γ u) (runTCM (inferType Γ u) ρ)
-  (λ h eq → eq , snd (public-result (synth (snd (snd h))) ρ eq))
+infer ρ Γ u = certify (spine Γ u) (runTCM (inferType Γ u) ρ)
+  (λ h eq → eq , snd (public-result (exact (snd (snd h))) ρ eq))
 
 @0 check : (ρ : TCEnv) (Γ : Context α) (u : Term α) (a : Type α) →
   Maybe (Either TCError (Accepted ρ Γ u a))
-check ρ Γ u a = certify (check-body Γ u a) (runTCM (checkType Γ u a) ρ)
-  (λ h eq → eq , C.public-check (intro (snd h) (original (shape (snd h)))) ρ eq)
+check ρ Γ u a = certify (coverage Γ u a) (runTCM (checkType Γ u a) ρ)
+  (λ h eq → eq , h ρ eq)
 
 @0 infer-exact : (ρ : TCEnv) (Γ : Context α) (u : Term α) →
-  project (infer ρ Γ u) ≡ (runTCM (inferType Γ u) ρ <$ infer-body Γ u)
-infer-exact ρ Γ u = forget (infer-body Γ u) (runTCM (inferType Γ u) ρ)
-  (λ h eq → eq , snd (public-result (synth (snd (snd h))) ρ eq))
+  project (infer ρ Γ u) ≡ (runTCM (inferType Γ u) ρ <$ spine Γ u)
+infer-exact ρ Γ u = forget (spine Γ u) (runTCM (inferType Γ u) ρ)
+  (λ h eq → eq , snd (public-result (exact (snd (snd h))) ρ eq))
 
 @0 check-exact : (ρ : TCEnv) (Γ : Context α) (u : Term α) (a : Type α) →
-  project (check ρ Γ u a) ≡ (runTCM (checkType Γ u a) ρ <$ check-body Γ u a)
-check-exact ρ Γ u a = forget (check-body Γ u a) (runTCM (checkType Γ u a) ρ)
-  (λ h eq → eq , C.public-check (intro (snd h) (original (shape (snd h)))) ρ eq)
+  project (check ρ Γ u a) ≡ (runTCM (checkType Γ u a) ρ <$ coverage Γ u a)
+check-exact ρ Γ u a = forget (coverage Γ u a) (runTCM (checkType Γ u a) ρ)
+  (λ h eq → eq , h ρ eq)
