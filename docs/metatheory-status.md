@@ -434,9 +434,17 @@ For constructor evaluations with annotation steps, `derive` obtains this evidenc
 
 [ListFoldAudit](../src/Agda/Core/Metatheory/ListFoldAudit.agda) reads a candidate update from the recursive argument. The update grammar allows the head, the seed and repeated successors. A candidate is only a hint. The Matches record requires equality of the declared type and the entire stored body with the template, including the recursive target. The graph search also checks membership of a matrix with a strict tail entry. The negative proof excludes the head update for lengthAcc.
 
-Fold.step uses the same graph induction for both functions. It measures the list spine and assigns zero to the accumulator coordinate. The recursive hypothesis applies to the updated accumulator after proving preservation of the update and the stored graph edge. The proof transports evaluation across the two applications and the selected case, using source typing at the whole call. It does not derive typing for every intermediate machine state.
+ListFoldPreservation.Checked.Run.step uses the same graph induction for both functions. It measures the list spine and assigns zero to the accumulator coordinate. The recursive hypothesis applies to the updated accumulator after proving preservation of the update and the stored graph edge. The proof transports evaluation across the two applications and the selected case, using source typing at the whole call. It does not derive typing for every intermediate machine state.
 
 For all literal seeds and lists, table-correct equates each certified result with the corresponding mathematical fold. The specializations prove agreement with last or the seed plus the list length. For computed inputs, the shared partial validator accepts a let-bound element and rejects a malformed annotation for either name. The table is exhaustive for this two-definition signature. Other signatures still require an identification of their datatypes and proofs that the stored declarations match.
+
+### Folds across signatures
+
+[ListFoldPreservation](../src/Agda/Core/Metatheory/ListFoldPreservation.agda) takes a checked signature and a function with a closed type A → L → A. The typing proof uses substitution composition to remove the two weakenings introduced by the binders. A Scheme identifies the constructor fields and gives two equations for the substituted branch bodies. Branch lookup uses the supplied constructor names. It also requires a stored graph edge and a proof that the update preserves A given the specified head evidence.
+
+For each typed input spine, preserve uses accessibility of the checked graph. Independently, simulate follows the spine and relates the call to the sequence of accumulator updates in both evaluation directions. Each cell carries evaluation to the selected constructor, so a computed expression can serve as input. Raw acceptance alone does not construct a Scheme or prove the existence of a finite spine.
+
+[ReorderedFoldAudit](../src/Agda/Core/Metatheory/ReorderedFoldAudit.agda) checks a second raw signature. The list comes before its element type and the nonempty constructor and branch come first. The accumulator is a list of bits. Pushing the head onto it requires only typing of the head. For all finite bit lists xs and ys the certified value of revAcc ys xs equals the encoding of reverse(xs) ++ ys, where the independent specification reverses by appending singletons. The round-trip theorem feeds the actual inner application into the outer call. Evaluation of the first call exposes the outer constructor and supplies the remaining literal spine. Determinism identifies the certified result with the original encoding.
 
 ### Ordinary acceptance and result certification
 
@@ -783,7 +791,9 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `RecursivePreservationAudit.agda` | 254 | Graph induction for last, exact selection and nested finite results |
 | `TypedTreeReplay.agda` | 99 | Typed field recovery and replay of finite constructor trees |
 | `RecursiveInputAudit.agda` | 190 | Shared input replay and agreement with a reference function |
-| `ListFoldAudit.agda` | 370 | Update recognition, graph induction and list fold correctness |
+| `ListFoldPreservation.agda` | 191 | Signature-parametric fold preservation and evaluation simulation |
+| `ListFoldAudit.agda` | 345 | Update recognition and exact results for two natural-number folds |
+| `ReorderedFoldAudit.agda` | 228 | List accumulator reversal and nested round trips |
 | `ConstructorCalls.agda` | 54 | Preservation under substitution for unary constructor bodies |
 | `OpenIndexedCalls.agda` | 63 | Preparation, index validation and typed specialization |
 | `IntrinsicCases.agda` | 184 | Branch computation, dependent field substitution and motive conversion |
