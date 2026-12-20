@@ -132,6 +132,25 @@ sigIndexChain wrongField = MkRawSignature [copy] [nat, family] []
       (RFunctionDef (RLam (RLam (RCase 1 (RVar 0)
         [RBBranch 0 (RDataCon 1 0 [field])] (box (RVar 2) (RVar 1))))))
 
+-- Solve g = y, delete y = y and solve f = next base. The last
+-- equation exposes a conflict only when the last index repeats f.
+sigDelayedConflict :: Bool -> RawSignature
+sigDelayedConflict reachable = MkRawSignature [split] [nat, family] []
+  where
+    natTy = REl s0 (RData 0 [] [])
+    nat = mkData "N" s0 [] []
+      [mkCon "base" [] [], mkCon "next" [natTy] []]
+    base = RDataCon 0 0 []
+    one = RDataCon 0 1 [base]
+    atY = REl s0 (RData 1 [] [RVar 0, RVar 0, one, base])
+    lastIndex = if reachable then base else RVar 1
+    family = mkData "D" s0 [] (replicate 4 natTy)
+      [ mkCon "ok" [natTy] [RVar 0, RVar 0, one, base]
+      , mkCon "diag" [natTy, natTy] [RVar 0, RVar 0, RVar 1, lastIndex] ]
+    split = mkDef "split" (REl s0 (rPi natTy (REl s0 (rPi atY rawLevelTy))))
+      (RFunctionDef (RLam (RLam (RCase 1 (RVar 0)
+        [RBBranch 0 RLZero, RBAbsurd 1] rawLevelTy))))
+
 -- Equality datatype: data _≡_ (A : Set 0) (x : A) : (y : A) → Set 0 where refl : x ≡ x
 rawEqData :: RawDataEntry
 rawEqData = mkData "Eq" s0
@@ -309,6 +328,8 @@ allTests = introductionTests ++ neutralTests ++ [forgedNeutral] ++
   , expectPassBoth "positive: refine a field in the body and motive" sigRefinedField
   , expectPassBoth "positive: compose both index cuts through next" (sigIndexChain False)
   , expectRejectTier1 "negative T1: wrong field after two index cuts" (sigIndexChain True)
+  , expectPassBoth "positive: delayed conflict after variable pair" (sigDelayedConflict False)
+  , expectRejectTier1 "negative T1: reachable branch after variable pair" (sigDelayedConflict True)
   , expectPassBoth "positive: 0-field eta Unit record + etaUnit" (sigEtaUnit True)
 
   -- The expected type reduces to Level, but its unused binding is ill typed.
