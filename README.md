@@ -12,6 +12,13 @@ Something is slowly growing here. It is still fragile so better not disturb it, 
 **What can I use it for?** First of all, you can appreciate the beauty of the typing rules. Secondly, we plan to link Agda Core to the main Agda system as a backend, so you can double-check its results. Finally, this project is also intended to serve as a demonstration of how to implement a correct-by-construction type checker for dependent types.
 
 
+## Papers
+
+- [Agda Core — A mechanized kernel and compiler](papers/Agda-Core-Monograph.pdf) (58 pages)
+- [Beyond Natural Ranks — Constructive size-change termination in Agda Core](papers/Beyond-Natural-Ranks.pdf) (23 pages)
+
+[Sources, Agda supplement and build instructions](papers/)
+
 ## Current Status
 
 Agda Core is an independently verifiable dependently typed kernel, optimizing compiler (`Core → λ□ → Haskell`), mechanized metatheory, and Agda-native reflection framework (**MetaAgda**):

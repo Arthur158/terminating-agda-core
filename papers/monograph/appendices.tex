@@ -1,0 +1,115 @@
+\appendix
+\ch{Evidence}{Evidence and reproducibility}
+This edition describes the local \id{proofs/termination-spines} branch of \id{terminating-agda-core}. The exact revision is
+\begin{center}\id{ff00fb25f8417bd527666486b8726b856df786da}.\end{center}
+For a reproducible measure of the development, take the Git comparison from \id{60d5a94} to this revision. It spans 110 commits. The diff covers 341 files, with 78,237 inserted and 4,347 deleted lines. These are repository statistics, including tooling, tests and documentation. They do not measure newly proved mathematics.
+
+\begin{center}\tbl
+\begin{tabular}{@{}lr@{}}\toprule
+Source inventory at the edition revision & Count\\\midrule
+Tracked Agda files below src & 238\\
+Agda modules in the Metatheory directory & 173\\
+Source lines in those modules, including comments & 49,487\\
+Agda modules in the Reflection subdirectory & 19\\
+Historical technical reports & 20\\\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Replaying a focused proof}
+With the project dependencies available, start in the repository root. The following example checks the latest audit and its imports.
+\begin{quote}\footnotesize\ttfamily
+scripts/agda-limited -i src \textbackslash\\
+\hspace*{1em}src/Agda/Core/Metatheory/ResumedConversionAudit.agda
+\end{quote}
+The Linux wrapper serializes checks using the same wrapper file, runs one GHC capability and limits the heap to 5 GiB and the address space to 8 GiB. The latest recorded incremental aggregate check imported all 173 metatheory modules. It took 11.31 seconds and reported 1,564,960 KiB peak resident memory. Source files were compared with the checkout. This was a cached proof check, separate from a clean rebuild or a full Haskell test run.
+\src{Git revision ff00fb2, scripts/agda-limited, .github/workflows/ci.yml, docs/delegable-tasks.md and the aggregate proof-check log.}
+
+\nextpage{Measurements from the implementation reports}
+The compatibility matrix records an earlier experiment on x86-64 Linux, using Agda 2.8.0 and GHC 9.10.3 at optimization level one. The converter gained a proved syntactic-equality shortcut and a guard against neutral search on rigid heads. The following rows reproduce historical measurements. They are useful for understanding workload variation.
+\begin{center}\tbl
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+TypeTopology module & \multicolumn{2}{c}{Time (s)} & \multicolumn{2}{c}{Peak RSS (MB)}\\
+ & Before & After & Before & After\\\midrule
+MLTT/Bool & 29.25 & 28.75 & 80.8 & 69.6\\
+MLTT/Spartan & 27.24 & 27.21 & 69.0 & 63.1\\
+UF/Base & 43.63 & 31.86 & 490.9 & 204.4\\
+UF/Subsingletons & $>45$ & 37.22 & unknown & 190.8\\\bottomrule
+\end{tabular}
+\end{center}
+The improvement in UF/Base was substantial. Spartan barely changed in elapsed time. The timeout in the last row gives only a lower bound for the old time. These measurements describe the Core pipeline and should not be used to predict the cost of checking an Agda proof module.
+
+\section{Other kinds of evidence}
+The compatibility report records a sweep of 32 standard-library modules across four stages. It also reports 24 Agda test modules and 89 Haskell cases passing in that run. Other examples stopped at frontend translation, including cases involving irrelevance annotations or built-in naturals. The self-verification exercises include a mirror of kernel syntax and nested positive datatypes. They do not amount to a verified bootstrap of the complete checker.
+
+The SAT solver experiment reported 3.23 seconds and 72.4 MB for the pipeline through emission. Native replay took 82.69 seconds and 5.14 GB. These measure different tasks. A standalone native certificate can be valuable even when replay costs more than routine checking.
+\src{docs/compatibility-matrix.md, sections 1--8. Historical values are transcribed from the report. No benchmark was rerun for this edition.}
+
+\nextpage{Progress as a planning tool}
+The project keeps a rough estimate for each goal. These judgments are useful for allocating research effort. They are neither percentages of lemmas proved nor a numerical comparison with another system. The goals overlap and their remaining difficulties vary widely.
+
+\begin{center}\tbl
+\begin{tabular}{@{}p{.57\linewidth}lr@{}}
+\toprule
+Goal & Estimated coverage & Share\\\midrule
+\input{bars}
+\end{tabular}
+\end{center}
+The last conversion work moved the joint conversion and unification estimate from 60 to 65 and then 67 percent. Both changes reflect conversion work. The simultaneous application proof moved dependent substitution from 78 to 81 percent. Typing foundations remained at 58 percent because a more general proof of validity had yet to be constructed.
+
+A comparison with a system such as MetaRocq would need matched definitions of the source language, trusted boundaries, theorem premises and supported transformations. The table measures the local work program alone.
+\src{docs/progress.md, baseline 73511b7 and updates through ff00fb2. The table uses the tracked estimates without extrapolating dates or combining them into a single score.}
+
+\ch{Project history}{A guide to the implementation history}
+The following commits give entry points into the development. The summaries describe changes to the codebase. They do not imply that every research question in a commit's subject was closed.
+\input{history}
+\ch{Module directory}{An annotated directory of the proofs}
+The following tables list every Agda module directly inside the Metatheory and Reflection directories at the edition revision. File names omit the common prefix \id{src/Agda/Core/} and the suffix \id{.agda}. The line counts include comments and blank lines. Descriptions identify the topic of each file. A file can contain both an applicable theorem and a conditional or historical interface.
+
+\input{directory}
+\ch{Sources}{Source guide and notation}
+\section{Primary materials}
+This monograph draws on the local repository at the revision in Appendix A. All paths below are relative to its root. The proof trails give module or declaration names so that the reader can inspect the precise hypotheses. For example, \id{ResumedConversion.share} denotes the declaration \id{share} in the corresponding Agda file in the Metatheory directory.
+
+\name{Development record.} The twenty numbered files under \id{docs/reports/} record the early language, frontend, positivity, compilation, matching, universes, termination, erasure and metatheory work. Their README provides the chronological index. Later theorem statements take precedence over earlier summaries.
+
+\name{Proof inventory.} The file \id{docs/metatheory-status.md} supplies the theorem dependencies, historical assumptions, counterexamples and module descriptions adapted in Appendix C. The acceptance examples and graph prerequisites are collected in \id{docs/termination-acceptance.md}.
+
+\name{User-facing features.} The guide \id{docs/checked-reflection.md} documents discovery, installation, transformations and evidence extraction. The compatibility matrix records historical empirical results. The progress tracker provides the estimates. The delegation queue contains independently checkable maintenance tasks.
+
+\name{Development notes.} The associated Agda reasoning vault records working methods, including the notes on scopes and substitutions, typing and conversion, open obligations and the journal for 19 December 2026. Its role is to document reasoning techniques. The checked declarations remain authoritative.
+
+\section{Finding the edition}
+The project remote is \href{https://github.com/Arthur158/terminating-agda-core}{Arthur158/terminating-agda-core}. The local branch was 74 commits ahead of its tracked remote at the time of writing. A remote checkout may therefore lack the most recent proofs. Use the revision identifier in Appendix A when comparing copies.
+\src{Source-based project monograph. Schematic equations, examples and diagrams are explanatory reconstructions. The source inventory counts physical files rather than exported declarations.}
+
+\nextpage{Notation and terminology}
+\begin{center}\tbl
+\begin{tabular}{@{}p{.30\linewidth}p{.65\linewidth}@{}}
+\toprule
+Notation & Meaning in this book\\\midrule
+$\Sigma,\Gamma,\Delta$ & Global signature and two local contexts.\\
+$\ty{\Gamma}{t}{A}$ & Term $t$ has type $A$ in context $\Gamma$.\\
+$\Gamma\vdash^i t:A$ & Typing with recursive evidence for the derivation.\\
+$\Rightarrow,\Leftarrow$ & Synthesize a type, or check against one.\\
+$B[a/x]$ & Substitute the argument $a$ for the bound variable $x$.\\
+$t[\sigma]$ & Simultaneously instantiate the free variables of $t$.\\
+$\sigma^\uparrow$ & Lift a substitution under a binder.\\
+$\conv$ & Conversion in the judgment currently under discussion.\\
+$\red^*$ & Zero or more steps in the indicated reduction relation.\\
+$\ev$ & A successful evaluation, with the strategy supplied by context.\\
+$\mathcal R(s)$ & Read an evaluator state back as syntax.\\
+$\prec,\preceq$ & Strict and weak comparison in a size domain.\\
+$\term{Acc}(x)$ & Inductive accessibility of $x$ for a specified relation.\\
+$\bot$ & The empty type, used to express a contradiction.\\
+\bottomrule
+\end{tabular}
+\end{center}
+\name{Weak-head form.} Evaluation has exposed the head needed for the current elimination. Subexpressions can still contain redexes.
+
+\name{Neutral expression.} Evaluation is blocked by a head such as a free variable. A substitution can supply the missing computation.
+
+\name{Spine and telescope.} A spine is an ordered list of applied arguments. A telescope describes their types, possibly depending on earlier arguments.
+
+\name{Certificate.} A value witnessing a precise property. Its usefulness depends on the property it contains and the conditions under which it can be obtained.
+\src{The concrete Agda notation is defined in Syntax, Reduce, Rules/Typing, Rules/Conversion, Rules/Intrinsic and Rules/Termination.}

@@ -1,0 +1,792 @@
+\ch{The kernel}{What does acceptance buy us?}
+\intro{A type checker answers a question about a program. A metatheorem tells us what follows from the answer.}
+
+Consider a library containing a datatype of bits, its two constructors and a function that exchanges the constructors. We want to quote the library, transform the function, check the transformed declarations and compile them. Each verb changes the mathematical object under discussion. Native Agda declarations become raw Core syntax. Scope checking assigns names to specific contexts. Type checking produces derivations. Evaluation observes a value. Compilation produces another syntax with its own evaluation relation.
+
+Fix a raw signature $R$. Write $C(R)=\term{ok}(W)$ when the signature checker returns evidence $W$. Write $d$ for a definition and $o$ for an observation of its result. Three questions that look similar in a successful test have quite different logical shapes.
+\begin{align}
+ C(R)=\term{ok}(W)&\implies \term{Checked}(W), \label{eq:check}\\
+ C(R)=\term{ok}(W)&\implies \exists o.\ d\ev o, \label{eq:total}\\
+ C(R)=\term{ok}(W)\ \land\ d\ev o
+ &\implies \term{compile}(d)\ev_{\rm tgt} F(o). \label{eq:pres}
+\end{align}
+In the last two lines we understand $d$ to be an appropriate entry of the signature. The first is a statement about evidence returned by a successful computation. The second asks for a result. The third transports a result given on the source side. A compiler can satisfy \eqref{eq:pres} even for a source language that permits unresolved axioms.
+
+\section{An experimental discipline}
+The project repeatedly tests the distance between such statements. Can the hypothesis be inhabited? Does a claimed equality survive substitution? Can an audit exhibit an accepted signature just outside a theorem's domain? Those questions led to more useful claims about the kernel than counting the number of cases in a proof.
+\src{Checkers/ScopeCheck, WfFullSignature. Metatheory/TotalCompiler, compileFull-correct. AcceptanceAudit separates acceptance, finite data and evaluation. Historical reports 01--03.}
+
+\nextpage{Objects, binders and judgments}
+The translation from native declarations starts with unindexed syntax. At this boundary a field position or a reference can be wrong. The scoped language instead indexes a term by the names available to it. A variable carries evidence that its name occurs in that scope. A telescope records an ordered sequence in which a field may mention earlier fields.
+
+For example, consider the dependent telescope
+\[
+  (A:\Set_0),\qquad (x:A),\qquad (y:D\,x).
+\]
+Its third field is meaningless in isolation. After supplying $A=B$ and $x=b$, the argument for $y$ must inhabit $D\,b$. A successful checking pass must retain the association between each argument and the telescope at the moment it was checked. This issue recurs in constructors, recursive call spines and reflected pattern clauses.
+
+\begin{center}
+\begin{tikzpicture}[node distance=5mm, every node/.style={font=\small\sffamily},box/.style={draw=sea,rounded corners=2pt,minimum width=36mm,minimum height=9mm,fill=mist},arr/.style={-{Stealth},draw=sea,thick}]
+\node[box] (a) {Raw signature};
+\node[box,right=of a] (b) {Scoped syntax};
+\node[box,right=of b] (c) {Checked signature};
+\draw[arr](a)--(b);\draw[arr](b)--(c);
+\node[box,below=9mm of a] (d) {Entry validation};
+\node[box,below=9mm of b] (e) {Call certificates};
+\node[box,below=9mm of c] (f) {Translation};
+\draw[arr](c.south)--++(0,-4mm)-|(d.north);
+\draw[arr](c.south)--++(0,-4mm)-|(e.north);
+\draw[arr](c.south)--(f.north);
+\end{tikzpicture}
+
+{\small\textit{Figure 1.} The lower row contains different uses of the same checked input.}
+\end{center}
+
+Write $\ty{\Gamma}{t}{A}$ for typing and $\Gamma\vdash A\conv B$ for type conversion. In the actual syntax a type stores both a sort and an expression, written $\term{El}\,s\,u$. A comparison of type expressions is only one part of comparing the complete types. For a dependent function we write $(x:A)\to B$ and abbreviate substitution into its codomain by $B[a/x]$.
+
+A context can store either a variable declaration or a local definition. Both supply a type. Only the latter supplies a defining equation. Forgetting that extra piece of information is enough to invalidate an apparently natural substitution lemma.
+\src{Syntax/Term, Rules/Typing, Rules/Conversion, Raw, Checkers/ScopeCheck. The proof modules CoreSyntaxAlgebra and IntrinsicSpines give the corresponding algebra.}
+
+\nextpage{How the implementation grew}
+The first twenty technical reports describe the construction of the language. Their ordering is useful because each extension introduced a new obligation for earlier passes. The later proof audits supply the current limits of those claims.
+
+\name{Reports 01--05.} Type-directed conversion made the expected type available when comparing functions and records. Local definitions were incorporated into contexts. Signature checking added predicative bounds and positivity checks that expose definitions before deciding whether an occurrence is negative. Dependent matching introduced explicit unification evidence. Universe polymorphism and mutual declarations then made the surrounding signature significant even for local checks.
+
+\name{Reports 06--09.} Recursive definitions acquired a size-change analysis. The addition of proof irrelevance changed which constructor observations could justify an impossible branch. The system gained further support for mutual positivity, literals and guarded corecursion. A guarded call classification describes the placement of a call. A productivity proof must explain the availability of each requested observation.
+
+\name{Reports 10--14.} The focus moved to runtime representation. Erasure, strict sorts, relevance quantities and field elimination all affect the relationship between a source constructor and its target layout. A test suite of translated programs helped expose discrepancies in positivity and forced splits.
+
+\name{Reports 15--20.} The project mechanized erased evaluation, optimization, syntax algebra, universes, reduction, typing and substitution. It connected the compiler and reflection work to the emerging proof library. Some reported end-to-end conclusions used conditional theorems whose premises were subsequently audited.
+
+\note{Why history matters.}{A report that says all typing constructors have a proof case may accurately describe the implementation. A later refutation of an input to that proof changes the theorem's applicability without changing the constructor count.}
+\src{docs/reports/01 through 20 and their README. The implementation sequence is also visible in 053f451, 7c5a1c6, 3e68fb4, 783cae7 and eacd65c.}
+
+\ch{Checking signatures}{An executable checker with evidence}
+\intro{A successful computation can return the derivation that justifies its answer. The structure of that derivation also tells us how to prove a converse.}
+
+\section{From declarations to a signature}
+The checker resolves references between declarations in a common scoped signature. It validates telescopes, the types of fields and constructors, definitions, positivity information and termination data. Later proofs can look up an entry in the same tables that checking used.
+
+Strict positivity is easiest to see in contrasting constructor arguments. An argument $N\to T$ has a positive occurrence of $T$ in its result. An argument $T\to N$ puts $T$ in a domain. A checker that only scans visible syntax could overlook the second occurrence behind a type alias. The positivity work exposes weak-head structure and checks occurrences in the relevant telescopes. Mutual declarations require inspecting references across a group.
+
+\section{Two directions of typing}
+Write $\Gamma\vdash t\Rightarrow A$ for synthesis and $\Gamma\vdash t\Leftarrow A$ for checking against an expected type. An application illustrates the division of labor.
+\[
+ \frac{\Gamma\vdash f\Rightarrow F\quad F\ev (x:A)\to B
+       \quad\Gamma\vdash a\Leftarrow A}
+      {\Gamma\vdash f\,a\Rightarrow B[a/x]}
+\]
+The function supplies the domain in which its argument is checked. Substitution then gives the answer. When checking a synthesized term against a requested type, the checker also compares the synthesized type with the requested one. This schematic rule explains the architecture. The completeness fragment described next covers only part of the executable syntax.
+
+Exported evidence can be checked independently in Haskell or replayed as a native Agda certificate.
+\src{Rules/Typing, Rules/Conversion, Checkers/TypeCheck and Checkers/ScopeCheck. Reports 02, 03 and 08. Haskell tools in app/Agda/Core, including Verify and EmitAgda.}
+
+\nextpage{A constructive completeness argument}
+A fuel-indexed checker must eventually reach the relevant subcomputations. An appropriate completeness theorem therefore quantifies over a threshold and all larger budgets. For a covered reference derivation $D$, the shape of the result is
+\[
+  \exists n.\ \forall m\ge n.\ \exists d.\quad
+  \term{check}_m(\Gamma,t,A)=\term{ok}(d).
+\]
+The reference supplies evidence of the fragment and its comparison obligations. The public wrapper also needs coverage for formation of the stored result type. A recursive reference certificate allows transfer to the exact public output.
+
+\section{Scheduling comparisons}
+Instead of assuming every declarative conversion can be discovered, the development records the comparisons visited by this derivation. Synthesis visits its internal sites. Checking can add the comparison to the expected type. If two independent subchecks succeed from budgets $n_1,n_2$ onward, $\max(n_1,n_2)$ suffices for both at the same depth. A surrounding worker must additionally pay for its own recursive descent. The scheduling lemmas assemble the local bounds following the worker structure.
+
+A concrete solver handles syntactic equality, supported head structure and reduction witnesses. The distinction between a stuck comparison and the reduction fallback matters when a reduction is available. The project also proves uniqueness of the synthesized type before final conversions on the bidirectional fragment. Only one of the two derivations needs the stated coverage for the uniqueness result.
+
+\note{What a caller obtains.}{A certified reference can give evidence for the actual result of a successful run. In particular, supported successful inferences agree on their synthesized type across fuel choices. The proof does not identify every type obtainable by arbitrary declarative casts.}
+
+The covered public completeness fragment excludes general applications, lambda abstractions, lets, cases, projections and constructor terms. The executable checker and specialized structural theorems already handle many examples in those classes. Extending completeness requires showing that the reference and the visited comparisons line up for those rules.
+\src{CheckerCompleteness, Sites, Subsites and unique-synthesis. CheckerCoverage, CheckerTransfer, ConversionFragment, ConversionReduction and Complete.check-stored.}
+
+\nextpage{Soundness conditions that shaped the rules}
+Three design choices explain why the current proof interfaces look the way they do.
+
+\name{Typed proof irrelevance.} For $p,q:P$ in a well-formed proposition, we may compare $p$ and $q$ without inspecting their evidence. This principle has a direct consequence for dependent matching.
+\[
+ \frac{p\conv q:P\qquad c:D\,p\qquad D\,p\conv D\,q}
+      {c:D\,q}
+\]
+A constructor at $D\,p$ remains reachable at $D\,q$. An earlier implementation could discard that branch and accept a function from an inhabited type to an empty type. The repaired unifier compares proof equations by conversion. Structural solutions, injectivity, cycle reasoning and constructor conflict require a non-propositional head. The independent validator checks the same restriction.
+
+\name{Justified neutrality.} A neutral variable has no stored definition. A neutral global has no body. A genuine variable may still receive a function later. The raw comparison relation could use proof irrelevance on untyped string and character type expressions under a neutral $f$. Substituting the identity exposes distinct primitive heads. The typed interface requires the missing inhabitant evidence.
+
+\name{Local evidence.} The original global substitution and preservation arguments relied on records that Agda proves uninhabitable for every signature,
+\[
+ \term{CoreMetaHyp}(\Sigma)\to\bot,\qquad
+ \term{CoreSRHyp}(\Sigma)\to\bot .
+\]
+Four of the twelve original fields have counterexamples, two concerning raw conversion and two concerning open branches. Head safety follows from transitivity, leaving eleven independent record slots. These findings concern proposed lemmas about Core. They do not establish an inconsistency in Agda.
+
+The replacements establish specific properties from evidence a caller can actually supply. Examples include checked entry preservation, supported conversion transport and a conservative compiler theorem requiring only successful signature checking.
+\src{ObligationAudit, AuditSupport.FieldType, CheckedObligations, BranchAudit, OpenCycle and Assumptions.head-from-trans. See docs/metatheory-status.md, section 2.}
+
+\ch{Typing evidence}{Typing from the inside}
+\intro{A recursive typing certificate records how a result was formed, including the premises hidden inside an ordinary typing derivation.}
+
+Consider the familiar validity property
+\[
+  \ty{\Gamma}{t}{A}\quad\Longrightarrow\quad
+  \exists s.\ \ty{\Gamma}{A}{s}.
+\]
+It is usually read with implicit well-formedness conditions on the signature and context. In our raw rules another issue intervenes. Let $b$ be a term without a typing derivation and put
+\[
+ A'=\letin{x}{b}{\Lev}.
+\]
+The weak-head evaluator discards the unused binding. A raw conversion can expand $\Lev$ to $A'$ and a raw cast can therefore put $A'$ on the right of a judgment for level zero. Formation would require checking the discarded term. Stability of the raw derivation under substitution does not repair that defect.
+
+\section{Three levels of evidence}
+A raw derivation records applications of the original rules. A regular result pairs a derivation with formation of the assigned type. Recursive evidence goes further and inspects the interior of a derivation. These distinctions are observable even when the final answer is a perfectly ordinary type.
+
+For example, the constructor rule can check an empty list of fields while its implicit datatype parameter is malformed. In the audit, $k$ belongs to $D\,n\,n$. Substituting an untypable term for the hidden parameter makes the family ill-formed. A surrounding let can still have result type $\Lev$. A test restricted to the outer type would miss the error.
+
+The strengthened workers inspect parameters, the domain and codomain of exposed function types at introduction, types exposed by elimination and inferred types under lets. Public regular checking and inference supply output formation. Recursive certification has a separate theorem and coverage conditions.
+\src{TypingValidity, OpenCycle.unchecked-parameter, ConversionValidityAudit and Rules/Intrinsic. The exposed entry points include checkRegular and inferRegular.}
+
+\nextpage{What a valid substitution must remember}
+Use the convention that $\sigma:\Gamma\to\Delta$ supplies a term in $\Delta$ for each variable in $\Gamma$. Write $t[\sigma]$ for its action. The standard laws include
+\begin{align*}
+ t[\mathrm{id}]&=t, &
+ (t[\sigma])[\tau]&=t[\tau\circ\sigma],\\
+ (\lambda x.t)[\sigma]&=\lambda x.t[\sigma^\uparrow],&
+ x[\sigma,x\mapsto a]&=a .
+\end{align*}
+The lift $\sigma^\uparrow$ weakens previous images and sends the new variable to itself. These syntactic identities can be proved without deciding whether a term has a type.
+
+Now take a context containing $A=\term{String}:\Set_0$. An image check alone can accept $A\mapsto\term{Char}$ because both primitive types inhabit the same universe. Yet the source equation $\term{String}\conv A$ would become the false comparison $\term{String}\conv\term{Char}$.
+
+The repaired environment stores a condition for every successful lookup of a local definition. Schematically, if $\Gamma(x)=v$ records a definition, then
+\begin{equation}
+ \sigma(x)=v[\sigma]\quad\lor\quad
+ \exists y.\ \sigma(x)=y\ \land\ \Delta(y)=v[\sigma].
+ \label{eq:link}
+\end{equation}
+The concrete retained-variable clause also respects the name index. The first alternative inlines the definition. The second keeps its equation in the target context. For the chain $A=\term{String},B=A$, the audit checks both retaining the aliases and eliminating them.
+
+\note{A useful separation.}{The reduction simulation uses \eqref{eq:link} alone. The typing theorem additionally requires recursively typed images. Keeping the two requirements distinct allows the machine proof to be reused in contexts where no typing derivation is available.}
+
+Composition creates a further obligation. If $\sigma$ is followed by another substitution, each image must remain typable after that second step. The environment composition proof characterizes this persistence and explains why a list of present typings is too weak.
+\src{CoreSyntaxAlgebra, EnvironmentComposition.necessary and sufficient, ReductionSubst.Law, IntrinsicLets and IntrinsicLetAudit.lost. Commits 344b056, 4bad183 and d0225fd.}
+
+\nextpage{Applications and dependent telescopes}
+Write $\Gamma\vdash^{i} t:A$ for the recursive certificate and $\term{Env}(\sigma,\Gamma,\Delta)$ for typed images satisfying the let law. Two predicates state the induction hypotheses used by the recent structural proof.
+\begin{align*}
+ \term{Stable}_\Gamma(t,A)&=\forall \Delta,\sigma.\ \term{Env}(\sigma,\Gamma,\Delta)\\
+ &\hspace{20mm}\to \Delta\vdash^{i}t[\sigma]:A[\sigma],\\
+ \term{Family}_\Gamma(A)&=\forall \Delta,\sigma.\ \term{Env}(\sigma,\Gamma,\Delta)\\
+ &\hspace{20mm}\to\term{Formed}_\Delta(A[\sigma]).
+\end{align*}
+
+Suppose $f:(x:A)\to B$ and $a:A$ have stable typings. To certify $f\,a$, the target type must be formed after substituting the actual argument. Assume family evidence for $B$ under the original binder. Extend the environment directly with $a[\sigma]$. The family proof produces formation at the right side of
+\[
+  (B[a/x])[\sigma]=B[\sigma,x\mapsto a[\sigma]].
+\]
+Transporting across this equation gives the left side required by the application rule. This derives the instantiated formation premise, which would otherwise have to be supplied for each call.
+
+For $f:(l:\Lev)\to\Set_l$, the application to $\term{suc}\,0$ has type $\Set_{\term{suc}\,0}$. The audit builds the function's context evidence and an identity environment. It thus checks a genuine dependence on the supplied level.
+
+The same extension operation iterates through a telescope. The constructor audit specializes $k:(x\,y:A)\to D\,A\,x$ at $A=\Lev$. Swapping the fields changes the selected index. Structural induction also tracks hidden parameter derivations by a decreasing depth. This gives a reason to reject the malformed parameter at every depth.
+
+The structural predicate still omits general lambda and function-type introduction, case splitting, projections and lets. Its supported formation test also excludes a bare type variable. Other specialized lemmas cover some of these operations separately.
+\src{IntrinsicApplication, IntrinsicSpines, IntrinsicConstructors, StructuralSubstitution, IntrinsicApplicationAudit and IntrinsicSpineAudit. Commits 04e9dd5 through 015e87a.}
+
+\ch{Conversion}{Equality during evaluation}
+\intro{The sound reason to compare two computations depends on what the evaluator has exposed and what substitution can still change.}
+
+A deterministic evaluator has at most one answer for a fixed input. A confluent reduction relation allows intermediate choices but guarantees that divergent finite paths can rejoin. Both properties are useful here.
+\[
+ \begin{aligned}
+ u\ev v\land u\ev w&\implies v=w,\\
+ u\red^* v\land u\red^* w&\implies
+ \exists z.\ v\red^*z\land w\red^*z .
+ \end{aligned}
+\]
+The second statement applies to the parallel reduction development. It covers the twenty Core term constructors. The proof makes simultaneous substitution commute with parallel steps, constructs a complete development and proves the triangle property. Two one-step results then point to the same development. Iterating the diamond gives confluence.
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=.82cm,arr/.style={-{Stealth},thick,sea}]
+\node (u) at (0,2) {$u$};\node(v) at (-1.9,1){$v$};\node(w) at (1.9,1){$w$};\node (z) at (0,0){$u^\star$};
+\draw[arr](u)--(v);\draw[arr](u)--(w);\draw[arr,dashed](v)--(z);\draw[arr,dashed](w)--(z);
+\node[anchor=west,align=left,font=\small] at (3,1){Solid edges are given.\\Dashed edges are derived.};
+\end{tikzpicture}
+
+{\small\textit{Figure 2.} The single-step diamond via complete development.}
+\end{center}
+
+A bridge maps closed Krivine-machine reductions and big-step Core evaluations into sequences of parallel reductions. This makes confluence available for reasoning about observed normal forms. It does not force any chosen reduction sequence to finish. A computation that continually unfolds can still have the confluence property.
+
+Operational conversion adds further structure. It compares sorts, type expressions, terms at a given type, neutral heads, argument spines and branches. Function eta compares applications to a fresh argument. Record eta follows projected fields when permitted. Confluence alone cannot recover the typing premises that these rules use.
+\src{ParallelReduction, completeDev, parRed-triangle and parRed*-confluence. ConfluenceBridge, CoreTypingMetatheory and CoreSubjectReduction.ReducesTo-idem.}
+
+\nextpage{Declarative equality and implementation}
+The project uses more than one relation for equality. The distinction pays off whenever we want to prove a structural law without committing to a particular evaluation order.
+
+\name{Declarative conversion.} Five related judgments cover level inequality, sort conversion, type conversion, term conversion and argument lists. Their structural metatheory proves substitution and weakening, including the treatment of eta and proof irrelevance. In schematic form, for a declarative judgment $J$ and the appropriate scope action,
+\[
+       \Gamma\vdash_{\rm d} J
+       \quad\Longrightarrow\quad
+       \Delta\vdash_{\rm d} J[\sigma].
+\]
+The proof follows the structure of the judgment. Binder cases lift the substitution, and argument-list cases must also transport the type of the remaining telescope.
+
+\name{Operational comparison.} The kernel rules make reduction steps, neutral heads and the types of comparisons explicit. Inversion for function types, datatypes, records and sorts extracts information from an existing head comparison. For example, an exposed function comparison distinguishes the quantities of the binders. This is precisely the information a proof about a typed application may need. To transfer an equality from one presentation to another requires a bridge for the relevant judgments.
+
+\name{Executable search.} The production converter may first try syntactic equality. A successful test returns evidence of equality, making a reflexivity rule sufficient. If the test fails, the converter can continue with type-directed comparison. A negative syntactic answer leaves mathematical equality undecided. The neutral-head test also avoids trying a neutral comparison on a known constructor head.
+
+The distinction helps explain the status of type uniqueness. The bidirectional theorem establishes agreement of synthesized types on covered inputs. A broader theorem would compare types obtained by independent declarative derivations with arbitrary final casts. The open version in the principal-types development assumes an algebra of open conversions. Its reduction to that algebra is a useful description of the remaining work.
+\src{Rules/DeclarativeConversion, DeclarativeConversionMetatheory, ConversionConfluence, PrincipalTypes.principal-type-unique-open, Checkers/Converter and CheckerCompleteness.}
+
+\nextpage{Transporting a comparison}
+For a weak-head result $w$ that keeps its outer form under every substitution, machine simulation gives a direct transport rule.
+\[
+ \frac{\Gamma\vdash u\ev w\qquad \term{Law}(\sigma,\Gamma,\Delta)
+       \qquad \term{StableWHNF}(w)}
+      {\Delta\vdash u[\sigma]\ev w[\sigma]}
+\]
+A lambda, datatype constructor or primitive type supplies a typical stable head. A variable does not. Substitution can turn it into a function or into a reducible application.
+
+The proof of conversion transport follows the comparison derivation. It carries the let law through ordinary binders. At a dependent function type, the domains are compared first. The codomains are then compared under the new variable after aligning their names. At a dependent argument list, substitution must commute with instantiation of the remaining telescope. At record eta, it must commute with the list of projected terms.
+
+The six mutually related predicates in \id{EquationConversion} cover levels, sorts, types, type heads, terms and spines. Reductions must end at stable weak heads. Neutral comparisons in this supported fragment require syntactically identical endpoints, which can be replayed by reflexivity. These restrictions are visible in the proof type.
+
+\section{A two-sided comparison}
+Take $A=\Lev$ in the local context. Compare $A$ with the annotated expression $(\Lev:\Set_0)$. The left side unfolds the alias and the right side removes the annotation. Both reach $\Lev$. After inlining $A$, the left side already has the desired form. The target comparison can therefore need fewer steps than the original.
+
+For supported comparisons, determinism and weak-head idempotence also preserve head information in open contexts. This fact protects the structural proof against casting a level into a sort. It replaces a use of a global inversion hypothesis with evidence obtained from the comparison itself.
+\src{ReductionSubst.step-equations and ReducesTo-law. EquationConversion.lift, types, heads, terms, spines and head-safe. IntrinsicApplicationAudit.both, inlined and outside.}
+
+\nextpage{A neutral term starts computing}
+Consider the expression $u=(f:\Lev\to\Lev)\,0$ in a context containing a variable $f$. After removing the annotation, the source machine stops at $f\,0$. Let $\sigma(f)=\lambda x.x$. The substituted expression has another step available. Asking it to finish at the literal image of the old answer gives the wrong specification.
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm,arr/.style={-{Stealth},thick,sea}]
+\node (a) at (0,1.65) {$(f:A)\,0$};\node (b) at (4.4,1.65) {$f\,0$};
+\node (c) at (0,0) {$((\lambda x.x):A)\,0$};\node(d) at (4.4,0){$(\lambda x.x)\,0$};
+\node(e) at (7.5,0){$0$};
+\draw[arr](a)--node[above,font=\small]{source}(b);
+\draw[arr,dashed](a)--node[left]{$\sigma$}(c);\draw[arr,dashed](b)--node[right]{$\sigma$}(d);
+\draw[arr](c)--node[above,font=\small]{prefix}(d);
+\draw[arr,rust](d)--node[above,font=\small]{resume}(e);
+\end{tikzpicture}
+
+{\small\textit{Figure 3.} Here $A=\Lev\to\Lev$. The middle of the lower row denotes the readback of a machine state.}
+\end{center}
+
+Write a machine state as $\langle e,t,K\rangle$, with a local environment $e$, focus $t$ and pending eliminations $K$. Write $\mathcal R(s)$ for the expression recovered by reading back state $s$. For every successful reduction and every equation-preserving substitution the new theorem supplies a finite prefix
+\begin{equation}
+  \term{start}(u[\sigma])\red^* s
+  \quad\text{such that}\quad \mathcal R(s)=w[\sigma].
+\end{equation}
+There is no assertion that $s$ is stuck. The proof extracts a finite trace from the source run, simulates each source step by zero or one target steps, and commutes readback with the environment substitution. The zero-step case accounts for an equation already inlined.
+
+When the endpoint has an empty local environment, unwinding the substituted readback restores the pending frames. A successful evaluation of that readback can therefore finish the original substituted computation. This works for arbitrary pending frames. Nonempty local environments require a different argument.
+\src{ResumedConversion.trace, simulate, readback, prefix and resume. ResumedConversionAudit.old, unstable, pending, beta-run and finished. Commit 0a47ee8.}
+
+\nextpage{Two paths to the same closure}
+Suppose two expressions reach exactly the same state $s$, including its local bindings and its stack. Simulation might appear to produce two unrelated target states because the internal scope of an environment is existentially packaged. The implementation computes the target environment together with its lifted substitution. Induction shows that the relation determines this pair uniquely. Hence both paths reach the same mapped state.
+
+\begin{equation}
+ \frac{\term{start}(u)\red^*s\quad\term{start}(v)\red^*s
+       \quad u[\sigma]\ev w}
+      {v[\sigma]\ev w}
+ \quad\text{under the let law.}
+\end{equation}
+To see the proof, strip the simulated prefix of $u$ from its successful evaluation. Determinism leaves a run from the shared state. Prepend the simulated prefix of $v$. Both target terms now reduce to $w$, yielding a comparison by left reduction, right reduction and reflexivity.
+
+\section{A compositional class of examples}
+The structural relation \id{Align} recognizes annotations along the evaluated side of applications, projections and case splits. It also relates
+\[
+       (\lambda x.b)\,a\qquad\text{and}\qquad
+       \letin{x}{a}{b}.
+\]
+Both machine paths install the same binding and weaken the pending stack in the same way. The structural proof never consults unrelated context equations, so these alignments survive arbitrary substitutions. A chain closes such steps under reversal and composition. One terminating image suffices to pass a result along the whole chain.
+
+For a uniform intrinsic cast, the proof needs termination of the chosen side under each admissible environment, supported sort equality, stable typing and target formation. A stable source answer supplies the termination requirement in one useful family of cases.
+
+\note{The outstanding case.}{In $f\,a$ and $f\,b$, convertible arguments $a$ and $b$ may occupy different stack frames. Equality of machine states is then too strong. A more general relation must explain what happens when the function uses those arguments.}
+\src{ResumedConversion.image, exact, functional, share, Align, Chain and stable-cast. The audit checks a stored local argument, both directions of a chain and an inhabited cast. Commit 7217948.}
+\ch{Dependent computation}{Indices, guards and universes}
+\intro{The type of a branch depends on what the match reveals. A reusable branch proof must retain that information until a concrete argument is supplied.}
+
+\section{A constructor determines an equation}
+Imagine a datatype indexed by a bit and a constructor $\term{wrap}\,u:D\,u$. A match whose scrutinee has type $D\,\term{no}$ gives the branch a useful equation. If the scrutinee evaluates to $\term{wrap}\,u$, then $u$ must agree with $\term{no}$ in the relevant computational sense. The project derives this guard even for reducible fields.
+
+A typing derivation may end in several casts. The algorithm for recovering indices first inverts constructor typing to recover the fields and a path of comparisons. It then projects an index through that path. A rigid computational datatype head must be fixed across the prefixes used in the projection. At that point constructor observations distinguish the incompatible case $\term{wrap}\,\term{yes}:D\,\term{no}$.
+
+\section{Moving a dependent field}
+Let the second field have a type selected by the first. A comparison of the two first fields can change the type of the second, so it is insufficient to store an untyped equation between payloads. The useful data have the shape
+\[
+  A_i\conv A_{i+1}:s,\qquad
+  a_i:A_i,\qquad a_{i+1}:A_{i+1},
+\]
+together with a value comparison after transport to a common type. Repeating this argument moves an equality through a sequence of casts. For supported computed families, a constructor selects the same result type on both sides, allowing the payload comparison to continue. The typed constructor comparison combines such steps along a field spine.
+
+The projection argument has a useful economy. It needs the values of preceding fields that determine the selected type. It can leave the selected field and later fields unevaluated.
+\src{ReachableIndices, FieldTransport, DependentIndices.move and Computed, ConstructorEquality, ComputedIndexAudit and BranchAudit. See also TransportAudit and OpenCycle.}
+
+\nextpage{Two ways to replay a unifier}
+A proof-relevant unifier records how it solved an equation. Let $\tau$ denote the solution substitution in the trace and $\theta$ the actual closing substitution for a branch. Exact replay asks for a residual substitution $\rho$ such that
+\begin{equation}
+  \term{composeSubst}(\tau,\rho)=\theta . \label{eq:factor}
+\end{equation}
+A trace can keep a variable, eliminate it, permute two positions or process an equation by reduction, deletion or injectivity. Only elimination requires a new local syntactic equality. Kept variables are inherited, a permutation rearranges them, and processing an equation can leave the substitution unchanged.
+
+The factorization theorem makes this observation precise for arbitrary traces, including traces whose final equation is nonempty.
+\[
+ \term{Exact}(\tau,\theta)
+ \quad\Longleftrightarrow\quad
+ \exists\rho.\ \term{composeSubst}(\tau,\rho)=\theta .
+\]
+Necessity projects the equations out of a proposed factorization. Sufficiency constructs the residual substitution by traversing the trace. Where syntax is supported, checking just the eliminated fields can therefore establish exact reconstruction of both a branch body and its type.
+
+\section{A second route for convertible indices}
+Let the trace solve a variable by $\term{no}$ and let the actual field be $(\term{no}:B)$. Removing an annotation proves a typed guard, yet the syntax at the eliminated position differs. No residual substitution can reconstruct that position exactly in the audited example. The branch can still be replayed using typed evidence.
+
+Guard search constructs paths of typed term equalities in both directions. If adjoining edges have different types, a transport proof moves the incoming equality before composition. The branch procedure can rebuild supported bodies under matching lambdas, align changed domains and use equations conditional on the matched fields. This is how the development gains usable branch proofs beyond exact factorization.
+\src{TraceFactor.Plan.factor and necessary, UnificationReplay, GuardChain, BodyReplay and BinderTransport. BranchAudit.no-factor and replay-without-factor check the two outcomes on the same input.}
+
+\nextpage{Validation and subject reduction}
+The preservation question for a closed Core expression is usually stated as
+\[
+   \ty{\varnothing}{u}{A}\ \land\ u\ev v
+   \quad\Longrightarrow\quad\ty{\varnothing}{v}{A}.
+\]
+For checked entries, the project obtains an applicable version by validating an evaluation together with the type of its result. The validator checks the signature, finds a trace, then reconstructs or checks the relevant typing evidence.
+
+\name{Projections.} Replay looks up the selected field in the evaluated record. It transports the field type using the parameters and the preceding dependent fields. If the specialized operation is unavailable, the validator can check the selected field directly.
+
+\name{Cases.} Replay uses the original branch evidence and the actual constructor fields. It tries exact reconstruction or typed guard evidence where supported. A fallback can check the selected body at the required type.
+
+\name{Repeated use.} A persistent judgment stores a derivation now and a way to instantiate it later under an appropriate context substitution. A branch under a guard requires typed evidence for the instantiated equation. The separate composition proof permits repeated specialization when the environment satisfies the composition condition.
+
+Suppose validation returns $u\ev v$ and $\ty{\varnothing}{v}{A}$. For an independently supplied $u\ev v'$, determinism gives $v=v'$. Transporting typing along that identity gives the desired judgment for $v'$. The validator's fuel is relevant to obtaining the first trace. The resulting preservation statement applies to every evaluation of that entry.
+
+\note{Scope of the result.}{This argument yields a theorem for every successfully validated entry. Unrestricted preservation for the full declarative typing relation remains open. Compilation uses a different observation theorem and does not have to run this validator first.}
+\src{CheckedReduction.validateEntry, certify-typing, certify-branches and refined. PersistentTyping.Valid, ReductionExamples, PairedBinders and BinderAudit.}
+
+\nextpage{Universe arithmetic and predicativity}
+A comparison of universe levels can be represented as an inequality with an offset. With a valuation $\nu$ for variable levels, the intended reading is
+\[
+    \Gamma\vdash u+[k]\leq v
+    \quad\Longrightarrow\quad
+    ⟦ u⟧_\nu+k\leq⟦ v⟧_\nu.
+\]
+Zero, successor and maximum have their ordinary natural-number meanings. A maximum on the left generates two obligations. A common successor can be handled by the offset rules. For instance,
+\[
+ \max(a+1,b+1)=\max(a,b)+1
+\]
+illustrates why comparisons can succeed on superficially different level expressions. Numeric universe coverage connects declarative equality to comparison for the finite Set, Prop and strict-set families. Symbolic results allow stuck neutral atoms under the documented conditions.
+
+\section{Positive offsets measure progress}
+Reflexivity is safe as a shortcut at offset zero. With a positive offset, a successful comparison must justify real progress. The converter disables the shortcut and visits successors and both branches of maxima on the left. The proof extracts a finite depth witness. In particular the converter rejects every positive self-offset, and the public checker cannot directly accept a sort at itself in any of the six sort families, at any fuel.
+
+A second argument applies to typing derivations with casts. The depth of a level is determined by the maximum exposed successor depth. Atoms need only exclude exposed successors and maxima. This rank is unique and preserved by mutual inequality. With a rank in hand, the successor required by self-typing cannot be identified with the starting universe, even across a chain of casts.
+
+The global hypotheses matter. The local example $\term{bad}=\term{suc}\,\term{bad}$ admits a recursive local certificate but is rejected by signature termination checking. Extending the rank argument to every well-typed level in an accepted environment is a separate task.
+\src{NumericUniverses, ArithmeticChecker, SymbolicLevels, CheckerPredicativity, LevelDepth, TypedPredicativity, ArithmeticAudit and PredicativityAudit.}
+
+\nextpage{Computing levels from a checked signature}
+The global-level theorem combines an executable check with a semantic conclusion. Choose a group of closed level constants in an accepted signature. Require that the group include the computational references of the selected bodies and that these bodies lie in the simply typed level fragment. Definitions outside the group need no extra fragment restriction.
+
+The grammar allows local functions, including higher-order functions, applications, annotations and lets. Its basic level operations are zero, successor and maximum. A named level can refer to another declaration in the group. In mathematical notation, an illustrative dependency pattern is
+\[
+  \begin{aligned}
+    a &= \max(b,c),\\
+    b &= (\lambda f.f\,c)\,(\lambda x.\term{suc}\,x),\\
+    c &= 0.
+  \end{aligned}
+\]
+The important facts are the repeated reference to $c$ and the function argument in $b$. A proof that simply walked backwards through the declaration list would need an extra ordering hypothesis.
+
+\section{Using the call table}
+The actual proof extracts coverage from the production termination table. It follows references under application spines and local bindings. For the special call matrices used here, a non-strict guard and unknown argument entries cannot justify an endlessly repeated call. Squaring a candidate loop either produces an idempotent without strict diagonal or increases its width. Finiteness prevents indefinite growth. This supplies accessibility of the global calls.
+
+A logical relation handles the local functions and their substitutions. Together the arguments produce weak-head evaluation and a finite successor depth for the selected level expressions. Opaque level constants can remain stuck. The proof needs neither a prescribed declaration order nor an input trace or input depth bound. The depth theorem then rules out declarative universe self-typing through casts for this fragment.
+
+This is one completed connection between signature-wide termination information and a property of typing. The audit checks shared dependencies and both declaration orders. It also excludes a cycle hidden by a local lambda.
+\src{GlobalLevels.Levels.from-signature, LevelTermination, LevelCalls, CallAccessibility and GlobalLevelsAudit. Commit d370d23.}
+
+\ch{Size change}{Termination as a graph theorem}
+\intro{A recursive call can increase one argument, discard another and decrease a third. The most useful unit of reasoning is often an entire path of calls.}
+
+For a call from $f$ to $g$, arrange a matrix $M$ with a row for each tracked target position and a column for each tracked source position. The representation also reserves a guard coordinate. For data arguments we can read an entry as a comparison between the new and old values.
+\[
+ M_{ij}=\begin{cases}
+ < & y_i\prec x_j,\\
+ \leq & y_i\preceq x_j,\\
+ ? & \text{no comparison is asserted}.
+ \end{cases}
+\]
+The weak and strict facts may both hold. The symbols record the selected evidence. Composition propagates a strict comparison through a weak one in either order. An unknown link supplies no comparison along that route. Among available routes the product retains the strongest established fact.
+
+\section{An example with rotation}
+Ignore the guard coordinate for this calculation. A recursive call transforms $(x,y)$ into $(y,x')$ with $x'\prec x$. The first step has no strict diagonal. Two steps do.
+\[
+  M=\begin{pmatrix}?&\leq\\ <&?\end{pmatrix},\qquad
+  M^2=\begin{pmatrix}<&?\\ ?&<\end{pmatrix}.
+\]
+The closure algorithm stores products so it can observe this phenomenon. The graph test asks every idempotent self-edge, one satisfying $M^2=M$, to have a strict diagonal. Demanding direct descent of the first parameter at each call would miss such programs.
+
+The proof also needs the matrix dimensions. A target with a different arity gives a rectangular matrix. Collection and closure preserve the row-width invariant, and the certificate proof reconstructs widths from the successful raw checking equation.
+\src{Rules/Termination.isTerminatingGraph, CoreMetatheory.Measures, MatrixProduct, GraphWidths, CollectionWidths and CertificateWidths. MatrixAudit checks alternating weak and strict steps.}
+
+\nextpage{Beyond natural-valued sizes}
+Consider a datatype of trees with the following constructors, where $N$ represents natural numbers.
+\[
+ \term{leaf}:T,\qquad \term{step}:T\to T,\qquad
+ \term{lim}:(N\to T)\to T.
+\]
+Define $\term{grow}(0)=\term{leaf}$ and $\term{grow}(n+1)=\term{step}(\term{grow}(n))$. Put $r=\term{lim}(\term{grow})$. Choosing a number at the root selects a finite chain of precisely that length.
+
+\begin{center}
+\begin{tikzpicture}[x=1.65cm,y=.61cm,every node/.style={font=\small},edge/.style={draw=sea,thick}]
+\node (r) at (2,1.3) {$r$};
+\foreach \x in {0,1,2,3}{
+\node (b\x) at (\x,0) {$g_{\x}$};\draw[edge](r)--(b\x);
+\foreach \i in {0,...,\x}{\ifnum\i>0
+\pgfmathtruncatemacro{\v}{\x-\i}
+\node (n\x\i) at (\x,-\i) {$g_{\v}$};
+\draw[edge](\x,-\i+.74)--(\x,-\i+.26);
+\fi}}
+\node (b4) at (4,0) {$\cdots\ g_n$};\draw[edge](r)--(b4);
+\node at (4,-1) {$\vdots$};\node at (4,-2) {$g_0$};
+\end{tikzpicture}
+
+{\small\textit{Figure 4.} $g_n=\term{grow}(n)$. Every branch ends, but there is no longest branch.}
+\end{center}
+Suppose a single map $h:T\to\mathbb N$ strictly decreases along every designated child step. Induction gives $h(g_n)\geq n$. The root must then satisfy
+\[
+      h(r)>h(g_n)\geq n\qquad\text{for every }n.
+\]
+Setting $n=h(r)$ yields a contradiction. This is exactly the obstruction mechanized for an accepted signature. A rank specialized to a particular execution might still exist.
+
+Accessibility solves the problem directly. Each $g_n$ is accessible by induction on $n$. Given an arbitrary immediate successor of the root we have such an $n$, hence accessibility of that successor. The constructor for accessibility now establishes the root without requiring a bound uniform in $n$.
+\src{BranchingRankAudit.no-uniform-rank and accessible-root. The same module checks both emitted matrices and proves that run root n computes exactly n successors of level zero.}
+
+\nextpage{The constructive accessibility argument}
+For a relation $\prec$ on a domain $D$, the inductive rule for accessibility is
+\[
+ \frac{\forall y.\ y\prec x\to\term{Acc}_{\prec}(y)}
+      {\term{Acc}_{\prec}(x)}.
+\]
+Well-foundedness supplies $\term{Acc}_{\prec}(x)$ for every $x$. A recursive function may consume this evidence, making recursive calls using the proofs available for individual successors. The size-domain interface supports both natural numbers and the construction using nonempty paths in an accessible relation.
+
+\section{From one edge to arbitrary executions}
+Let $G$ be a finite, correctly dimensioned, closed graph passing the idempotent test. Associate to an operational state $s$ a function name and a vector $\mu(s)$ over the chosen domain. Suppose every transition $s\leadsto t$ realizes a graph edge between the corresponding names with its stated comparisons. The graph theorem then yields accessibility for every operational state, where the possible next states are the smaller ones.
+
+\name{Powers.} For a self-edge, closure keeps its positive powers in a finite set. Some power repeats. Associativity propagates the period. Choose a sufficiently large multiple of that period in the periodic region. Its square is itself. The strict diagonal then provides descent for repeated blocks of the original edge. An edge between different names cannot immediately repeat itself.
+
+\name{Combining relations.} A finite union of well-founded relations need not be well-founded. Here composition and closure also make the union of edge relations transitive. The constructive H-closure argument combines the individual accessibility proofs under this additional condition. Paths can alternate between different decreasing coordinates.
+
+The conclusion includes exclusion of an infinite run. Accessibility is particularly useful because it supplies the eliminator needed to construct a terminating evaluator. The theorem still needs a simulation relating concrete calls to their abstract matrices.
+\src{SizeDomain, GraphTermination.Certified.accessible and no-run, MatrixPowers, MatrixProduct and Disjunctive. Commits 58fd03d and 61b2e5e.}
+\ch{Execution}{From call matrices to results}
+\intro{The graph theorem tells us how to recurse. To use it, we must identify the actual call, interpret its arguments and construct the evaluation it promises.}
+
+\section{Recovering calls from checking}
+A definition-headed application has a spine $f\,a_1\cdots a_k$. Substitution preserves a global head and acts on each argument. This is stronger than what we can say about a variable head, as the conversion example showed. It makes global spines a natural place to align checking evidence with a runtime call.
+
+The checker stores coverage of calls against its graph. The extraction proofs follow leading lambdas, variable cases, ordinary branches and lets to recover a call site and its graph membership. A proof about a complete spine cannot be obtained merely by observing that the two children of an application have their own coverage. The complete application needs an edge at the right arity.
+
+\section{Pending arguments}
+An expression of the form
+\[
+  \bigl(\term{case}\;b\;\term{of}\;
+     \{0\mapsto f,\;1\mapsto g\}\bigr)\,a
+\]
+illustrates the role of the stack. Selecting the first branch produces $f$ with a pending argument $a$. The destination must represent $f\,a$. The proof tracks these suffixes explicitly. For a covered lambda it extends the closing substitution with the supplied argument and proves the relationship between the instantiated body and the application in both evaluation directions.
+
+The finite-evaluation search has its own adequacy result. From an existing finite closed evaluation derivation one can recover a budget above which search succeeds. This makes bounded search useful for extracting a plan when a finite witness already exists. The accessibility argument is what builds new evaluations recursively.
+\src{ClosedCalls, CheckedCalls, CallRuns, CallRunAudit, SpineEdges and EvaluationFuel. The width and destination arguments use the actual checked definition tables.}
+
+\nextpage{Values that witness the comparisons}
+An integer attached to an arbitrary argument is insufficient. The semantic interpretation must explain why a branch field is smaller and which variables a reconstructed constructor denotes. A finite data witness exposes a constructor and supplies finite witnesses for its relevant child data. A useful picture of the structural measure is
+\[
+    h(c\,(t_1,\ldots,t_k))=1+\max_{i} h(t_i).
+\]
+Here the display illustrates strict child descent. The mechanization uses its own height conventions and evidence for nullary constructors. Search recovers an existing finite-data derivation with sufficient fuel.
+
+\section{Pattern equations}
+After a case split, a pattern equation records a datatype, a constructor and an ordered list of field variables. The branch substitution retains the earlier variables and assigns the actual fields in order. A successful lookup recovers the appropriate equation. A reduction of the scrutinee to a constructor justifies adding the equation to the table.
+
+Consider splitting the numeral $n+2$ twice. Rebuilding the outer constructor with an annotation around the inner successor gives
+\[
+ \term{suc}\bigl((\term{suc}\,n):N\bigr)
+    \red^* \term{suc}(\term{suc}\,n).
+\]
+The two syntax trees differ for every $n$. The mechanized replay proves a common reduct. When the measured observation is defined by reaching a designated normal form, confluence makes the height comparison independent of the chosen reconstruction.
+
+A runtime frame brings these pieces together. It records the closing substitution, size information, validity of the pattern equations and bounds on the base constructors. A call proof combines the frame with its guard comparison and the actual supplied arguments to interpret a production matrix. Extending the frame through a binder or selecting a branch is an explicit proof step.
+\src{FiniteInputs, PatternReplay, PatternReduction, MeasuredPatterns and NormalPatterns.Frame. PatternAudit.different and recovered compare reconstruction for every numeral.}
+
+\nextpage{Mutual recursion and mixed arities}
+The execution proofs grew by generalizing the information carried in a call state. The earliest structural case tracked one argument. Explicit groups added a scoped function name. Multiple arguments required a vector and a proof that the vector stays aligned with the application spine.
+
+\name{A mutually recursive copy.} The group below makes a weak call followed by a strict one.
+\[
+ \begin{aligned}
+ \term{copy}\,n &=\term{visit}\,n,\\
+ \term{visit}\,0 &=0,\\
+ \term{visit}\,(\term{suc}\,n)&=\term{suc}(\term{copy}\,n).
+ \end{aligned}
+\]
+The audit certifies both entry points on all numerals and accepts either ordering of the declarations. Group completeness matters because a call needs a destination whose body can be interpreted.
+
+\name{Changing positions.} For $\term{keep}\,x\,(\term{suc}\,y)=\term{keep}\,x\,y$ the second position suffices. For $\term{turn}\,x\,(\term{suc}\,y)=\term{turn}\,y\,x$ the position changes. A further audit uses a ternary rotation whose decrease becomes visible on the diagonal only after three steps. It also checks a unary function that calls a binary function and a nullary base. The graph rejects pure rotation without a decrease.
+
+\name{Changing families.} The mixed traversal accepts a bit, a natural counter and a finite list of bits. The head becomes the next flag, the counter grows and the tail supplies descent. A vector of heights alone could mistake a natural for a bit. The mixed certificate records the datatype expected by each slot. Tests exchange positions and supply incompatible head and tail values to check that the distinctions are enforced.
+
+The generalized spine proof uses the guard coordinate first, then matches remaining arguments to columns while it consumes binders. Exact saturation is checked when invoking certified functions. The caller never needs to predict a single distinguished decreasing argument for the whole program.
+\src{MutualTerminationAudit, BinaryTerminationAudit, SpineTerminationAudit and MixedTerminationAudit. The general recognizers are in BinaryTermination, SpineTermination and MixedTermination.}
+
+\nextpage{Nested calls, lets and indexed output}
+Once functions return certified finite data, a result can itself become a recursive argument. The central example is
+\begin{align*}
+ \term{nest}\,x\,0 &= x,\\
+ \term{nest}\,x\,(\term{suc}\,n)
+    &=\term{nest}\,(\term{suc}(\term{nest}\,x\,n))\,n.
+\end{align*}
+The inner call produces a finite natural. Its successor can be larger than the original first argument. The outer call remains justified because its second argument $n$ descends from the current caller's $\term{suc}\,n$. Both recursive edges are interpreted against the current caller. Each must independently pass the graph test.
+
+A let-bound variant makes the data flow explicit.
+\[
+ \term{walk}\,x\,(\term{suc}\,n)=
+ \letin{y}{\term{walk}\,x\,n}{\term{walk}\,(\term{suc}\,y)\,n}.
+\]
+The bound expression is inspected under the unknown guard. The body keeps the incoming guard and receives the height and family witness for $y$. The audit checks both edges and removes each decrease in turn as a negative control.
+
+\section{From a family name to a dependent result}
+A finite constructor tree with head $\term{Box}$ might inhabit $\term{Box}\,0$ or $\term{Box}\,1$. To prove the exact index, the project combines finite evaluation with preservation replay. Determinism identifies the tree's value with the one in the typing proof. For $\term{pack}\,n=\term{box}\,n$ this yields a result at $\term{Box}\,n$ for every closed typed finite natural input. A check at $\term{Box}\,0$ for the input one is rejected.
+
+This separation allows the finite evaluator to cover many result shapes while a more precise index theorem is developed for selected functions. It also explains why improving subject reduction will immediately strengthen the termination results that can be used at dependent types.
+\src{ResultTermination.Whole, NestedCallAudit, LetCallAudit, IndexedResults.At.connect and IndexedResultAudit. InlineCaseAudit adds a bit flip and annotated counter.}
+
+\nextpage{What semantic termination means here}
+The result recognizer inspects the stored lambdas, argument families, bodies and possible outputs of a checked group. On success it gives a theorem of the following general shape for a fully applied supported function.
+\begin{multline*}
+ \term{Certified}(W)\land\term{Args}_f(\vec a)\\
+ \Longrightarrow\exists v.\ (f\,\vec a)\ev v
+       \land\term{Finite}_{\term{family}(f)}(v).
+\end{multline*}
+This is an existence theorem for evaluation. It covers arbitrarily many inputs satisfying the argument interpretation. The extra recognition step and the choice of finite constructor data are significant. Three checked examples help specify where to extend the interpretation.
+
+\name{Other values.} A definition of level zero evaluates immediately, yet a level is outside this constructor-tree interpretation. A more general semantic model needs a clause for levels.
+
+\name{Opaque functions.} Given a postulated $h:\Lev\to\Lev$, the application $h\,0$ cannot complete under the current big-step application rule, which needs a lambda. A semantics for neutral answers, an interpretation for axioms or a restriction to transparent definitions could address different versions of the goal.
+
+\name{Unused local functions.} In $\letin{f}{\term{ident}}{\term{off}}$ the result is a bit. The original recognizer encountered an unsaturated function name. The proof-side fallback for closed leading lets now substitutes the binding, rechecks the resulting expression against the original graph and transports its evaluation back. The level example remains outside the result class.
+
+\note{Different quantifiers.}{Productivity asks that each finite observation of corecursive data can be obtained. Strong normalization asks that every permitted reduction sequence finishes. A finite evaluation in one strategy, however widely applicable, proves neither statement by itself.}
+\src{AcceptanceAudit, LetReplay, FamilyShapes and docs/termination-acceptance.md. The recovered unused-function example and the level boundary are checked independently.}
+
+\nextpage{A logical relation for normalization}
+The simply typed development shows how to obtain an evaluation from typing without running an unbounded search. It interprets a type $A$ by a property $\mathcal R_A(t)$ of closed terms. At an empty type the property is impossible. At a primitive type $p$, the term must evaluate to a literal of the right kind.
+\[
+ \mathcal R_{\bot}(t)=\bot,\qquad
+ \mathcal R_p(t)=\exists l.\ t\ev\term{lit}(l)\land\term{kind}(l)=p.
+\]
+At function type, finding a lambda is only the first obligation. Its body must also behave correctly at any reducible input.
+\[
+ \begin{aligned}
+ \mathcal R_{A\to B}(t)=\exists x,b.\quad &t\ev\lambda x.b\\
+ &{}\land\forall u.\ \mathcal R_A(u)\to\mathcal R_B(b[u/x]).
+ \end{aligned}
+\]
+The recursion defining this relation follows the structure of the type. This is possible even though an application can produce a larger term.
+
+\section{The fundamental lemma}
+A closing substitution is reducible when it sends each variable to a reducible term at its assigned type. Induction on the simple typing derivation gives
+\[
+ \ty{\Gamma}{t}{A}\ \land\ \mathcal R_{\Gamma}(\sigma)
+ \quad\Longrightarrow\quad \mathcal R_A(t[\sigma]).
+\]
+In the lambda case, extend the substitution with an arbitrary reducible argument. In the application case, apply the semantic function property to the argument proof. The empty substitution gives the closed result. Reducibility then yields weak-head evaluation, a correctly classified literal at primitive types and consistency for the empty type.
+
+The separate System T development adds candidates for natural numbers and booleans, a natural-number eliminator and a halting lemma for reducible terms. These are building blocks for an extension of the fundamental lemma. The full dependent language adds a harder question because a type itself can compute under substitution.
+\src{Normalization.Red, Red-halts, fundamental-norm, fragment-normalizing, fragment-prim-adequacy, core-fragment-consistent, RedT-halts and RedNat-elim.}
+
+\ch{Reflection}{Programs that manipulate programs}
+\intro{The reflection API makes checked Core syntax available inside Agda. It lets a metaprogram discover a library, transform definitions and return evidence about the result.}
+
+\section{Discovering a program}
+Starting at a quoted function name, the discovery procedure visits references in function types, clause bodies and constructor types. It marks names before traversing further dependencies. This matters when references form a cycle. Discovery assigns indices after traversal and places the requested function in the final definition slot. The resulting program stores forward and backward name tables.
+
+The following abbreviated workflow follows the project guide. The discovery budget and the checking budget govern different computations.
+\begin{quote}\small\ttfamily
+paritySource = quoteProgram 64 parity\\
+budget = metaFuel 80\\[4pt]
+copy = require\\
+\hspace*{1em}(recheck (dependencies paritySource)\\
+\hspace*{5em}budget id (entry paritySource)) tt\\[4pt]
+unquoteDecl parityCopy =\\
+\hspace*{1em}install paritySource copy parityCopy
+\end{quote}
+The guide supplies the types and opaque unfolding declarations omitted here. The identity pass is intentional. It tests name resolution, rechecking and installation independently of a rewriting algorithm. Requoting the installed copy lets the audit check what was actually produced.
+
+The returned raw signature contains the target and its dependencies. The interface also supports explicitly supplied libraries, where the programmer maps names by hand. Closed queries can use the resulting environment for checking, inference and comparison. A successful transformation can thus be studied before it is installed as a native definition.
+\src{docs/checked-reflection.md. Reflection/Discover.quoteProgram, Checked, Queries, DiscoverAudit and InstallAudit. The code is a reading aid, not a standalone module.}
+
+\nextpage{Data, patterns and records}
+Consider a small parameterized datatype with one uniform parameter.
+\[
+ \begin{aligned}
+ \term{Option}&:\Set\to\Set,\\
+ \term{absent}&:\term{Option}\ A,\\
+ \term{present}&:A\to\term{Option}\ A.
+ \end{aligned}
+\]
+The occurrence of $A$ in the result of each constructor is constrained. Discovery reads the declaration's parameter count, checks the constructor prefix and verifies that the result applies the original datatype to the same parameters in order. This prevents a uniform parameter from silently changing into an index.
+
+\section{From clauses to cases}
+The reflected representation includes placeholders for erased hidden constructor arguments. Quotation consumes precisely the declared number. The disjoint pattern compiler selects a variable to split, places branch fields in their scoped order and follows nested matches. The audits exercise forced variables, impossible branches and a constructor at an incompatible index. Constructor order in a declaration can differ from the textual order of the clauses.
+
+\section{Reconstructing native declarations}
+For records, discovery takes the constructor telescope and ordered field names from Agda. It recognizes projections by qualified name before assigning ordinary function slots. This keeps projection syntax distinct from a function call and preserves field order through quotation and installation. Testing with two different values of the same type catches a permutation that type checking alone might permit.
+
+The implemented examples include parameterized options, pairs and recursive chains, acyclic records and explicit small type arguments in higher-order functions. Automatic discovery targets visible relevant arguments and small datatypes. Postulates, arbitrary universe levels, overlapping clauses and recursive records remain outside the documented automatic route. Installation also requires syntax reconstructible using the available native binders.
+\src{Reflection/Patterns, IndexAudit, PatternAudit, ParameterAudit, RecordAudit and PolyAudit. Commits bb1168c, dfc0686 and 180d114.}
+
+\nextpage{Rewriting a mutually recursive group}
+A single rewritten body may change the meaning of every caller. The batch API therefore exposes passes on selected slots and composes them while preserving the ordered declaration interface and leaving axioms fixed. A group can be checked as a whole before any new definition is installed.
+
+For mutually recursive parity functions, the installer is supplied with one fresh name per function in the reverse name table's declaration order. It declares the complete block before emitting the bodies. Each recursive call can then refer to the correct fresh name. The audit requotes both definitions and checks both call directions. A circular rewrite without descent fails rechecking.
+
+\section{How much evidence to ask for}
+Suppose an environment $\Sigma$ is changed into $\Sigma'$ by a pass. These are three distinct useful results.
+\begin{enumerate}
+\item Both signatures pass the Core checker. The output is a usable checked program.
+\item Each old and new function body compares at its declared type in the source environment. The comparison API can return the corresponding proof for every slot.
+\item A selected definition of the accepted output has an evaluation and a typed result, with preservation for that entry. This uses additional bounded validation.
+\end{enumerate}
+The second item distinguishes the constant-fold examples from a helper rewrite that changes the observed root even though both programs type-check. Because comparisons occur in $\Sigma$, a theorem about evaluation across $\Sigma$ and $\Sigma'$ still needs an environment argument.
+
+The proof API also computes a conservative target from an accepted value and connects it to the full compiler. A reflected constant supplies a concrete entry certificate. The two-fold example checks the output constructor at slot two. General fidelity of native quotation and installation remains a separate metatheoretic question.
+\src{Reflection/Batch, Compare.Group.compareAll, GroupAudit, BatchAudit, Evidence and EvidenceAudit. Commits f8f2598, 504fe41 and 446ff76.}
+\ch{Compilation}{Preserving observations through compilation}
+\intro{The compiler theorem begins with the successful return value of the signature checker. Its conclusion identifies the computed output and explains how to observe it.}
+
+Fix a fuel value $m$ and write $C_m(R)=\term{ok}(\Sigma,W)$ for a successful raw signature check. Let $H$ denote Core-Haskell syntax and let $\mathcal L$ lower observations into that language. The conservative theorem can be written as follows.
+\begin{equation}
+\begin{aligned}
+ C_m(R)&=\term{ok}(\Sigma,W)\\
+ &\Longrightarrow\exists H.\quad
+ \term{compileFull}_m(R)=\term{ok}(H)\\[-1pt]
+ &\quad\land\ \forall f,o.\quad
+ \term{EvalCObs}_{\Sigma}(f,o)\\
+ &\hspace{35mm}\to\term{EvalHObs}_{H}(\term{global}(f),\mathcal L(o)).
+\end{aligned}
+\end{equation}
+
+The target $H$ is chosen before quantifying over definitions and observations. The same compiled program therefore works for every entry and every source observation admitted by the relation. The proof includes the equation identifying this program with the actual computational function.
+
+\section{Why this route covers every signature}
+The conservative translation keeps every field and argument, including proof data and quantity-zero arguments. This fixes the layout question in advance. The simulation establishes weakening and substitution properties for the translation, then carries evaluation and field observations into the intermediate language. The verified lowering to Core-Haskell completes the construction.
+
+A caller need not prove normalization, certify an optimization mask or supply a second target evaluation. Given a source observation, the theorem constructs the corresponding target observation. Producing the source observation is the role of an evaluator, a validation proof or one of the termination theorems.
+\src{TotalCompiler.fullTarget, compileFull and compileFull-correct. Conservative.preserves and the Core-Haskell lowering proof. Commit c25952f.}
+
+\nextpage{What an observation records}
+A weak-head observation can tell us that a computation produced a constructor. Many useful programs need a stronger claim. An observer of a list can demand a head value and then a field of the tail. A compiler that preserves the outer constructor while exchanging the two payloads would pass a shallow test.
+
+The deep observation relations follow the demand into fields. The following schematic example illustrates how the layout changes under a mask. Let $c$ have three fields. Write $\pi_m$ for the selection of fields retained by the mask $m$.
+\[
+ \begin{aligned}
+ o&=c(o_1,o_2,o_3), &m&=(1,0,1),\\
+ \pi_m(o)&=c(o_1,o_3).
+ \end{aligned}
+\]
+The real mapping is recursive on observations and respects the program's layout data. A mask cannot be justified by this formula alone. The certificate must relate the original erasure derivations, uses of arguments and the production table.
+
+\section{Quantities and erasure}
+A relevant quantity marks a possible runtime use. Quantity zero permits erasure under the corresponding discipline. The project has a non-interference result for the production quantity system, a type-indexed erasure relation and a proof embedding that relation into the production rules. It also constructs type-indexed erasure evidence from checked declarations.
+
+These results answer distinct questions. Producing an erasure derivation tells us which translation the rules permit. A semantic simulation explains what an observer can recover after applying that translation. The current optimizing proof obtains the latter from a structural certificate or suitable explicit usage evidence. The earlier type-indexed simulation relying on the global assumption record is unnecessary for the conservative theorem.
+
+For a proof constructor that the source observation rules exclude, failure to certify a particular boxed layout says something about the certificate policy. It supplies no source observation that could distinguish the compiled program.
+\src{ErasureCorrectness, TypedErasure, QuantityPolicy, ErasureCertificate, ProofObservationAudit and ProductionCorrectness.eraseTypedSignature. Reports 10, 11, 13 and 14.}
+
+\nextpage{The optimizing pipeline}
+The production pipeline transforms erased syntax in stages. Each proof relates a transformation to evaluation in the corresponding intermediate languages. This organization makes the side conditions of the actual analyses available to later proofs.
+\begin{center}
+\begin{tikzpicture}[node distance=4mm,box/.style={fill=mist,rounded corners=2pt,text width=43mm,align=center,font=\small\sffamily,minimum height=8mm},arr/.style={-{Stealth},thick,draw=sea}]
+\node[box](a){Erased signature};
+\node[box,below=of a](b){Local simplification};
+\node[box,below=of b](c){Argument masks};
+\node[box,below=of c](d){Field stripping};
+\foreach \x/\y in {a/b,b/c,c/d}{\draw[arr](\x)--(\y);}
+\node[right=5mm of a,font=\small]{Derivations and usage evidence};
+\node[right=5mm of b,font=\small]{Erased evaluation simulation};
+\node[right=5mm of c,font=\small]{Saturation and safe lambda removal};
+\node[right=5mm of d,font=\small]{Compatible constructors and fields};
+\end{tikzpicture}
+\end{center}
+The simplification proof concerns \id{optETerm}. The next group of transformations specializes applications and removes corresponding lambda positions. This needs information about saturation. Field stripping then changes constructor and record layouts, which requires consistent treatment of producers and consumers. The production analysis proof establishes safety invariants for the computed masks. The three broad passes cover six certified optimization substages in the project inventory.
+
+\section{Choosing a route}
+For a relevant entry with a successful structural certificate and empty definition mask, the proof-level selector uses the optimized target. Otherwise it selects the conservative program. Its decision is fixed before evaluation. The optimized route applies field masks to observations. The conservative route keeps the original layout.
+
+The automatic certificate handles \id{idBool} and \id{notBool}. Explicit usage examples cover \id{polyId}, \id{const0} and \id{Vec.head}. The audit checks that automatic synthesis declines \id{const0} and that an all-box table cannot certify the identity on bits. The selector is a proof-level facility. The existing optimizing command-line path has its own behavior.
+\src{ErasedCorrectness, OptimizePassesCorrectness, OptimizerAnalysisCorrectness, ProductionCorrectness.compileCertified and TotalCompiler.Checked.correct.}
+
+\nextpage{Lowering and the executable boundary}
+Two formal targets make it possible to reason about effects of implementation choices beyond source evaluation. One target is a lazy runtime intermediate language with closures, environments and thunks. The other is a Core-Haskell abstract syntax tree. Their simulation results are useful independently. The following diagram represents the two lowerings from the erased language.
+\[
+\begin{array}{ccc}
+ & \term{EvalEObs}(e,o) & \\
+ \swarrow && \searrow\\
+ \term{EvalRObs}(R(e),R_o(o)) && \term{EvalHObs}(H(e),H_o(o)).
+\end{array}
+\]
+The Core-Haskell development includes a scope-erasure round trip, evaluation simulation and preservation of deep observations. The lazy runtime proof gives a second account of how to retain observations when evaluation is organized around closures. The formal result for the public conservative compiler ends at the Core-Haskell syntax tree.
+
+\section{An application with proof-carrying output}
+The project's SAT solver uses backtracking on a CNF formula and carries an erased proof with a successful result. Its soundness claim has the useful computational shape
+\[
+  \term{solveCertified}(n,F)=\term{just}(r)
+  \ \Longrightarrow\ %
+  \term{evalCNF}(\term{model}(r),F)=\term{true}.
+\]
+The historical compatibility run covered 51 definitions, six datatypes and two records. It exercised the checker, independent validation, erasure, optimization, Haskell emission, native certificate checking and execution. A satisfiable three-variable case produced a model satisfying the formula. An unsatisfiable two-variable example returned no result.
+
+These runs test the text emitter and GHC in a way that a syntax-tree proof cannot. Their scope is the particular test inputs. A theorem about the external compiler and runtime would require a semantics connecting the emitted text and the execution environment to the Core-Haskell model.
+\src{RuntimeIRCorrectness.lowerToR-preserves-obs, CoreHaskellCorrectness, test/VerifiedSatSolver.agda and docs/compatibility-matrix.md, sections 5--8.}
+
+\ch{Synthesis}{How the results fit together}
+\intro{The most useful achievement is the ability to compose several small guarantees around one checked definition.}
+
+Start with a reflected program and apply a rewrite. A successful recheck supplies a checked signature. The compiler theorem immediately gives a conservative target and an implication about every admissible observation. For a selected definition, additional validation can provide an evaluation trace and evidence that the result has its declared type. If the function belongs to a supported recursive group, a separate certificate can construct finite evaluations for a class of inputs.
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm,box/.style={draw=sea,rounded corners=2pt,minimum height=10mm,align=center,font=\small\sffamily,fill=mist,text width=3.45cm},arr/.style={-{Stealth},draw=sea,thick}]
+\node[box](a) at (0,0){Checked signature};
+\node[box](b) at (-4,-1.7){Validated entry};
+\node[box](c) at (0,-1.7){Certified group};
+\node[box](d) at (4,-1.7){Conservative target};
+\node[box](e) at (-4,-3.3){Typed result};
+\node[box](f) at (0,-3.3){Finite evaluation};
+\node[box](g) at (4,-3.3){Observation\\preservation};
+\foreach \x/\y in {a/b,a/c,a/d,b/e,c/f,d/g}{\draw[arr](\x)--(\y);}
+\end{tikzpicture}
+
+{\small\textit{Figure 5.} The left and middle paths require successful additional checks.}
+\end{center}
+
+These results have different interfaces. To combine finite evaluation and preservation one must identify the same entry, inputs and result. To use the compiler theorem one must supply the required deep observation, which can include more information than the outer constructor. The indexed-result development is a concrete example of connecting two independent witnesses by determinism.
+
+The same pattern explains the value of reflection for metatheory. A successful recheck can feed a theorem quantified over all checked signatures. The additional question of whether the native program and its quote mean the same thing remains visible at the boundary. Users can choose the precise consequence needed for a particular transformation.
+\src{Reflection/Evidence, TotalCompiler.ValidatedEntry, IndexedResults.At.connect and ResultTermination.Whole. For the concrete entry workflow see docs/checked-reflection.md.}
+
+\nextpage{What the proofs make possible next}
+\name{A relation on pending arguments.} The resumed computation theorem compares equal machine states. A wider theorem should relate states carrying arguments that are typed and convertible. The first target is a variable instantiated with a function that uses its argument once. A convincing second example must also cover a dependent result type. The proof must account for evaluation of related arguments when the function inspects them.
+
+\name{Coverage of typing rules.} Intrinsic formation under a binder has already replaced a separate application-result premise. The same method suggests extending formation to variable-headed families and proving coverage for casts generated by the checker. That would make the structural evidence easier to obtain automatically.
+
+\name{From accepted recursion to a semantic model.} The abstract graph proof can be reused when the argument domain expands. Extending the value interpretation to higher-order functions requires describing their behavior on admissible inputs. A proof for open or opaque symbols must decide what counts as an answer. One should keep finite observations of guarded corecursion distinct from finite inductive data.
+
+\name{Normalization and canonicity.} The project has a simple typing theorem and separate reducibility lemmas for natural numbers and booleans. A dependent version must interpret types that change when terms compute. The universe argument must supply ranks or an equivalent semantic invariant. With those pieces, a general closed canonicity theorem would also need explicit restrictions on axioms and signatures.
+
+\name{Verified transformations.} For reflection, a central next theorem would relate evaluation in two signatures after a checked rewrite. For compilation, broader synthesis of usage and layout evidence would extend the class of programs taking the optimized route.
+
+\section{Conclusion}
+The current system can already turn a checked program into several reusable mathematical objects. Its graph certificates support recursive execution, its conversion proofs follow changing computations, and its compiler transports observations for all accepted signatures. The next gains depend on proving how evidence at one interface can be obtained from another.
+\src{Normalization, ResumedConversion, StructuralSubstitution, GraphTermination, Reflection/Compare and ProductionCorrectness. Open directions are proposals, not claims about completed proofs.}

@@ -1,0 +1,89 @@
+\documentclass[11pt,a4paper,oneside]{book}
+\usepackage[paperwidth=176mm,paperheight=250mm,left=21mm,right=21mm,top=23mm,bottom=22mm,headheight=15pt,headsep=12pt,footskip=28pt]{geometry}
+\usepackage{fontspec,amsmath,amssymb,unicode-math}
+\setmainfont{Libertinus Serif}[Numbers=Lining]
+\setsansfont{Libertinus Sans}
+\setmonofont{DejaVu Sans Mono}[Scale=.78]
+\setmathfont{Libertinus Math}
+\usepackage{microtype,xcolor,tikz,booktabs,longtable,array,fancyhdr,titlesec,needspace}
+\usetikzlibrary{arrows.meta,positioning}
+\definecolor{ink}{HTML}{142E41}
+\definecolor{sea}{HTML}{006C69}
+\definecolor{rust}{HTML}{AB4425}
+\definecolor{mist}{HTML}{E8F3F0}
+\definecolor{pale}{HTML}{BADFD9}
+\usepackage[unicode,colorlinks,linkcolor=sea,urlcolor=sea,bookmarksopen=true,bookmarksopenlevel=0,bookmarksdepth=2,pdftitle={Agda Core | A mechanized kernel and compiler},pdfauthor={Agda Core project notes}]{hyperref}
+\usepackage{bookmark}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\sffamily\small\color{sea}AGDA CORE\quad /\quad MONOGRAPH}
+\fancyhead[R]{\sffamily\small\color{ink}\nouppercase{\leftmark}}
+\fancyfoot[L]{\color{sea}\sffamily\footnotesize KERNEL AND COMPILER \quad / \quad DECEMBER 2026}
+\fancyfoot[R]{\large\color{ink}\thepage}
+\renewcommand{\headrulewidth}{.35pt}
+\renewcommand{\chaptermark}[1]{\markboth{#1}{}}
+\titleformat{\chapter}[display]{\color{ink}\raggedright}{\sffamily\bfseries\color{rust}\large\chaptertitlename\enspace\thechapter}{4pt}{\fontsize{25}{28}\selectfont\bfseries}
+\titlespacing*{\chapter}{0pt}{-12pt}{12pt}
+\titleformat{\section}{\color{ink}\Large\bfseries}{\color{sea}\thesection}{.65em}{}
+\titlespacing*{\section}{0pt}{10pt}{4pt}
+\setlength{\parindent}{0pt}\setlength{\parskip}{5pt plus 1pt minus 1pt}
+\setlength{\emergencystretch}{2em}\raggedbottom
+\linespread{1.045}
+\newcommand{\id}[1]{\texttt{#1}}
+\newcommand{\ty}[3]{#1\vdash #2:#3}
+\newcommand{\ev}{\Downarrow}
+\newcommand{\red}{\longrightarrow}
+\newcommand{\conv}{\simeq}
+\newcommand{\Set}{\mathsf{Set}}
+\newcommand{\Prop}{\mathsf{Prop}}
+\newcommand{\Lev}{\mathsf{Level}}
+\newcommand{\letin}[3]{\mathsf{let}\;#1=#2\;\mathsf{in}\;#3}
+\newcommand{\src}[1]{\par\vfill\begingroup\raggedright\color{sea}\rule{\linewidth}{.4pt}\par\vspace{-2pt}\footnotesize\sffamily\textbf{Proof trail}\quad #1\par\endgroup}
+\newcommand{\note}[2]{\par\smallskip\begingroup\setlength{\fboxsep}{9pt}\colorbox{mist}{\parbox{\dimexpr\linewidth-18pt}{\small\textbf{\color{sea}#1}\enspace #2}}\par\endgroup}
+\newcommand{\nextpage}[1]{\clearpage\section{#1}}
+\newcommand{\ch}[2]{\chapter[#2]{#2}\thispagestyle{fancy}\markboth{#1}{}}
+\newcommand{\name}[1]{\textsf{\textbf{\color{sea}#1}}}
+\newcommand{\tbl}{\renewcommand{\arraystretch}{1.2}\small}
+\newcommand{\term}[1]{\mathsf{#1}}
+\newcommand{\intro}[1]{{\large\itshape\color{sea}#1\par}}
+\begin{document}
+\color{ink}
+\begin{titlepage}\thispagestyle{empty}
+\begin{tikzpicture}[remember picture,overlay]
+\fill[ink] (current page.south west) rectangle (current page.north east);
+\begin{scope}[shift={(current page.south west)},x=1mm,y=1mm]
+\draw[pale,thin] (21,223)--(155,223);
+\node[anchor=west,text=pale,font=\sffamily\bfseries] at (21,230) {FORMAL METHODS \quad / \quad PROJECT MONOGRAPH};
+\node[anchor=west,text=white,font=\fontsize{49}{54}\selectfont\bfseries] at (19,193) {Agda Core};
+\node[anchor=west,text=pale,font=\fontsize{23}{26}\selectfont] at (20,171) {A mechanized kernel and compiler};
+\node[anchor=west,align=left,text=white,font=\large] at (20,145) {Dependent typing, well-founded recursion,\\checked reflection and verified compilation};
+\foreach \x/\y/\z/\w in {88/61/48/86,88/61/128/86,48/86/28/111,48/86/68/111,128/86/108/111,128/86/148/111}{
+\draw[thick,pale] (\x,\y)--(\z,\w);}
+\foreach \x/\y in {28/111,68/111,108/111,148/111,48/86,128/86,88/61}{
+\fill[ink] (\x,\y) circle(4.5);\draw[pale,thick] (\x,\y) circle(3.2);}
+\draw[line width=1.5pt,orange!75] (68,111)--(48,86)--(88,61);
+\foreach \x/\y in {68/111,48/86,88/61}{\fill[orange!75] (\x,\y) circle(2.4);}
+\draw[pale,thin] (21,36)--(155,36);
+\node[anchor=west,text=white,font=\sffamily] at (21,25) {19 DECEMBER 2026};
+\node[anchor=east,text=pale,font=\ttfamily] at (155,25) {proofs/termination-spines  /  ff00fb2};
+\end{scope}\end{tikzpicture}\null\end{titlepage}
+\setcounter{page}{2}
+\chapter*{Abstract}\thispagestyle{fancy}\markboth{Abstract}{}\pdfbookmark[0]{Abstract}{abstract}
+Agda Core is an executable language for scoped, dependently typed programs and a mechanized account of how to check, evaluate, transform and compile them. This monograph describes the development at a single repository revision. Its central question is what evidence can travel with a program from one representation to the next.
+
+We begin with scoped syntax, type-directed conversion and whole-signature checking. We develop a substitution algebra for dependent telescopes, show how local definitions constrain substitutions and derive typing evidence for dependent applications. A machine simulation then explains how computation can continue after a neutral expression acquires a function as its head.
+
+For recursion, we give a constructive account of size-change termination over well-founded domains. The abstract graph theorem supports a growing class of execution proofs, including mutually recursive functions of different arities, nested calls and indexed results. A tree with unbounded finite branches illustrates the extra expressive power of the generalization.
+
+The final chapters describe checked reflection, erasure and compilation. Every signature accepted by the Core checker admits a conservative translation preserving the specified deep observations through the Core-Haskell syntax tree. A second route supports optimized layouts with additional evidence.
+
+Alongside the constructions we record the hypotheses of each theorem, how examples instantiate them and where the development still needs a more general proof. The appendices give a guide to the source files and the sequence of implementations.
+
+\note{Reading convention.}{Displayed formulas are mathematical reconstructions of the Agda statements. We suppress scope indices, implicit signatures and evidence arguments where the surrounding text supplies them. The proof trails name local modules and declarations. The Agda files determine the exact claims.}
+\src{The local edition follows revision ff00fb2. Historical reports describe earlier stages. The current theorem inventory and counterexample modules take precedence over their broader claims.}
+\clearpage\markboth{Contents}{}\pdfbookmark[0]{Contents}{contents}
+\setcounter{tocdepth}{0}\begingroup\setlength{\parskip}{1pt}\tableofcontents\endgroup\thispagestyle{fancy}
+\vfill\noindent\name{Reading paths}\par
+For the checker and typing evidence, start with Chapters 2 and 3. For the termination argument, read Chapters 6 and 7 together. For a concrete account of what a user obtains from a transformed program, go to Chapters 8 and 9. The appendices connect the exposition to the repository.
+\input{main}
+\input{appendices}
+\end{document}

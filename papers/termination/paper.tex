@@ -1,0 +1,660 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[paperwidth=183mm,paperheight=256mm,left=22mm,right=22mm,top=23mm,bottom=22mm,headheight=15pt,headsep=13pt,footskip=28pt]{geometry}
+\usepackage{fontspec,amsmath,amssymb,amsthm,unicode-math}
+\setmainfont{Libertinus Serif}[Numbers=Lining]
+\setsansfont{Libertinus Sans}
+\setmonofont{DejaVu Sans Mono}[Scale=.78]
+\setmathfont{Libertinus Math}
+\usepackage{microtype,xcolor,tikz,booktabs,array,fancyhdr,titlesec}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\definecolor{ink}{HTML}{1E2637}
+\definecolor{sea}{HTML}{005E65}
+\definecolor{rust}{HTML}{A33E18}
+\definecolor{mist}{HTML}{ECF4F2}
+\usepackage[colorlinks,linkcolor=sea,citecolor=sea,urlcolor=sea,bookmarksopen=true,bookmarksopenlevel=1,pdftitle={Beyond Natural Ranks | Constructive size-change termination in Agda Core},pdfauthor={Agda Core project}]{hyperref}
+\usepackage{bookmark}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\footnotesize\sffamily\color{sea}AGDA CORE\quad / \quad TERMINATION}
+\fancyhead[R]{\small\itshape\color{ink}\nouppercase{\leftmark}}
+\fancyfoot[L]{\footnotesize\sffamily\color{sea}RESEARCH PAPER \quad / \quad 19 DECEMBER 2026}
+\fancyfoot[R]{\sffamily\bfseries\color{ink}\thepage}
+\renewcommand{\headrulewidth}{.35pt}
+\renewcommand{\sectionmark}[1]{\markboth{#1}{}}
+\titleformat{\section}{\raggedright\color{ink}\fontsize{19}{22}\selectfont\bfseries}{\color{rust}\thesection}{.65em}{}
+\titleformat{\subsection}{\large\bfseries\color{sea}}{\thesubsection}{.5em}{}
+\titlespacing*{\section}{0pt}{4pt}{7pt}
+\titlespacing*{\subsection}{0pt}{8pt}{3pt}
+\setlength{\parindent}{0pt}\setlength{\parskip}{5pt plus 1pt minus 1pt}
+\setlength{\emergencystretch}{2em}\raggedbottom
+\linespread{1.035}
+\newtheoremstyle{paper}{6pt}{4pt}{\itshape}{}{\sffamily\bfseries\color{sea}}{.}{.45em}{}
+\theoremstyle{paper}\newtheorem{thm}{Theorem}\newtheorem{lem}[thm]{Lemma}\newtheorem{prop}[thm]{Proposition}\newtheorem{cor}[thm]{Corollary}
+\renewcommand{\proofname}{\textbf{Proof}}
+\newcommand{\sct}[1]{\clearpage\section{#1}}
+\newcommand{\ag}[1]{\par\vfill{\raggedright\color{sea}\rule{\linewidth}{.4pt}\par\vspace{-1pt}\sffamily\footnotesize\textbf{Mechanization}\quad #1\par}}
+\newcommand{\tagline}[1]{{\sffamily\bfseries\color{sea}#1}}
+\newcommand{\id}[1]{\texttt{#1}}
+\newcommand{\tm}[1]{\mathsf{#1}}
+\newcommand{\Acc}{\mathsf{Acc}}
+\newcommand{\Run}{\mathsf{run}}
+\newcommand{\Grow}{\mathsf{grow}}
+\newcommand{\Exact}{\mathsf{Exact}}
+\newcommand{\Sat}{\mathsf{Sat}}
+\newcommand{\Edge}{\mathsf{Edge}}
+\newcommand{\BarT}{\mathsf{Bar}}
+\newcommand{\wf}{\mathsf{WF}}
+\newcommand{\topr}{\star}
+\newcommand{\W}{\mathsf{W}}
+\newcommand{\U}{\mathsf{?}}
+\newcommand{\D}{\mathsf{S}}
+\newcommand{\ev}{\Downarrow}
+\newcommand{\fig}[2]{\par{\small\textbf{\color{sea}Figure #1.}\enspace #2\par}}
+\begin{document}
+\color{ink}
+\thispagestyle{empty}
+\pdfbookmark[1]{Abstract and contributions}{abs}
+{\sffamily\bfseries\color{sea}AGDA CORE\quad / \quad RESEARCH PAPER\hfill 19 DECEMBER 2026}
+\par\noindent\textcolor{sea}{\rule{\linewidth}{.8pt}}
+\vspace{12pt}
+
+{\fontsize{32}{36}\selectfont\bfseries Beyond Natural Ranks\par}
+{\fontsize{18}{22}\selectfont\color{sea}Constructive size-change termination in Agda Core\par}
+\vspace{6pt}
+{\sffamily\small Project research notes\quad $\cdot$\quad Revision \id{ff00fb2} with a checked Agda supplement\par}
+\vspace{7pt}
+\tagline{Abstract}\quad
+How can a termination checker justify that every branch of a tree is smaller than the tree itself when those branches have arbitrarily large finite depths? We exhibit an accepted Agda Core signature for which the two descent rules used by the checker admit no uniform interpretation by natural numbers. The program still computes a precise answer for every branch selector.
+
+We present the mechanized solution. A well-founded domain supplies strict and weak comparisons. The existing call matrices act on this domain without changing their representation. For a finite closed graph with correctly sized rows, strict descent on every idempotent loop implies constructive accessibility of any transition system realizing its edges. The proof constructs idempotent powers, recovers single-step accessibility from blocks and combines the edge relations using an inductive form of H-closure.
+
+A companion proof specializes the general theorem to the four edges actually collected for the branching program. For selector $n$ we prove that the consumer takes exactly $n+1$ recursive transitions and returns a level with $n$ successors. We identify the remaining obligations for extending this argument to higher-order calls in arbitrary accepted programs.
+
+\begin{center}
+\begin{tikzpicture}[x=1.6cm,y=.73cm,every node/.style={font=\small},a/.style={-{Stealth[length=2mm]},thick,draw=sea}]
+\node (r) at (2,1.7) {$r$};
+\foreach \x in {0,1,2,3}{
+\node (t\x) at (\x,0) {$g_{\x}$};\draw[a](r)--(t\x);}
+\node (n) at (4.35,0) {$g_n$};\draw[a,rust](r)--node[above right,font=\footnotesize]{select $n$}(n);
+\node at (3.62,0){$\cdots$};
+\node (j) at (4.35,-1.3){$g_{n-1}$};\draw[a,rust](n)--(j);
+\node[anchor=west,font=\footnotesize] at (4.6,-.65){peel};
+\end{tikzpicture}
+\fig{1}{The root $r$ offers a branch $g_n$ of each finite depth $n$. The selector is available to the execution but absent from the rank of the root.}
+\end{center}
+\vfill
+{\small\textit{Keywords}\quad Size-change termination, inductive accessibility, higher-order fields, constructive mathematics, dependent type theory, Agda.}
+
+\sct{Introduction}
+A structural termination argument for a list usually has a simple numerical explanation. Matching a cons cell exposes a tail of smaller length. A single number assigned to the list bounds the number of times this move can be repeated. For strictly positive higher-order data, the second sentence can cease to hold while the first remains a sound guide to recursion.
+
+Consider the constructor $\tm{lim}:(N\to T)\to T$. A consumer matches $\tm{lim}\,f$, chooses an input $n$, then calls itself on $f\,n$. The production checker regards this applied field as a strict descendant. A semantics for that judgment must justify all allowed choices of $n$. A natural-valued size attached to the parent before the choice would impose a common finite bound. Section~\ref{sec:tree} shows why that demand is too strong.
+
+A separate question arises when the decreasing position changes. A program may exchange arguments at each step or reset one counter after decreasing another. Even if every individual value already has a natural size, proving termination can require information about whole sequences of calls. These two issues concern different parts of the proof.
+\begin{center}
+\renewcommand{\arraystretch}{1.2}\small
+\begin{tabular}{@{}p{.28\linewidth}p{.30\linewidth}p{.34\linewidth}@{}}
+\toprule
+Problem & Witness & Construction\\\midrule
+No common finite height & A function-valued tree field & A domain of accessible paths\\
+No fixed decreasing slot & Argument exchange and counter reset & Idempotent powers and H-closure\\
+Abstract descent needs a program meaning & Open branches under a selector & Observations and a local simulation\\\bottomrule
+\end{tabular}
+\end{center}
+Our contribution here is an account of how these constructions fit the actual Agda Core definitions, including the representation details needed to compose them. The algebra and graph proof were already in the development. The accompanying \id{BranchingGraph.agda} is a new derivation combining the general theorem with the branching execution. It checks the collector output by definitional equality and proves an exact count of recursive calls.
+
+The central result is conditional on a local simulation. We give that simulation for a particular checked consumer. We do not assume semantic termination of all accepted Core definitions, nor do we claim that the signature checker synthesizes every such simulation.
+\ag{The base revision is ff00fb25f8417bd527666486b8726b856df786da. Unless qualified otherwise, module names refer to src/Agda/Core/Metatheory. Section~\ref{sec:artifact} gives replay instructions.}
+
+\sct{One signature with unbounded branching}\label{sec:tree}
+Let $N$ have constructors $0$ and $s$. Define a tree type $T$ by
+\[
+ \tm{leaf}:T,\qquad \tm{step}:T\to T,\qquad
+ \tm{lim}:(N\to T)\to T .
+\]
+The recursive occurrence in the domain of $\tm{lim}$ lies in the result of the field function. An application of that field can therefore reveal a recursive component. The checked signature has three definitions, in the order $\Grow,\Run,\tm{root}$. Its computational equations, written in ordinary pattern syntax, are
+\begin{align}
+ \Grow\,0 &= \tm{leaf},&
+ \Grow\,(s\,n) &= \tm{step}\,(\Grow\,n),\label{eq:grow}\\
+ \Run\,\tm{leaf} &= \lambda m.\,0_{\ell},\nonumber\\
+ \Run\,(\tm{step}\,t) &= \lambda m.\,s_{\ell}(\Run\,t\,m),\label{eq:run}\\
+ \Run\,(\tm{lim}\,f) &= \lambda m.\,\Run\,(f\,m)\,m,\nonumber\\
+ \tm{root} &=\tm{lim}\,\Grow .\nonumber
+\end{align}
+Here $0_\ell$ and $s_\ell$ are the universe-level operations. The consumer returns a level, whereas $m$ belongs to the user-defined datatype $N$. Put $g_n=\Grow\,\bar n$ for the closed expression containing numeral $\bar n$ and write $r=\tm{root}$. The audit proves that $r$ and every $g_n$ have type $T$ and that $\Run\,r\,\bar n$ has type $\tm{Level}$.
+
+\subsection{Why the position of the lambda matters}
+The type of $\Run$ is $T\to N\to\tm{Level}$. Its body begins with one lambda and then splits the tree. Each arm returns a lambda for the selector. The collector counts leading lambdas, so the recorded arity for $\Run$ is one. The second application is real at evaluation time, but the selector is absent from the argument columns of its call matrices.
+
+For example, $\Run\,r\,\bar 3$ selects $g_3$, peels three step constructors and reaches a leaf. The initial selection contributes no level successor. Each subsequent peel contributes one. A mathematical proof must account for both the real selector and the smaller set of positions tracked by the checker.
+\ag{BranchingRankAudit, lines 31--80 and 124--142. The raw signature is checked at fuel 32. The scope, typing and successful signature witnesses are part of the mechanized example.}
+
+\sct{The limit of a numerical interpretation}
+The checker uses separate order operations when projecting a structural field and when applying it. In this example their computed values are
+\[
+ \tm{descOrder}(\W)=\D,\qquad
+ \tm{appStrictOrder}(\tm{descOrder}(\W))=\D,
+\]
+where $\W$ is a weak comparison and $\D$ is a strict one. The weak starting comparison comes from the original argument's relation to itself. For an otherwise merely weak function argument, application gives an unknown comparison. The retained strict fact is specific to the structural rule.
+
+\begin{thm}[No uniform natural rank]\label{thm:no}
+No map $h$ from closed Core terms to $\mathbb N$ satisfies both of the following implications for every well-typed parent and indicated child of type $T$ in this signature.
+\begin{align}
+ t\ev\tm{step}\,u &\Longrightarrow h(u)<h(t),\label{eq:small}\\
+ t\ev\tm{lim}\,f &\Longrightarrow h(f\,\bar n)<h(t)\quad\text{for every }n.\label{eq:applied}
+\end{align}
+\end{thm}
+\begin{proof}
+For each $n$, the evaluator exposes $\tm{step}\,g_n$ at the head of $g_{n+1}$. By~\eqref{eq:small}, $h(g_{n+1})\ge h(g_n)+1$. Induction from $0\le h(g_0)$ gives $n\le h(g_n)$. The root exposes $\tm{lim}\,\Grow$, so~\eqref{eq:applied} yields $h(g_n)<h(r)$ for all $n$. Taking $n=h(r)$ gives $h(r)\le h(g_{h(r)})<h(r)$.
+\end{proof}
+The argument does not assume that $h$ is computable, that it respects conversion or that all trees normalize. It needs the displayed head reductions and typings for one family of closed expressions.
+
+\subsection{Changing the quantifiers}
+For each fixed selector $m$, the state $(r,m)$ admits a numerical bound of $m+1$ on the number of recursive calls in this example. The bound depends on the selector. A single bound on the tree $r$ alone would have to work for every selector. The counterexample isolates precisely this second requirement. It leaves intact both the natural-number instance for ordinary finite data and numerical measures on richer states.
+\ag{BranchingRankAudit.direct-order, applied-order, child-head and no-uniform-rank, lines 120--168. Here $\ev$ denotes the production weak-head relation ReducesTo.}
+
+\sct{Accessibility as the semantic interface}
+Write $R(x,y)$ when an execution can move from $x$ to $y$. Our orientation follows the implementation. The inductive type for accessibility has one introduction rule
+\begin{equation}
+ \frac{\forall y.\ R(x,y)\to\Acc_R(y)}{\Acc_R(x)}\ \tm{enter}.
+ \label{eq:access}
+\end{equation}
+A witness can branch infinitely. To construct one, it suffices to provide the appropriate successor witness when given a particular successor and an edge. A consumer of the witness may recurse on that child. Thus the proof provides a recursion principle even when the caller has no numerical bound in advance.
+
+\begin{lem}[Pullback]\label{lem:pull}
+Suppose $q:X\to Y$ and $R(x,x')\Rightarrow S(qx,qx')$. Then $\Acc_S(qx)\Rightarrow\Acc_R(x)$.
+\end{lem}
+\begin{proof}
+Pattern match on $\tm{enter}(p)$. Given $R(x,x')$, apply $p$ to $qx'$ and the simulated edge. Recurse on this child witness with $x'$ as source state. The resulting function of $x'$ and the edge is the premise of~\eqref{eq:access}.
+\end{proof}
+
+A domain consists of a carrier $D$, strict and weak relations $\prec,\preceq$ and the following laws. Comparisons put the smaller value first, reversing the caller-to-callee order of $R$.
+\begin{align*}
+ &a\preceq a, \qquad a\prec b\Rightarrow a\preceq b,\\
+ &a\preceq b\preceq c\Rightarrow a\preceq c,\\
+ &a\prec b\preceq c\Rightarrow a\prec c,\qquad
+ a\preceq b\prec c\Rightarrow a\prec c,\\
+ &\forall x.\ \Acc_{\lambda a\,b.\ b\prec a}(x).
+\end{align*}
+Strict transitivity follows by forgetting one strict comparison and applying a mixed law. No decision procedure for the carrier order is required. The executable checker compares finite symbols. The semantic proof supplies evidence for the relations those symbols denote.
+
+The usual natural domain interprets $a\prec b$ as $a+1\le b$. Its accessibility proof descends on a bound. We next construct a domain where even this preliminary bound is unnecessary.
+\ag{SizeDomain.Access, pullback, no-chain, Domain and Naturals.natural. The Agda record lives in the universe above its carrier. The relation proofs are erased arguments.}
+\sct{A path domain for the branching program}
+Let $R$ be an accessible relation. Define $a\prec b$ when there is a nonempty $R$-path from $b$ to $a$. Set $a\preceq b$ when $a=b$ or $a\prec b$. Concatenation proves the strict composition law. Removing an equality case proves the corresponding mixed laws.
+
+\begin{lem}[Closure preserves accessibility]
+If $\Acc_R(x)$, then $\Acc_{R^+}(x)$ for the nonempty transitive closure $R^+$.
+\end{lem}
+\begin{proof}
+Induct on $\Acc_R(x)$. Given a nonempty path from $x$ to $y$, expose the first step $R(x,z)$. The induction hypothesis supplies $\Acc_{R^+}(z)$. If $z=y$ at the end of a one-step path, this is the desired result. Otherwise apply the child function of that witness to the remaining nonempty path from $z$ to $y$.
+\end{proof}
+For the tree example take $D=\{\topr\}\mathbin{\dot\cup}\mathbb N$, implemented by \id{Maybe Nat}. The one-step generators are
+\[
+  \tm{choose}_n:\topr\longrightarrow n,\qquad
+  \tm{descend}_n:n+1\longrightarrow n .
+\]
+Zero has no child. Induction on $n$ gives an accessibility proof $p_n$ for each finite point. The proof at $\topr$ is $\tm{enter}(\lambda n\,\tm{choose}_n.\,p_n)$, in schematic notation. Each child is justified independently.
+\begin{center}
+\begin{tikzpicture}[x=1.5cm,y=1cm,a/.style={-{Stealth},thick,draw=sea}]
+\foreach \x/\lab in {0/0,1/1,2/2,3/3,4/{\dots},5/n}{\node(t\x) at (\x,0){$\lab$};}
+\node(r) at (2.5,1.3){$\topr$};
+\foreach \x in {0,1,2,3,5}{\draw[a](r)--(t\x);}
+\foreach \x/\y in {1/0,2/1,3/2,5/4}{\draw[a,rust](t\x)--(t\y);}
+\end{tikzpicture}
+\fig{2}{Distinct branches can share a suffix. The domain records the remaining depth. The strict comparison is reachability by one or more arrows.}
+\end{center}
+An ordinal reading would place the root at $\omega$. The proof uses only paths and accessibility. That makes the construction reusable for relations whose elements carry other information and for which no ordinal notation or comparison algorithm has been chosen.
+\ag{SizeDomain.Paths.Below, compose, closure and domain. BranchingRankAudit.BranchStep, finite-branch, accessible-root and branch-wf, lines 199--217.}
+
+\sct{Interpreting the production matrices}
+The order alphabet is $\{\U,\W,\D\}$ for unknown, weak and strict. Let $[a](y,x)$ denote the proposition recorded by $a$ about a target value $y$ and a source value $x$.
+\[
+ [\U](y,x)=\top,\qquad [\W](y,x)=(y\preceq x),\qquad
+ [\D](y,x)=(y\prec x).
+\]
+Composition $\otimes$ combines sequential comparisons. Join $\oplus$ selects the strongest available comparison of the same endpoints.
+\[
+\begin{array}{c|ccc}
+\otimes&\U&\W&\D\\ \hline
+\U&\U&\U&\U\\
+\W&\U&\W&\D\\
+\D&\U&\D&\D
+\end{array}
+\qquad\qquad
+\begin{array}{c|ccc}
+\oplus&\U&\W&\D\\ \hline
+\U&\U&\W&\D\\
+\W&\W&\W&\D\\
+\D&\D&\D&\D
+\end{array}
+\]
+Why may join take the stronger fact? Every route through a particular intermediate state yields a fact about the same actual endpoint pair. Those facts hold simultaneously. Distinct alternative runtime calls are represented by distinct graph edges. Joining two exclusive alternatives would require a different justification.
+
+\subsection{Satisfaction and multiplication}
+An environment of sizes is a total function $\mu:X\to(\tm{Index}\to D)$. A matrix uses only the entries present in its finite rows. Write
+\[
+ \Sat(M,v,u)=\bigwedge_{i,j\ \mathrm{present}} [M_{ij}](v_i,u_j).
+\]
+For compatible dimensions the product is $(B A)_{ij}=\bigoplus_k B_{ik}\otimes A_{kj}$. The first edge carries $A$, the second $B$. The production function also takes a source width for the zero row.
+\begin{lem}[Product soundness]\label{lem:prod}
+$\Sat(A,v,u)\land\Sat(B,w,v)$ implies $\Sat(B A,w,u)$.
+\end{lem}
+\begin{proof}
+At a fixed $i,j,k$, the two premises yield $[B_{ik}](w_i,v_k)$ and $[A_{kj}](v_k,u_j)$. Use the domain laws for known comparisons. An unknown link produces the trivial proposition. Join preserves a fact proved by a contributing route, and the empty route set produces an unknown row. Induct over the rows.
+\end{proof}
+\ag{Rules/Termination.compOrder, minOrder, mulRowMat and mulMat. CoreMetatheory.Measures.SatOrd, SatRowFrom, SatMatFrom and mulMat-sound.}
+
+\sct{Why source widths enter the proof}
+A production edge is a tuple $e=(f,a,g,M)$ with source name $f$, stored source width $a$, destination name $g$ and matrix $M$. The guard occupies position zero. The names and matrix determine success of the Boolean membership test. The candidate width is not compared. A successful lookup may consequently recover a stored edge whose width was not the candidate's.
+
+Let $\tm{Columns}(a,M)$ mean every row of $M$ has length $a$. A graph is sized when this proposition holds for each member at its own stored width. The empty matrix satisfies the predicate for every width. For a nonempty matrix the first row uniquely determines the width.
+
+\subsection{The algebra of lists}
+Write $B\cdot_a A$ for \id{mulMat} at source width $a$. The executable algorithm multiplies a row recursively. Each step scales a row of $A$ by the next symbol of the left row and joins it with the recursive result. When either list ends, it returns an unknown row of length $a$.
+\begin{equation}
+  (C\cdot_k B)\cdot_a A
+     = C\cdot_a(B\cdot_a A)
+     \quad\text{if }\tm{Columns}(a,A).
+ \label{eq:assoc}
+\end{equation}
+To justify~\eqref{eq:assoc}, first show that multiplying by $A$ produces rows of width $a$. Show that an unknown input row maps to an unknown row, that scaling commutes with row multiplication and that row multiplication distributes over row join. Expand the first row of $C$ and apply the latter two identities, then the induction hypothesis on its tail. A final list induction lifts the row identity to matrices.
+
+\subsection{Where width evidence originates}
+The checker builds rows in an environment that tracks parameter positions. The width development proves preservation through argument collection, binders, cases and graph closure. Starting from the empty table, a successful raw run can be used to recover widths for its certificate. The supplement uses a shorter route for its fixed concrete graph. It evaluates a Boolean width test and applies its soundness lemma.
+
+This matters in the loop proof. Closure supplies membership of a computed product with some stored width. For a nonempty product, width uniqueness transports the idempotence equation. For the empty product the equation holds by computation for every width.
+\ag{MatrixProduct.product-width, linear, additive, row-assoc and associative. MatrixPowers.change-arity, GraphWidths.sized-ok, CollectionWidths and CertificateWidths.}
+
+\sct{The graph theorem}\label{sec:graph}
+Let $G$ be a finite list of edges, $\nu:X\to\mathbb N$ the function-name map and $\mu$ the size environment. The edge relation is
+\begin{align*}
+ E_{(f,a,g,M)}(x,y)&=(f=\nu(x))\land(g=\nu(y))\\
+ &\hspace{13mm}\land\Sat(M,\mu(y),\mu(x)),\\
+ U_G(x,y)&=\exists e\in G.\ E_e(x,y).
+\end{align*}
+The edge witness contains membership and satisfaction. A concrete call must exhibit a member with the correct endpoints. A function name alone cannot identify its matrix.
+
+\begin{thm}[Constructive size-change soundness]\label{thm:graph}
+Fix any size domain. Suppose the following checks and evidence hold.
+\begin{enumerate}
+\item Every member of $G$ has its declared source width.
+\item The graph is closed under composition of edges with matching endpoints, using the checker's membership convention.
+\item Every self-edge $(f,a,f,M)$ with $M\cdot_a M=M$ has at least one strict diagonal entry.
+\end{enumerate}
+If $R(x,y)\to U_G(x,y)$ for every operational transition, then $\forall x.\ \Acc_R(x)$.
+\end{thm}
+
+\subsection{First step of the proof}
+We prove $U_G$ transitive. Suppose $e$ witnesses $U_G(x,y)$ and $e'$ witnesses $U_G(y,z)$. The common name $\nu(y)$ makes the edges composable. Closure yields an edge from $\nu(x)$ to $\nu(z)$ with matrix $M_{e'}\cdot_{a_e} M_e$. Lemma~\ref{lem:prod} supplies satisfaction. Hence $U_G(x,z)$.
+
+There are three remaining steps. We construct a strict power for each individual self-edge, turn that power into accessibility for repetitions of the edge, then combine the individual relations using transitivity of $U_G$. Sections~\ref{sec:powers}--\ref{sec:union} discharge them. Lemma~\ref{lem:pull} then transports accessibility to $R$ by the identity function.
+
+The proof needs no bound on how long an execution waits for any particular coordinate to decrease. It does require a single interpretation $\mu$ for the state space used throughout the simulation.
+\ag{GraphTermination.Edge, Related, realize, transitive and Certified.accessible. The exported Certified.no-run uses accessibility to exclude an infinite sequence of realized graph edges.}
+
+\sct{Constructing an idempotent power}\label{sec:powers}
+Fix a self-edge with matrix $M$ and width $a$. Use the zero-based sequence $P_0=M$ and $P_{i+1}=P_i\cdot_a M$. Thus $P_i$ represents $i+1$ calls. Positive powers suffice and avoid specifying an identity matrix for an empty representation. Equation~\eqref{eq:assoc} gives
+\[
+        P_i\cdot_a P_j=P_{j+i+1}.
+\]
+Closure puts every $P_i$ in the finite graph at the same pair of endpoints, possibly with a different stored width.
+
+\begin{lem}[Constructive repetition]
+There exist $i,j\in\mathbb N$ with $P_{j+i+1}=P_i$.
+\end{lem}
+\begin{proof}
+Use the decidable comparison of matrices. Consider finite selections of indices whose images are pairwise different. A list containing one matrix admits at most one selection from its class. For a larger list, split possible selections into those equal to its head and those covered by the tail. The merge operation of Section~\ref{sec:union} combines the two bounds as an inductive tree. Duplicates in the covering list are harmless.
+
+Search indices in increasing order. Either equality with an earlier selected image is found or the selection takes one child of the tree and keeps only different images. Recursing on this tree yields an actual repeated pair. Writing the larger index as $i+(j+1)$ gives the claim.
+\end{proof}
+
+\begin{lem}[Strict power]\label{lem:strict}
+Some positive power of $M$ has a strict diagonal.
+\end{lem}
+\begin{proof}
+Write $\tm{Fix}(i,j)$ for $P_i\cdot_a P_j=P_i$. Repetition gives such a pair. Associativity propagates $\tm{Fix}(i,j)$ to $\tm{Fix}(i+k,j)$ for any $k$. It also gives $\tm{Fix}(i,2j+1)$ because $P_{2j+1}=P_j\cdot_a P_j$. Repeatedly double the positive exponent until the new index $l$ satisfies $l\ge i$. We have $\tm{Fix}(i,l)$. Shift the first index by $l-i$ to obtain $\tm{Fix}(l,l)$. The stored-width argument transfers this idempotence to the actual edge. Acceptance now gives a strict diagonal.
+\end{proof}
+\ag{MatrixPowers.Finite.finite, search and repeat-power. Powers.multiply, shift, double, grow and idempotent implement the exponent calculation. Closed.present and Closed.strict connect it to the checked graph.}
+
+\sct{From blocks to individual calls}
+For a relation $E$, let $E^k(x,y)$ denote a chain of exactly $k$ transitions. The zero-length case is equality. For a fixed self-edge $e$ with matrix $M$, repeated use of product soundness shows
+\[
+     E_e^{i+1}(x,y)\;\Longrightarrow\;
+     \Sat(P_i,\mu(y),\mu(x)).
+\]
+Choose $i$ and a strict diagonal coordinate $d$ from Lemma~\ref{lem:strict}. All blocks of $i+1$ repetitions strictly decrease $x\mapsto\mu(x)_d$. Lemma~\ref{lem:pull} gives accessibility for the block relation. The next step removes the grouping.
+
+\begin{lem}[Unpacking a fixed block]\label{lem:block}
+For every $k>0$, $\Acc_{E^k}(x)$ implies $\Acc_E(x)$.
+\end{lem}
+\begin{proof}
+First prove a helper by induction on $m$:
+\[
+  \bigl(\forall y.\ E^m(x,y)\to\Acc_E(y)\bigr)\to\Acc_E(x).
+\]
+For $m=0$ use the empty path at $x$. For $m+1$, introduce $\tm{enter}$ and consider a successor $z$. Every $m$-step path from $z$ extends to an $(m+1)$-step path from $x$. Apply the induction hypothesis at $z$.
+
+Now induct on the block accessibility witness at $x$. Its child function supplies block accessibility for every $k$-step successor. Recursively unpack each child. The helper at $m=k$ builds the desired one-step accessibility witness. Shorter paths that stop early create no extra obligation.
+\end{proof}
+\begin{prop}[Each member is accessible]
+For every $e\in G$ and every state $x$ we have $\Acc_{E_e}(x)$.
+\end{prop}
+\begin{proof}
+The self-edge case is the preceding construction. If source and destination names differ, two consecutive uses of $e$ would force the same intermediate name to equal both. Every immediate successor therefore has no further $E_e$-successor.
+\end{proof}
+An individual edge can choose its own block length and coordinate. Neither of those choices needs to survive a switch to another edge. That is the purpose of the union argument.
+\ag{MeasuredCalls.Blocks.Steps, build and unpack. CoreMetatheory.Measures.strict-access. GraphTermination.Certified.loop, chain and individual.}
+\sct{Combining relations by H-closure}\label{sec:union}
+Even on two points, the relations $a\to b$ and $b\to a$ terminate separately, while their union admits an infinite alternation. We need an argument using the transitivity of the full graph relation. The proof follows the constructive H-closure approach of Berardi and Steila~\cite{hs}.
+
+For a predicate $P$ of available points, define an inductive tree with rule
+\[
+  \frac{\forall x.\ P(x)\to\BarT_R\bigl(\lambda y.\ P(y)\land R(x,y)\bigr)}
+       {\BarT_R(P)}\;\tm{node}.
+\]
+After choosing $x$, a candidate must satisfy the old predicate and be related to $x$. Every point chosen later is thus related to every earlier one, in trace order. A proof of $\BarT_R(P)$ supports recursion on such histories. Write $P_x(y)=P(y)\land R(x,y)$.
+
+\begin{lem}[Restriction and merge]\label{lem:merge}
+If $P\subseteq Q$, a tree for $Q$ restricts to one for $P$. For fixed $R$, trees for $P$ and $Q$ give a tree for their disjunction.
+\end{lem}
+\begin{proof}
+Restriction passes the implication to every child and retains the new edge. For merge, suppose $x$ is chosen with a proof of $P(x)$. Descend in the first tree, retaining the second. The recursive result covers $P_x\lor Q$. Use the inclusion
+\[
+     (P\lor Q)\land R(x,-)\ \subseteq\ P_x\lor Q .
+\]
+The right choice descends in the second tree instead. Each recursive call decreases one tree and leaves the other unchanged. The two classes may overlap. The supplied disjunction determines which subtree to consume.
+\end{proof}
+
+\subsection{Changing both the candidate and the relation}
+Now suppose we have $\BarT_R(P)$ and $\BarT_S(Q)$. We seek a tree for $R\lor S$ on $P\land Q$. After choosing $x$, each remaining candidate $y$ supplies either $R(x,y)$ or $S(x,y)$. In the first case recurse with the left child and the original right tree. In the second case recurse with the original left tree and the right child. Each result already uses the common relation $R\lor S$, so Lemma~\ref{lem:merge} can merge the two candidate classes.
+\ag{Disjunctive.Bar, restrict, merge and combine, lines 15--43. The Agda encoding uses tagged sums for disjunction, so no classical decision principle on the semantic relations is needed.}
+
+\clearpage
+\subsection{The inductive invariant for a finite graph}
+The recursive step just described implements the implication
+\[
+ \BarT_R(P)\land\BarT_S(Q)\quad\Longrightarrow\quad
+ \BarT_{R\lor S}(P\land Q).
+\]
+Its key restriction is the pointwise implication
+\begin{multline*}
+ P(y)\land Q(y)\land(R(x,y)\lor S(x,y))\\
+ \Longrightarrow
+ \bigl(P_x(y)\land Q(y)\bigr)\lor
+ \bigl(P(y)\land Q_x(y)\bigr),
+\end{multline*}
+where the second child predicate uses $S$. This construction does not require $R$, $S$ or the partial union to be transitive.
+
+For each individual edge, accessibility at $x$ gives a tree for the candidates $E_e(x,-)$. Choose the next point $y$, apply the child accessibility proof at $y$, then restrict its candidates to retain earlier constraints. Starting with any first point gives $\BarT_{E_e}(\top)$. Induction on the edge list using the implication above gives $\BarT_{U_G}(\top)$. This works for an empty list too. A first point may be selected, but no second point has an edge witness.
+
+\begin{lem}[From pairwise histories to paths]\label{lem:covered}
+If $U$ is transitive and $\BarT_U(\top)$, then every $x$ is accessible for $U$.
+\end{lem}
+\begin{proof}
+Strengthen the induction hypothesis to an arbitrary candidate predicate $P$. Assume $P(x)$ and that $P$ contains all $U$-successors of $x$. For $U(x,y)$ the point $y$ meets the child predicate $P_x$. So does every successor $z$ of $y$, because transitivity gives $U(x,z)$. Recurse on the child tree at $y$ with this strengthened hypothesis. At the root $P=\top$ both extra conditions are immediate.
+\end{proof}
+
+\begin{proof}[Conclusion of Theorem~\ref{thm:graph}]
+Section~\ref{sec:graph} established transitivity. Lemma~\ref{lem:covered} applied to the graph tree yields $\Acc_{U_G}(x)$. Pull back along the simulation $R\subseteq U_G$. Given a purported infinite sequence, the proof of accessibility at its first point can be consumed recursively along successive edges to derive the empty type.
+\end{proof}
+\ag{Disjunctive.from-access, total, transfer, covered and well-founded. GraphTermination.Certified.union and graph-access. The same candidate-tree construction supports the finite repetition proof.}
+
+\sct{Two tests of the general theorem}
+The branching tree motivates the semantic domain. Two additional mechanized transition systems isolate the graph argument itself. We suppress the unknown guard row and column in the displayed matrices.
+
+\subsection{A swap with no immediate strict diagonal}
+The first system takes $(n+1,k)$ to $(k,n)$. Its matrix $M$ and square are
+\[
+ M=\begin{pmatrix}\U&\W\\\D&\U\end{pmatrix},
+ \qquad
+ M^2=\begin{pmatrix}\D&\U\\\U&\D\end{pmatrix}.
+\]
+For the top-left entry of $M^2$, the two routes give $\U\otimes\U$ and $\W\otimes\D$, whose join is $\D$. The bottom-right entry is symmetric. The first call has no strict diagonal, yet the two-call product has two. The audit checks that the original singleton graph fails closure, runs production closure, proves its width invariant and applies the graph theorem. When $k=0$ the path can end after the first step. Lemma~\ref{lem:block} handles that possibility.
+
+\subsection{A reset with unbounded gaps}
+The second transition system permits the two moves
+\begin{align*}
+ \tm{tick}: (n,k+1)&\longrightarrow(n,k),&
+ I&=\begin{pmatrix}\W&\U\\\U&\D\end{pmatrix},\\
+ \tm{reset}: (n+1,0)&\longrightarrow(n,k),&
+ O&=\begin{pmatrix}\D&\U\\\U&\U\end{pmatrix}.
+\end{align*}
+A reset can choose any $k$. For each $k$ there is a path of $k+1$ calls from $(n+1,0)$ to $(n,0)$ consisting of one reset followed by $k$ ticks. The first coordinate can remain constant for arbitrarily many ticks. The second can increase on reset. Each move still realizes one checked matrix.
+
+A lexicographic argument would also work here. The mechanized point is that the caller of the graph theorem supplies the local facts for the two moves. It does not have to synthesize or present a lexicographic ordering for their union. The proof works with the same interface as the tree consumer.
+\ag{GraphTerminationAudit.Countdown.arbitrary-gap, sim and terminates. GraphTerminationAudit.Swap.no-diagonal, missing-product and sim. Both examples run closeGraphF at fuel 6.}
+
+\sct{The collector output for the tree program}\label{sec:four}
+Return to the signature of Section~\ref{sec:tree}. Write $M_b$ for a two-coordinate matrix whose guard entry is $b$, and $L$ for the matrix of the reference from the nullary root to $\Grow$.
+\[
+       M_b=\begin{pmatrix}b&\U\\\U&\D\end{pmatrix},
+       \qquad L=\begin{pmatrix}\W\\\U\end{pmatrix}.
+\]
+The companion checks the following list by equality of the complete collected Agda value, including order and stored widths. This is stronger than separately finding the two consumer edges.
+\begin{center}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{@{}clclll@{}}
+\toprule
+Position & Source & Width & Destination & Matrix & Origin\\\midrule
+1 & $\tm{root}$ & 1 & $\Grow$ & $L$ & Function field\\
+2 & $\Run$ & 2 & $\Run$ & $M_{\W}$ & Selection\\
+3 & $\Run$ & 2 & $\Run$ & $M_{\U}$ & Successor context\\
+4 & $\Grow$ & 2 & $\Grow$ & $M_{\W}$ & Tree construction\\
+\bottomrule
+\end{tabular}
+\end{center}
+The two consumer matrices differ in their guard entry. The level successor in the step arm puts the recursive call under an unknown guard. The limit arm preserves a weak guard. Both retain strict descent of the tree. The first row of the table records a reference to a function in a constructor field. It need not describe a separate transition in the consumer model.
+
+\begin{prop}[A closed direct graph]\label{prop:direct}
+The direct output is sized, closed and accepted without adding further edges.
+\end{prop}
+\begin{proof}
+The row widths are one for $L$ and two for both $M_b$. For the consumer, $M_b M_c=M_{b\otimes c}$. The two possible guard values are closed under composition. For $\Grow$, $M_{\W}^2=M_{\W}$. The remaining product is $M_{\W}L=L$. There are no other composable pairs. Every loop is idempotent and contains the strict second diagonal. The three Boolean checks also reduce to true in Agda.
+\end{proof}
+\ag{BranchingRankAudit.collected, graph, step-present and limit-present. Supplement BranchingGraph.concrete, widths, closed and accepted. The collector uses fuel 32. The equality of lists is a regression test, not a precondition of the graph theorem.}
+
+\sct{Observing a higher-order field}
+To interpret a strict field semantically, the proof needs a way to ask what a function returns at a particular spine of arguments. Let $\tm{Seen}(t,\vec a,b)$ be an observation relation assigning rank $b$ to a term $t$ at pending arguments $\vec a$. For the example it has three introduction forms:
+\begin{align*}
+ &\tm{Seen}(r,[],\topr),\\
+ &\tm{Seen}(\Grow\,u,[],\tm{depth}(u)),\\
+ &\tm{Seen}(\Grow,[u],\tm{depth}(u)).
+\end{align*}
+Natural ranks in these last two lines mean the finite injection into $D$. The auxiliary function $\tm{depth}$ is a syntactic measurement. Its key proved property is $\tm{depth}(\bar n)=n$. The final two forms agree on the result while moving $u$ from application syntax into the pending argument list.
+
+\subsection{The scope of a branch}
+Under the selector lambda there are three local bindings, namely the original tree $x$, a field $f$ and the selector $m$. Their size rows relative to the tree argument have the following form.
+\begin{center}
+\small\renewcommand{\arraystretch}{1.18}
+\begin{tabular}{@{}clcll@{}}
+\toprule
+Index & Binding & Row & Step instantiation & Limit instantiation\\\midrule
+2 & tree $x$ & $\W$ & $g_{k+1}$ & $r$\\
+1 & field $f$ & $\D$ & $g_k$ & $\Grow$\\
+0 & selector $m$ & $\U$ & $\bar m$ & $\bar n$\\\bottomrule
+\end{tabular}
+\end{center}
+The parent witness identifies the rank of the original tree. The field obligation requires every admitted observation of the field at its applicable argument list to lie below that parent. In the step case this is the single edge $k+1\to k$. In the limit case an observation of $\Grow$ at $[u]$ gives a finite rank, so the generator $\tm{choose}_{\tm{depth}(u)}$ witnesses strict descent.
+
+This is why the proof never needs a natural size for $\Grow$ dominating its outputs. The observation quantifies over applications individually. The chosen relation is deliberately specific to the example. Establishing an analogous interpretation for general positive fields is a substantive semantic problem.
+\ag{BranchingRankAudit.Seen, count, open-branch, step-env and limit-env. MeasuredArguments.Observe supplies the environment and call-matrix interpretation used by sat-step and sat-limit.}
+
+\sct{Instantiating the general theorem}
+The state of the consumer is a pair $(a,m)\in D\times\mathbb N$. Here $a$ records the tree and $m$ remembers the actual selector. The operational relation used by the proof has two constructors.
+\begin{align}
+  (\topr,n)&\longrightarrow(n,n) && \tm{select},\label{eq:select}\\
+  (k+1,m)&\longrightarrow(k,m) && \tm{peel}.\label{eq:peel}
+\end{align}
+Give every state the name of $\Run$, slot 1. Its measure vector returns finite zero at position zero and $a$ at every positive position. Thus the relevant part is $(0,a)$, independent of $m$.
+
+\begin{thm}[Consumer accessibility]\label{thm:consumer}
+For every invocation $x$, $\Acc_{\tm{Call}}(x)$.
+\end{thm}
+\begin{proof}
+Use Proposition~\ref{prop:direct} to instantiate Theorem~\ref{thm:graph} at the path domain. A selection realizes $M_{\W}$. Its guard comparison is $0\preceq0$ and its tree comparison is $n\prec\topr$. A peel realizes $M_{\U}$. Its guard comparison is trivial and the tree comparison is $k\prec k+1$. The membership checks locate the corresponding edges. This supplies the two clauses of the simulation.
+\end{proof}
+
+\subsection{Two derivations with the same conclusion}
+The repository's original \id{via-matrix} proof checks the open recursive calls against the production coverage judgment, carries the selector in the environment and extracts a strict entry at the tracked coordinate. Its direct accessibility argument needs a strict observation at each such step.
+
+The companion instantiates the full closed-graph theorem. It uses the two satisfaction lemmas directly and does not invoke \id{via-matrix} or request a chosen decreasing slot. The step comparison is independent of the selector, which justifies using the standalone lemma for every $m$. Both proofs share the observation semantics and the checked program. They differ in what is required of the graph.
+
+For this example the shorter tracked proof suffices. The advantage of the second proof is a uniform interface that also applies to the counter reset and swap, where individual calls need not decrease a fixed position.
+\ag{BranchingRankAudit.calls and via-matrix, lines 368--383. Supplement BranchingGraph.simulated and accessible. The simulated relation contains the two consumer transitions, not every step of the Core machine.}
+
+\sct{Exact answers and exact call counts}\label{sec:cost}
+The datatype $\Exact(t,n)$ records successive weak-head observations. Its rules use the big-step evaluator $\tm{EvalC}$.
+\[
+ \frac{t\ev 0_\ell}{\Exact(t,0)}
+ \qquad
+ \frac{t\ev s_\ell(u)\qquad\Exact(u,n)}{\Exact(t,n+1)}.
+\]
+A successor answer can contain a suspended computation. The second rule follows it. A single weak-head step need not reveal the whole numeral.
+
+\begin{thm}[Exact output]
+For every $n$, $\Exact(\Run\,r\,\bar n,n)$.
+\end{thm}
+\begin{proof}
+Interpret $(\topr,n)$ by $\Run\,r\,\bar n$ and $(k,m)$ by $\Run\,g_k\,\bar m$. Their prescribed answers are $n$ and $k$ respectively. Recurse on the accessibility witness from Theorem~\ref{thm:consumer}. At finite zero the leaf evaluates to level zero. At $k+1$ use the step-arm evaluation, then consume the child witness at $(k,m)$ to prove the premise for the successor rule. At the root use the child at $(n,n)$ and lift its initial evaluation through the limit arm. This last operation contributes no successor.
+\end{proof}
+The existing numeric bridge converts each observed head to a production reduction and gives level height $n$. The level results then exclude a successor cycle and universe self-typing at that expression.
+
+\begin{thm}[Exact consumer cost]\label{thm:cost}
+A path from $(\topr,n)$ to $(0,n)$ exists. Every path from $(\topr,n)$ to a terminal state has exactly $n+1$ transitions.
+\end{thm}
+\begin{proof}
+Define $c(\topr,n)=n+1$ and $c(k,m)=k$. Each transition satisfies $c(x)=1+c(y)$ by computation. Induction on a path of length $j$ gives $c(x)=j+c(y)$. The terminal states are exactly $(0,m)$, since each other form has a successor. Selecting once and peeling $n$ times constructs the stated path. Substitution of terminal cost zero gives the required length.
+\end{proof}
+The count concerns recursive consumer invocations alone. It excludes evaluation of $\Grow$, machine administration, checker fuel and elapsed time. The dependence of $c$ on the selector at $\topr$ explains its compatibility with Theorem~\ref{thm:no}.
+\ag{BranchingRankAudit.execute, numeric, height, no-cycle and predicative. Supplement computes, unit-cost, accounting, complete, terminal and terminal-cost.}
+\sct{Relation to prior work and scope}
+The size-change principle of Lee, Jones and Ben-Amram~\cite{sct} analyzes changes in argument values across calls. Its finite graph criterion motivates the closure and idempotent tests used here. The proof in this paper establishes the soundness direction for the particular Agda Core representation. We make no completeness claim about its extraction algorithm.
+
+Podelski and Rybalchenko~\cite{ti} formulate termination using transition invariants covered by well-founded relations. In our proof, $U_G$ is a concrete invariant of this kind. It covers each simulated step, and closure makes it transitive, so it also covers every nonempty path. The finite family is indexed by actual entries of the checked graph.
+
+Berardi and Steila~\cite{hs} give an intuitionistic account of H-closure. Steila~\cite{isct} applies constructive reasoning to size-change termination. The history condition in Section~\ref{sec:union} is the point at which this perspective enters our implementation. It permits a structural recursion on a finite union of relations without extracting an infinite monochromatic subsequence. We use the same tree operation to justify finite repetition of powers. The underlying constructive method belongs to this prior literature.
+
+\subsection{What the case study establishes}
+The distinctive feature of this development is the connection between the general reasoning and a production checker. It includes a checked raw signature, a counterexample to a particular numerical semantics, actual list-based matrix operations, concrete graph membership and a recursively constructed Core evaluation. The companion shows that this connection persists when the consumer is interpreted through the full graph theorem. Its exact-cost result has a different interface and uses a selector-dependent potential.
+
+The proof of Theorem~\ref{thm:consumer} does not simulate the entire machine one transition at a time. The abstract states model recursive calls to $\Run$. The big-step lemmas handle unfolding, applications, constructor selection and the evaluation of the needed head of $\Grow$. An individual machine transition need not decrease the tree rank. Confusing the two transition relations would make the theorem far stronger than its proof.
+
+Finally, the call model is parameterized by the input selector. The two constructor clauses of $\tm{Call}$ are justified for this particular signature. Turning an arbitrary accepted recursive body into an equally useful call model remains a separate research problem.
+\ag{The graph interface is GraphTermination.Certified.accessible. For the distinction between evaluation, acceptance and result certification, see docs/termination-acceptance.md and AcceptanceAudit.}
+
+\sct{Future work}\label{sec:future}
+The following are proposed theorems and experiments. Their premises describe the research targets. They are separate from the results proved above.
+
+\subsection{Extract simulations from accepted programs}
+The most useful next result would remove the handwritten analysis of each call site for a transparent first-order fragment. Let $W$ be a checked signature, $G_W$ its graph and $I_W$ a runtime invariant recording saturation, admissible inputs and validated branch equations. A realistic first goal is
+\begin{equation}
+ \begin{aligned}
+ &\tm{Fragment}(W)\land I_W(x)\land\tm{Invoke}_W(x,y)\\
+ &\hspace{13mm}\Longrightarrow I_W(y)\land U_{G_W}(x,y).
+ \end{aligned}
+ \label{eq:future}
+\end{equation}
+Here $\tm{Invoke}$ should be defined from evaluation and environments independently of graph membership. Defining it by the existence of a successful graph lookup would build half the conclusion into the premise. Once~\eqref{eq:future} is proved, the graph theorem applies to states paired with their invariant proofs.
+
+\tagline{First experiment.} Use a mutually recursive group with a unary caller and a binary callee. Place the last argument outside a case expression. The extraction must recover the full destination, including this pending suffix, and derive the sizes of the arguments after the branch substitution. Repeat with a swapped argument and an omitted argument. A good interface should make the source of each rejection explicit.
+
+\subsection{Explain higher-order observations uniformly}
+The relation $\tm{Seen}$ in Section 14 is tailored to $\Grow$. Generalization calls for a semantic interpretation of a strictly positive field $f:A\to T$. For a parent of rank $a$, one possible contract is
+\[
+  \forall u.\ \mathcal V_A(u)\to
+    \exists b.\ b\prec a\ \land\ \mathcal V_T(f\,u,b).
+\]
+The input relation must exclude inadmissible selectors. The output relation should be stable under the evaluation steps used in branch replay. The quantifier order matters. Each application chooses its own witness $b$.
+
+\tagline{First experiment.} Replace $\Grow$ by an extensionally equivalent function using an intervening let, then by a function selected through a case. Ask the same generic field proof to handle both without adding an observation constructor for either piece of syntax.
+\ag{Relevant starting points include CheckedCalls, CallRuns, SpineEdges, NormalPatterns and MeasuredArguments. The proposed invariant in equation~\eqref{eq:future} is not an exported Agda record.}
+
+\clearpage
+\subsection{Connect finite results to dependent types}
+The current result-family certificates can establish that a call produces finite data with a specified datatype head. A consumer of indexed data often needs the precise type. For example, a value with head $\tm{Box}$ might belong to $\tm{Box}\,0$ or $\tm{Box}\,1$. The desired strengthening for a supported closed call is
+\[
+  \exists v.\ \tm{EvalC}(f\,\vec a,v)
+       \land \tm{Finite}(v)
+       \land \varnothing\vdash v:B[\vec a].
+\]
+The present indexed-result work combines finite data and successful preservation replay. A next theorem should construct that replay automatically for a defined class of index expressions. A natural starting point is $\tm{pack}\,n=\tm{box}\,n$, followed by an index computed by a nested call. Test the latter against an intentionally wrong index as well as a convertible annotation.
+
+\subsection{Separate evaluation goals before generalizing}
+For opaque declarations, an application may stop at a neutral head even though the big-step rule requires a lambda. For a transparent constant returning a level, a finite constructor-tree specification can miss a perfectly good result. These are reasons to choose the codomain of the evaluation theorem before extending the graph proof. A useful next model would include neutral answers at opaque heads and a separate interpretation of numeric levels.
+
+For guarded corecursion the appropriate target changes again. Let $\tm{observe}_k$ request a finite prefix of an output. A productivity result should produce a finite derivation for each $k$. Such a construction must explain which guard transitions consume an observation and how evaluation proceeds between observations. It would be inappropriate to infer arbitrary strong normalization from this specification.
+
+\subsection{From call counts to machine costs}
+Theorem~\ref{thm:cost} suggests a further quantitative experiment. Equip the machine with a transition counter and separate branch selection, unfolding $\Grow$, beta steps and forcing a level successor. Prove a decomposition of the measured cost for $\Run\,r\,\bar n$ before seeking a closed form. Compare sharing and recomputation explicitly. The existing $n+1$ result provides a test oracle for just the recursive-call component.
+\ag{IndexedResults and IndexedResultAudit supply the current dependent example. AcceptanceAudit distinguishes an opaque application, a level-valued result and a missed unused let. These are useful boundary tests for a future semantics.}
+
+\sct{Conclusion and reproducibility}\label{sec:artifact}
+The tree program admits a uniform structural interpretation once strict descent is allowed to range over accessible paths. The executable graph still contains only finite matrices. Constructive accessibility links those matrices to a recursive evaluation proof. The result is exact for every selector, and a separate numerical argument counts the calls once the selector is available.
+
+The two notions of size therefore serve different purposes. A structural rank explains why following any valid child is sound before the child is chosen. A cost function explains how much work a particular invocation performs after its inputs are known. The same program demonstrates both perspectives.
+
+\subsection{Replaying the supplement}
+The source package contains a standalone module, \id{BranchingGraph.agda}, importing the local \id{terminating-agda-core} checkout at the revision on page 2. Use Agda 2.8.0 with the project's library dependencies. Place the file at the root of an additional include directory. From the project root, with the shell variable \id{SUPPLEMENT} set to that directory, run
+\begin{quote}\footnotesize\ttfamily
+scripts/agda-limited -i src -i "\$SUPPLEMENT" \textbackslash\\
+\hspace*{1em}"\$SUPPLEMENT/BranchingGraph.agda"
+\end{quote}
+The authoring run used an equivalent include path in a checked source mirror and a local library file. The limited wrapper caps the heap at 5 GiB and the process address space at 8 GiB. The companion adds no postulates or termination overrides.
+
+\begin{center}\small
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{@{}lp{.69\linewidth}@{}}
+\toprule
+Source lines & What to inspect\\\midrule
+17--32 & Instantiation of the path domain and the three graph checks.\\
+34--44 & Matrix satisfaction for each transition and evaluation via graph accessibility.\\
+47--52 & Definitional equality of the four collected edges.\\
+58--76 & Potential function, path accounting and existence of a complete path.\\
+77--98 & Terminal-state characterization and uniqueness of the terminal cost.\\
+\bottomrule
+\end{tabular}
+\end{center}
+For the exact output theorem, the companion imports the original evaluator proof and supplies a new accessibility witness. For the cost theorem, it reuses the call relation and the indexed path datatype. The source archive includes the paper's typesetting files and the companion. The underlying repository and dependencies are separate.
+\ag{The local checkout is ahead of the published branch. A remote checkout must be checked against the revision identifier before attempting a replay.}
+
+\clearpage
+\section*{Proof guide and references}\markboth{Proof guide and references}{}\pdfbookmark[1]{Proof guide and references}{refs}
+\subsection*{Guide to the base development}
+All module names in the table are relative to \id{src/Agda/Core/Metatheory/}. The matrix code is in \id{src/Agda/Core/Rules/Termination.agda}. The cited proof files are part of the local project revision. The references below describe the mathematical background.
+\begin{center}\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabular}{@{}p{.37\linewidth}p{.57\linewidth}@{}}
+\toprule
+Module & Principal definitions used here\\\midrule
+SizeDomain & Access, Domain, Naturals, Paths.closure\\
+CoreMetatheory & Measures.SatMat and mulMat-sound\\
+MatrixProduct & Columns, product-columns and associative\\
+MatrixPowers & Finite.repeat-power, Powers.idempotent, Closed.strict\\
+Disjunctive & Bar, merge, combine and covered\\
+MeasuredCalls & Execution.accessible and Blocks.unpack\\
+GraphTermination & Related, transitive, Certified.accessible\\
+GraphTerminationAudit & Countdown and Swap\\
+BranchingRankAudit & no-uniform-rank, Seen, sat-limit, execute, computes, numeric and predicative\\
+\bottomrule
+\end{tabular}
+\end{center}
+\begingroup\small
+\renewcommand{\refname}{Research literature}
+\begin{thebibliography}{9}
+\bibitem{sct} Chin Soon Lee, Neil D. Jones and Amir M. Ben-Amram.
+\href{https://doi.org/10.1145/373243.360210}{The size-change principle for program termination}.
+\textit{Proceedings of POPL}, pp. 81--92, 2001.
+\bibitem{ti} Andreas Podelski and Andrey Rybalchenko.
+\href{https://doi.org/10.1109/LICS.2004.1319598}{Transition invariants}.
+\textit{Proceedings of LICS}, 2004.
+\bibitem{hs} Stefano Berardi and Silvia Steila.
+\href{https://doi.org/10.1016/j.apal.2015.08.002}{An intuitionistic version of Ramsey's theorem and its use in program termination}.
+\textit{Annals of Pure and Applied Logic}, 166(12), pp. 1382--1406, 2015.
+\bibitem{isct} Silvia Steila.
+\href{https://doi.org/10.4230/LIPIcs.TYPES.2014.288}{An intuitionistic analysis of size-change termination}.
+\textit{TYPES 2014}, LIPIcs, vol. 39, 2015.
+\end{thebibliography}
+\endgroup
+\vfill
+{\footnotesize\color{sea}\sffamily The displayed mathematics uses simplified notation. The machine-checked declarations specify the exact hypotheses and result types.}
+\end{document}
