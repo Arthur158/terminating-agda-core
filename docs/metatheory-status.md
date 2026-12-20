@@ -428,6 +428,16 @@ For constructor evaluations with annotation steps, `derive` obtains this evidenc
 
 `all-literals` constructs the indexed result for every natural seed and list of naturals without a search bound. `certified-result` identifies the value in that certificate with the encoded output of an independent Agda function. Its proof evaluates the stored body and uses determinism. The local recursive step and its graph simulation remain specific to last.
 
+### List folds
+
+[OpenResultAudit](../src/Agda/Core/Metatheory/OpenResultAudit.agda) now checks last and lengthAcc together. Both return the accumulator on the empty list and recurse on the tail. The former takes the head as the new accumulator. The latter increments the old accumulator. The stored comparison of the new accumulator with the old list is strict in the first case and unknown in the second.
+
+[ListFoldAudit](../src/Agda/Core/Metatheory/ListFoldAudit.agda) reads a candidate update from the recursive argument. The update grammar allows the head, the seed and repeated successors. A candidate is only a hint. The Matches record requires equality of the declared type and the entire stored body with the template, including the recursive target. The graph search also checks membership of a matrix with a strict tail entry. The negative proof excludes the head update for lengthAcc.
+
+Fold.step uses the same graph induction for both functions. It measures the list spine and assigns zero to the accumulator coordinate. The recursive hypothesis applies to the updated accumulator after proving preservation of the update and the stored graph edge. The proof transports evaluation across the two applications and the selected case, using source typing at the whole call. It does not derive typing for every intermediate machine state.
+
+For all literal seeds and lists, table-correct equates each certified result with the corresponding mathematical fold. The specializations prove agreement with last or the seed plus the list length. For computed inputs, the shared partial validator accepts a let-bound element and rejects a malformed annotation for either name. The table is exhaustive for this two-definition signature. Other signatures still require an identification of their datatypes and proofs that the stored declarations match.
+
 ### Ordinary acceptance and result certification
 
 The [premise map](termination-acceptance.md) separates graph facts from value assumptions. A successful head check gives the edge needed by a semantic call plan once arguments are realized. Raw acceptance now yields local runs on selected traversal paths, including both recursive sites of walk. Closed let replay recovers one class of missed definitions. The acceptance audit rules out unrestricted constructor-tree output and unrestricted evaluation with axioms.
@@ -768,11 +778,12 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `LetCallAudit.agda` | 175 | Recursive let bindings, repeated use and independent descent |
 | `IndexedResults.agda` | 97 | Recover typed fields and index conversion paths from preserved evaluations |
 | `OpenResultCalls.agda` | 108 | Family-specific argument and field checks before closing substitution |
-| `OpenResultAudit.agda` | 144 | Recursive list traversal, nested calls and arity controls |
+| `OpenResultAudit.agda` | 155 | Recursive list traversal, nested calls and arity controls |
 | `RecursivePreservation.agda` | 57 | Call preservation induction and binary application replay |
 | `RecursivePreservationAudit.agda` | 254 | Graph induction for last, exact selection and nested finite results |
 | `TypedTreeReplay.agda` | 99 | Typed field recovery and replay of finite constructor trees |
-| `RecursiveInputAudit.agda` | 183 | Input synthesis for last and agreement with a reference function |
+| `RecursiveInputAudit.agda` | 190 | Shared input replay and agreement with a reference function |
+| `ListFoldAudit.agda` | 370 | Update recognition, graph induction and list fold correctness |
 | `ConstructorCalls.agda` | 54 | Preservation under substitution for unary constructor bodies |
 | `OpenIndexedCalls.agda` | 63 | Preparation, index validation and typed specialization |
 | `IntrinsicCases.agda` | 184 | Branch computation, dependent field substitution and motive conversion |
