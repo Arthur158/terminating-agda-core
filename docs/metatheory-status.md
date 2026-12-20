@@ -408,6 +408,16 @@ For a computed scrutinee, `Selected.computed` uses an evaluation witness, a type
 
 [IndexedResultAudit.dispatch-all](../src/Agda/Core/Metatheory/IndexedResultAudit.agda) proves the result at Box t when the zero branch calls pack zero and the successor branch calls pack (successor j). The inputs are preservation of t at N and a finite N tree. The tree selects the branch. Scrutinee preservation types the reconstructed successor, so no separate typing of j is needed. The annotated tests exercise both branches. `call-computes` proves that neither instantiated call can evaluate to itself. The general rule still needs a preservation proof for the branch computation. Recursive calls require an independently justified induction hypothesis.
 
+### Recursive call preservation
+
+[RecursivePreservation](../src/Agda/Core/Metatheory/RecursivePreservation.agda) gives a call family a source and result type for each input at each state. A local step receives preservation hypotheses only for states reachable by an edge. `Calls.prove` discharges recursion by accessibility. `binary` connects an actual stored two-lambda body with its simultaneous instantiation, and `rewind` carries a preserved result back to a typed call.
+
+[RecursivePreservationAudit](../src/Agda/Core/Metatheory/RecursivePreservationAudit.agda) uses the checked signature from OpenResultAudit. Its function returns the accumulator on an empty list and calls last m ms on a cell with head m and tail ms. The state records the remaining list length. The accumulator coordinate is constant zero, so changing the accumulator is unrestricted. The proof checks membership of the concrete matrix in the stored graph and satisfies its strict comparisons at each tail call. SignatureTermination.from-raw supplies accessibility. The same proof excludes a transition from a state to itself.
+
+`last-preserved` requires preservation of the initial accumulator and each head, typing of each list spine term and evaluation exposing each cell or the empty list. These premises allow suspended inputs. The step uses Selected.resume with the graph induction hypothesis. A separate recursion on the input evidence defines the selected value and proves its evaluation. Determinism identifies this value with the one in the preservation certificate. For finite argument trees, `indexed-last` also connects to the whole-signature result interpreter. Nested examples cover arbitrary pairs of list lengths.
+
+The graph and its accessibility come from ordinary acceptance. The step, matrix simulation and input evidence are supplied explicitly. General synthesis of these proofs for other accepted definitions remains open.
+
 ### Ordinary acceptance and result certification
 
 The [premise map](termination-acceptance.md) separates graph facts from value assumptions. A successful head check gives the edge needed by a semantic call plan once arguments are realized. Raw acceptance now yields local runs on selected traversal paths, including both recursive sites of walk. Closed let replay recovers one class of missed definitions. The acceptance audit rules out unrestricted constructor-tree output and unrestricted evaluation with axioms.
@@ -748,7 +758,9 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `LetCallAudit.agda` | 175 | Recursive let bindings, repeated use and independent descent |
 | `IndexedResults.agda` | 97 | Recover typed fields and index conversion paths from preserved evaluations |
 | `OpenResultCalls.agda` | 108 | Family-specific argument and field checks before closing substitution |
-| `OpenResultAudit.agda` | 140 | Recursive list traversal, nested calls and arity controls |
+| `OpenResultAudit.agda` | 144 | Recursive list traversal, nested calls and arity controls |
+| `RecursivePreservation.agda` | 57 | Call preservation induction and binary application replay |
+| `RecursivePreservationAudit.agda` | 254 | Graph induction for last, exact selection and nested finite results |
 | `ConstructorCalls.agda` | 54 | Preservation under substitution for unary constructor bodies |
 | `OpenIndexedCalls.agda` | 63 | Preparation, index validation and typed specialization |
 | `IntrinsicCases.agda` | 184 | Branch computation, dependent field substitution and motive conversion |
