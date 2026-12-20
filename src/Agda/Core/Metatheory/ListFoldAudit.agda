@@ -10,12 +10,9 @@ open import Agda.Core.Metatheory.AuditSupport using (fuel; extract; ok)
 open import Agda.Core.Metatheory.OpenResultAudit using
   (audit-raw; sig; checked; accepted; last-name; count-name; N; L; nil; more; module C; total)
 open import Agda.Core.Metatheory.RecursivePreservationAudit using
-  (num; list; empty; pair; Items; stop; cell; Inputs; args; sizes; graph; scope; base; scr; close; motive)
-open import Agda.Core.Metatheory.CoreMetatheory using (SatOrd)
-open import Agda.Core.Metatheory.SizeDomain using (natural; Access; no-chain)
-open import Agda.Core.Metatheory.OptimizePassesCorrectness using (≤ℕ-refl; z≤n; s≤s)
+  (num; list; empty; pair; Items; stop; cell; graph; scope; base; scr; close; motive)
 open import Agda.Core.Metatheory.ErasureCorrectness using (EvalC; EvalC-det; EvCAnn; EvCData; EvCDataCon)
-open import Agda.Core.Metatheory.SpineReplay using (Same; compose; equal; open-case; backward)
+open import Agda.Core.Metatheory.SpineReplay using (Same; compose; equal; backward)
 open import Agda.Core.Metatheory.RecursivePreservationAudit using (module D; module X; none; indices)
 open import Agda.Core.Metatheory.RecursiveInputAudit using (numeral; encode; number; elements; recover; numeral-eval; certificate; reference)
 open import Agda.Core.TCM.Instances
@@ -27,8 +24,8 @@ open import Agda.Core.Metatheory.CoreSubjectReduction using (substTerm-SNil-id; 
 open import Agda.Core.Metatheory.CoreTypingMetatheory using (weaken-instConIndTel; weaken-dataConstructorType)
 import Agda.Core.Metatheory.TypedTreeReplay as T
 import Agda.Core.Metatheory.CheckedReduction as SR
-import Agda.Core.Metatheory.SignatureTermination as ST
-import Agda.Core.Metatheory.RecursivePreservation as RP
+
+import Agda.Core.Metatheory.ListFoldPreservation as LF
 
 module Agda.Core.Metatheory.ListFoldAudit where
 
@@ -141,14 +138,8 @@ opaque
 -- and the strict tail entry must match exactly for every candidate.
 @0 find-edge : ∀ f op → getType {α = ε} sig f ≡ getType sig last-name →
   getBody sig f ≡ Just (TLam "x" (TLam "x" (body f op))) → Maybe (Matches f op)
-find-edge f op ty def = search (OLt ∷ OLe ∷ OUn ∷ [])
-  where
-  @0 search : List Order → Maybe (Matches f op)
-  search [] = Nothing
-  search (o ∷ os) with edgeInBool (MkCallEdge (nameInNat f) (Suc (Suc (Suc Zero)))
-    (nameInNat f) (matrix o)) graph in eq
-  ... | True = Just (matches ty def o eq)
-  ... | False = search os
+find-edge f op ty def = (λ where (o , h) → matches ty def o h) <$>
+  LF.Checked.find-edge audit-raw {{sig}} (fuel 24) checked accepted f
 
 opaque
   unfolding ScopeThings RScope SC.Scoped.ScopeCheckThings SC.listToRScope sig checked
@@ -181,62 +172,46 @@ opaque
   @0 wrong-body : Matches count-name item → ⊥
   wrong-body (matches _ () _ _)
 
-@0 below : ∀ o k → SatOrd o zero (suc k)
-below OUn k = tt
-below OLe k = z≤n
-below OLt k = s≤s z≤n
-
 module Fold (f : NameIn defScope) (op : Update) (@0 hit : Matches f op) where
-  module @0 R = ST.Run audit-raw {{sig}} natural (λ (_ : Nat) → nameInNat f) sizes
   open module @0 Info = Matches hit
-
-  @0 edge : ∀ k → R.G.Related graph (suc k) k
-  edge k = R.G.realize (Suc (Suc (Suc Zero))) (matrix order) present
-    ((z≤n , tt , tt , tt) , (tt , tt , below order k , tt) , (tt , tt , ≤ℕ-refl , tt) , tt)
-
-  @0 access : ∀ k → Access (R.G.Related graph) k
-  access = R.from-raw (fuel 24) checked accepted (R.G.Related graph) (λ _ _ h → h)
-
-  @0 unchanged : ∀ k → R.G.Related graph k k → ⊥
-  unchanged k e = no-chain (λ _ → k) (access k) (λ _ → e)
-
-  @0 start : ∀ k → Inputs k → Term ε
-  start _ (args n xs _ _) = call f n xs
-  module @0 Rec = RP.Calls (R.G.Related graph) Inputs start (λ _ _ → num)
+  module @0 Ck = LF.Checked audit-raw {{sig}} (fuel 24) checked accepted f
+    using (Scheme; module Run; unchanged)
+  open Ck public using (unchanged)
 
   opaque
     unfolding ScopeThings RScope SC.Scoped.ScopeCheckThings SC.listToRScope sig
-      last-name N L nil more extScope subExtScope G.AllNameCon num list empty pair
+      last-name N L nil more extScope subExtScope G.AllNameCon num list
       body arms again call fields close base scr motive
+    @0 shape : Ck.Scheme
+    shape = record
+      { A = num ; L = list ; E = λ m → SR.Preserved m num
+      ; d = L ; nil = nil ; cons = more ; nil-fields = TSNil ; fields = fields
+      ; change = change op ; arms = arms f op ; motive = motive
+      ; base = base ; again = again f op
+      ; declaration = declaration ; definition = definition
+      ; nil-hit = refl ; cons-hit = refl ; nil-law = λ _ _ → refl
+      ; cons-law = λ n xs m ms → cong (λ u → call f u ms) (instantiate op n xs m ms)
+      ; advance = advance op ; witness = order , present }
 
-    @0 typed : ∀ {n xs} → SR.Preserved n num → CtxEmpty ⊢ xs ∶ list →
-      CtxEmpty ⊢ call f n xs ∶ num
-    typed p q =
-      let fun = transport (λ A → CtxEmpty ⊢ TDef f ∶ A) declaration TyDef
-      in TyApp (TyApp fun (SR.Preserved.original p)) q
+  module @0 B = Ck.Run shape using (Items; stop; cell; done; descend; preserve)
+  opaque
+    unfolding ScopeThings RScope SC.Scoped.ScopeCheckThings SC.listToRScope sig
+      N L nil more extScope subExtScope G.AllNameCon num list empty pair call fields shape
+
+    @0 adapt : ∀ {xs k} → Items xs k → B.Items xs k
+    adapt (stop p ev) = B.stop p ev
+    adapt (cell p ev h ts) = B.cell p ev h (adapt ts)
 
     @0 done : ∀ n xs → EvalC xs empty → Same (call f n xs) n
-    done n xs ev = compose (RP.binary {f = f} (body f op) definition n xs)
-      (open-case {x = "x"} {d = L} {r = sing (dataIxScope L)} {m = motive}
-        {bs = arms f op} (close n xs) scr nil {fields = TSNil} {body = base} ev refl)
+    done = B.done
 
     @0 descend : ∀ n xs m ms → EvalC xs (pair m ms) →
       Same (call f n xs) (call f (change op n m) ms)
-    descend n xs m ms ev = compose (RP.binary {f = f} (body f op) definition n xs)
-      (compose (open-case {x = "x"} {d = L} {r = sing (dataIxScope L)} {m = motive}
-        {bs = arms f op} (close n xs) scr more {fields = fields m ms} {body = again f op} ev refl)
-        (equal (cong (λ u → call f u ms) (instantiate op n xs m ms))))
+    descend = B.descend
 
-  -- The recursive hypothesis is obtained only along a stored edge.
-  @0 step : Rec.Step
-  step zero rec (args n xs p (stop q ev)) = RP.rewind (done n xs ev) (typed p q) p
-  step (suc k) rec (args n xs p (cell {m = m} {ms} q ev h tail)) =
-    RP.rewind (descend n xs m ms ev) (typed p q)
-      (rec k (edge k) (args (change op n m) ms (advance op p h) tail))
-
-  @0 preserve : ∀ {k n xs} → SR.Preserved n num → Items xs k →
-    SR.Preserved (call f n xs) num
-  preserve {k} {n} {xs} p ts = Rec.prove access step k (args n xs p ts)
+    @0 preserve : ∀ {k n xs} → SR.Preserved n num → Items xs k →
+      SR.Preserved (call f n xs) num
+    preserve p ts = B.preserve p (adapt ts)
 
 module @0 Last = Fold last-name item last-ok
 module @0 Count = Fold count-name (inc seed) length-ok
