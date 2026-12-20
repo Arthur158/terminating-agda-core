@@ -257,6 +257,16 @@ The extracted workers now check data and record parameters, both parts of an exp
 
 [IntrinsicLetAudit](../src/Agda/Core/Metatheory/IntrinsicLetAudit.agda) demonstrates the distinction with `A = String`. Assigning `Char` to A satisfies the old image typing condition. It destroys the conversion from String to A and violates the new law. The audit checks both retaining and eliminating the aliases in `A = String, B = A`. The open example `apply-alias` checks substitution of any intrinsically typed string into an annotation using the older alias under a fresh binder. The negative example refutes preservation of the particular conversion under arbitrary typed images. It does not refute the earlier conditional substitution theorem. Deriving stability for arbitrary intrinsic typing trees, unrestricted subject reduction and recursive certification of every checker result remain open.
 
+### Recursive validity at every typing step
+
+[RecursiveValidity](../src/Agda/Core/Metatheory/RecursiveValidity.agda) proves both directions of `Certified d ⇔ Every Local d` for the same raw derivation. At each explicit typing node, supply recursive formation of its result type. Supply formation of a lambda domain and certified hidden parameter spines at data and record introductions. Each of these auxiliary proofs can use its own depth. The traversal covers all field arguments, motives, branch bodies in their actual contexts, annotations and intermediate casts. Absurd branches have no body premise.
+
+`necessary` reads these obligations from a certificate. `build-term` combines them by increasing sibling bounds to a common depth. `Select` projects a premise by a function that works for every property. `at-premise` gives a certified formation proof of its type. Thus a single impossible formation anywhere along a selected path refutes certification of the specified derivation.
+
+[BinderValidity](../src/Agda/Core/Metatheory/BinderValidity.agda) inverts function formation through casts and recovers the open codomain under its original binder. `hereditary` gives both the open family and the instantiated result at each application and let, and both endpoints at casts. This is specific to the instance in the derivation. Substitution for arbitrary typed images remains open.
+
+The [audit](../src/Agda/Core/Metatheory/RecursiveValidityAudit.agda) constructs a valid let, rejects an alternative proof of the same term beneath any number of casts, inverts a twice-cast Pi type, and derives local evidence from successful public level inference. The public bridges still require `Checks` or `Covered`. General public success alone gives result formation. Deriving all local obligations from the workers remains open.
+
 ### Structural substitution
 
 [IntrinsicSpines](../src/Agda/Core/Metatheory/IntrinsicSpines.agda) proves two separate results for any length of dependent telescope. `transport-spine` transports a source argument list with pointwise stability proofs. `instantiate` extends a let-respecting intrinsic environment with an already certified target argument list. The latter requires no future stability of those arguments. `specialize-body` applies this to a stable open body.
@@ -1065,6 +1075,9 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `LetCoverage.agda` | 127 | Bound type formation and let certificates |
 | `IntrinsicChecker.agda` | 136 | Check exact derivations, argument spines and branch bodies |
 | `IntrinsicDepth.agda` | 104 | Monotonicity and merging of certificate depths |
+| `RecursiveValidity.agda` | 301 | Local characterization and certified premise selection |
+| `BinderValidity.agda` | 77 | Hereditary validity of open and instantiated types |
+| `RecursiveValidityAudit.agda` | 84 | Cast depth, let contexts, Pi inversion and public inference |
 | `IntrinsicInversion.agda` | 102 | Constructor, lambda and let introduction and inversion |
 | `IntrinsicSubstitution.agda` | 178 | Stable typed images, composition, weakening and substitution |
 | `IntrinsicLets.agda` | 233 | Equation-respecting environments, composition, contraction and type aliases |
