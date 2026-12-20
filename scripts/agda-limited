@@ -1,6 +1,14 @@
 #!/bin/sh
-# Linux local proof checks. Lock this script so checks from staging and
-# the publishing checkout share the same budget when using this wrapper.
+# Linux local proof checks. Sample available RAM after acquiring the lock,
+# since other checks may have been running while this one waited.
 set -eu
-exec flock "$0" prlimit --as=8589934592:8589934592 -- \
-  agda "$@" +RTS -N1 -M5G -F1.5 -RTS
+exec 9<"$0"
+flock 9
+heap=5G
+address=8589934592
+available=$(awk '/^MemAvailable:/ {print $2; exit}' /proc/meminfo)
+if [ "${available:-0}" -ge 13631488 ]; then
+  heap=8G
+  address=11811160064
+fi
+exec prlimit --as="$address:$address" -- agda "$@" +RTS -N1 "-M$heap" -F1.5 -RTS
