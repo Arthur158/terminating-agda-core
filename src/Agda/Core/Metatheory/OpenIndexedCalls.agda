@@ -7,6 +7,7 @@ open import Agda.Core.Checkers.ScopeCheck as SC
 open import Agda.Core.Checkers.TypeCheck using (checkRegular)
 open import Agda.Core.TCM.Instances
 open import Agda.Core.Metatheory.ErasureCorrectness using (EvCData)
+import Agda.Core.Metatheory.IntrinsicLets as L
 import Agda.Core.Metatheory.CheckedReduction as SR
 import Agda.Core.Metatheory.OpenResultCalls as Open
 import Agda.Core.Metatheory.IndexedResults as IR
@@ -47,3 +48,16 @@ module Whole {{@0 sig : Signature}} (fl : Fuel) (s : SC.Scoped.WfFullSignature r
       src ← checkRegular CtxEmpty (substTerm θ e) (El sort (TData d ps ix))
       kept ← SR.validate (I.P.wfFullSig-defs s) k src
       return (X.connect (plan θ inputs) kept EvCData)
+
+    -- With open preservation evidence the caller fixes the result
+    -- family before choosing any inputs. No fuel or replay is needed.
+    @0 specialize : ∀ {Γ : Context α} {δ : D.Env α} {e} →
+      D.Expr δ (Just d) e → (k : Sort α) →
+      (ps : TermS α (dataParScope d)) (ix : TermS α (dataIxScope d)) →
+      ((θ : Subst α mempty) → L.Env θ Γ CtxEmpty →
+        SR.Preserved (substTerm θ e) (substType θ (El k (TData d ps ix)))) →
+      (θ : Subst α mempty) → L.Env θ Γ CtxEmpty → D.Inputs δ θ →
+      X.Indexed (substTerm θ e) (substType θ (El k (TData d ps ix)))
+        (substTermS θ ps) (substTermS θ ix)
+    specialize plan k ps ix keep θ env inputs =
+      X.connect (plan θ inputs) (keep θ env) EvCData
