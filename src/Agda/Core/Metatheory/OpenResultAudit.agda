@@ -15,6 +15,8 @@ module Agda.Core.Metatheory.OpenResultAudit where
 
 -- last n [] = n
 -- last n (m ∷ ms) = last m ms
+-- lengthAcc n [] = n
+-- lengthAcc n (m ∷ ms) = lengthAcc (s n) ms
 private
   set0 = RSTyp RLZero
   nat = REl set0 (RData 0 [] [])
@@ -23,9 +25,14 @@ private
   body = RCase 1 (RVar 0)
     (RBBranch 0 (RVar 1) ∷ RBBranch 1 (RApp (RApp (RDef 0) (RVar 1)) (RVar 0)) ∷ []) nat
 
+  count-body = RCase 1 (RVar 0)
+    (RBBranch 0 (RVar 1) ∷ RBBranch 1
+      (RApp (RApp (RDef 1) (RDataCon 0 1 (RVar 3 ∷ []))) (RVar 0)) ∷ []) nat
+
 audit-raw : RawSignature
 audit-raw = MkRawSignature
-    (MkRawDefEntry "last" QOmega ty (RFunctionDef (RLam (RLam body))) ∷ [])
+    (MkRawDefEntry "last" QOmega ty (RFunctionDef (RLam (RLam body))) ∷
+     MkRawDefEntry "lengthAcc" QOmega ty (RFunctionDef (RLam (RLam count-body))) ∷ [])
     (MkRawDataEntry "N" set0 [] []
        (MkRawConEntry "z" [] [] ∷ MkRawConEntry "s" ((QOmega , nat) ∷ []) [] ∷ []) ∷
      MkRawDataEntry "List" set0 [] []
@@ -54,6 +61,9 @@ opaque
   @0 last-name : NameIn defScope
   last-name = ⟨ "last" ⟩ (Zero ⟨ IsZero refl ⟩)
 
+  @0 count-name : NameIn defScope
+  count-name = ⟨ "lengthAcc" ⟩ (Suc Zero ⟨ IsSuc (IsZero refl) ⟩)
+
   @0 N L : NameData
   N = ⟨ "N" ⟩ (Zero ⟨ IsZero refl ⟩)
   L = ⟨ "List" ⟩ (Suc Zero ⟨ IsSuc (IsZero refl) ⟩)
@@ -65,14 +75,15 @@ opaque
 module @0 C = R.Whole audit-raw {{sig}} (fuel 24) checked accepted
 module @0 D = C.D
 module @0 I = C.In last-name
+module @0 J = C.In count-name
 
 opaque
-  unfolding ScopeThings RScope SC.Scoped.ScopeCheckThings SC.listToRScope sig checked last-name N L
+  unfolding ScopeThings RScope SC.Scoped.ScopeCheckThings SC.listToRScope sig checked last-name count-name N L
     extScope extendSizeEnvR lookupSizeEnv rScopeVars D.lookupTag D.push D.infer D.inspect
-    D.check-fields D.check-arms TS.run I.inspect I.children I.arms I.arguments
+    D.check-fields D.check-arms TS.run I.inspect I.children I.arms I.arguments J.inspect J.children J.arms J.arguments
 
   @0 total : C.Total
-  total = extract (maybe (Left "last certificate missing") Right C.certify) tt
+  total = extract (maybe (Left "list recursion certificate missing") Right C.certify) tt
 
 module @0 S = Open.Whole.Search audit-raw {{sig}} (fuel 24) checked accepted total
 

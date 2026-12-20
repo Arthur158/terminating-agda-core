@@ -67,15 +67,22 @@ find-tree k d t = case C.closed total k (Just d) t of λ where
   Nothing → tcError "Expected a finite constructor tree"
   (Just v) → return v
 
-@0 check : Fuel → (n xs : Term ε) → TCM (X.Indexed (invoke n xs) num none indices)
-check k n xs = do
+-- Check both roots and replay the supplied traces once, independently
+-- of the consumer that will use their typed field evidence.
+@0 with-inputs : ∀ {B : Set} → Fuel → (n xs : Term ε) →
+  (∀ {h j} (a : D.Tree (Just N) n h) (b : D.Tree (Just L) xs j) →
+    T.Valid a num → T.Valid b list → B) → TCM B
+with-inputs k n xs finish = do
   _ , a ← find-tree k N n
   _ , b ← find-tree k L xs
   p ← checkType CtxEmpty n num
   q ← checkType CtxEmpty xs list
   u ← T.Replay.tree (P.wfFullSig-defs checked) a p
   v ← T.Replay.tree (P.wfFullSig-defs checked) b q
-  return (join a b u v)
+  return (finish a b u v)
+
+@0 check : Fuel → (n xs : Term ε) → TCM (X.Indexed (invoke n xs) num none indices)
+check k n xs = with-inputs k n xs join
 
 opaque
   unfolding ScopeThings RScope SC.Scoped.ScopeCheckThings SC.listToRScope sig
