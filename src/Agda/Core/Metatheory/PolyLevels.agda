@@ -1,0 +1,122 @@
+{-# OPTIONS --erasure #-}
+
+open import Agda.Core.Prelude
+open import Agda.Core.Name
+open import Agda.Core.Syntax
+open import Agda.Core.Reduce
+open import Agda.Core.Rules.Typing
+open import Agda.Core.Rules.Intrinsic
+open import Agda.Core.TCM.Instances
+open import Agda.Core.Checkers.TypeCheck
+open import Agda.Core.Checkers.Converter using (convertType)
+open import Agda.Core.Metatheory.CheckerTransfer using (map-ok)
+open import Agda.Core.Metatheory.PolyChecking using (Body; shape; intro; synth)
+open import Agda.Core.Metatheory.PolyFamilies using (original)
+open import Agda.Core.Metatheory.PolyMobility using (mobile)
+open import Agda.Core.Metatheory.SimpleWeakening using (Mobile; let-in′)
+open import Agda.Core.Metatheory.SimpleFormation using (lev)
+open import Agda.Core.Metatheory.IntrinsicUniverses using (level-type)
+open import Agda.Core.Metatheory.DependentApplication using (Exact)
+open import Agda.Core.Metatheory.IntroductionCoverage using (cast)
+import Agda.Core.Metatheory.IntrinsicSubstitution as I
+import Agda.Core.Metatheory.CheckerCoverage as C
+
+module Agda.Core.Metatheory.PolyLevels
+  {{@0 globals : Globals}} {{@0 sig : Signature}} where
+
+private variable
+  @0 α : Scope Name
+  @0 Γ : Context α
+  @0 u v : Term α
+  @0 a : Type α
+  @0 n : Nat
+
+-- The binding can have any recognized type. Its inference must recover
+-- exactly the context entry used to recognize the body.
+@0 Binding : Context α → Term α → Type α → Set
+Binding Γ u a = Exact Γ u a × Mobile Γ u a
+
+@0 Calculation : Context α → Term α → Set
+Calculation Γ u = Binding Γ u levelType × C.Checks Γ u levelType
+
+@0 bound : Body Γ u a n → Binding Γ u a
+bound p = synth p , mobile p
+
+@0 from-body : Body Γ u levelType n → Calculation Γ u
+from-body p = bound p , intro p (original (shape p))
+
+private
+  @0 ordinary : Binding Γ u levelType → C.Coerces Γ u → Calculation Γ u
+  ordinary b co = b , C.check-at ((λ fl ρ eq → snd (fst b (More {{fl}}) ρ eq)) , co) level-type
+
+  @0 base : Exact Γ TLZero levelType
+  base None ρ ()
+  base (More {{fl}}) ρ refl = refl , C.attach TyLZero level-type 0 tt
+
+  @0 rise : C.Checks Γ u levelType → Exact Γ (TLSuc u) levelType
+  rise h None ρ ()
+  rise {Γ = Γ} {u} h (More {{fl}}) ρ eq
+    with runTCM (checkTypeF {{fl = fl}} Γ u levelType) ρ in et
+  ... | Left _ = case eq of λ ()
+  ... | Right t with eq
+  ...   | refl = let n , c = h fl ρ et in refl , C.attach (TyLSuc t) level-type n c
+
+  @0 both : C.Checks Γ u levelType → C.Checks Γ v levelType → Exact Γ (TLMax u v) levelType
+  both h k None ρ ()
+  both {Γ = Γ} {u} {v} h k (More {{fl}}) ρ eq
+    with runTCM (checkTypeF {{fl = fl}} Γ u levelType) ρ in et
+  ... | Left _ = case eq of λ ()
+  ... | Right t with runTCM (checkTypeF {{fl = fl}} Γ v levelType) ρ in ed
+  ...   | Left _ = case eq of λ ()
+  ...   | Right d with eq
+  ...     | refl =
+    let n , c = C.join t d (h fl ρ et) (k fl ρ ed)
+    in refl , C.attach (TyLMax t d) level-type n c
+
+  @0 infer-let : ∀ {Γ : Context α} {x u a} {v : Term (α ▸ x)} →
+    Exact Γ u a → Exact (CtxLet Γ x u a) v levelType → Exact Γ (TLet x u v) levelType
+  infer-let h k None ρ ()
+  infer-let {Γ = Γ} {x} {u} {a} {v} h k (More {{fl}}) ρ eq
+    with runTCM (inferTypeF {{fl = fl}} Γ u) ρ in et
+  ... | Left _ = case eq of λ ()
+  ... | Right (b , t) with h fl ρ et
+  ...   | refl , ht with runTCM (checkTypeF {{fl = fl}} Γ (unType b) (sortType (typeSort b))) ρ
+  ...     | Left _ = case eq of λ ()
+  ...     | Right _ with runTCM (inferTypeF {{fl = fl}} (CtxLet Γ x u b) v) ρ in ed
+  ...       | Left _ = case eq of λ ()
+  ...       | Right (c , d) with k fl ρ ed
+  ...         | refl , hd with runTCM (checkTypeF {{fl = fl}} (CtxLet Γ x u b) TLevel (sortType levelSort)) ρ
+  ...           | Left _ = case eq of λ ()
+  ...           | Right _ with eq
+  ...             | refl = let n , r = C.join t d ht hd in refl , C.attach (TyLet t d) level-type n r
+
+  @0 check-let : ∀ {Γ : Context α} {x u a} {v : Term (α ▸ x)} →
+    Exact Γ u a → C.Checks (CtxLet Γ x u a) v levelType → C.Checks Γ (TLet x u v) levelType
+  check-let h k None ρ ()
+  check-let {Γ = Γ} {x} {u} {a} {v} h k (More {{fl}}) ρ eq
+    with runTCM (inferTypeF {{fl = fl}} Γ u) ρ in et
+  ... | Left _ = case eq of λ ()
+  ... | Right (b , t) with h fl ρ et
+  ...   | refl , ht with runTCM (checkTypeF {{fl = fl}} Γ (unType b) (sortType (typeSort b))) ρ
+  ...     | Left _ = case eq of λ ()
+  ...     | Right _ with runTCM (checkTypeF {{fl = fl}} (CtxLet Γ x u b) v levelType) ρ in ed
+  ...       | Left _ = case eq of λ ()
+  ...       | Right d =
+    let n , r = C.join t d ht (k fl ρ ed)
+        c = C.attach (TyLet t d) level-type n r
+    in map-ok (runTCM (convertType Γ levelType levelType) ρ) (TyConv (TyLet t d)) eq λ cv _ e →
+      transport Certified e (cast {t = TyLet t d} cv level-type c)
+
+@0 zero′ : Calculation Γ TLZero
+zero′ = ordinary (base , λ _ → I.zero-level) (λ _ _ _ → refl)
+
+@0 up : Calculation Γ u → Calculation Γ (TLSuc u)
+up ((_ , m) , h) = ordinary (rise h , λ cw → I.successor (m cw)) (λ _ _ _ → refl)
+
+@0 maximum′ : Calculation Γ u → Calculation Γ v → Calculation Γ (TLMax u v)
+maximum′ ((_ , m) , h) ((_ , n) , k) =
+  ordinary (both h k , λ cw → I.maximum-level (m cw) (n cw)) (λ _ _ _ → refl)
+
+@0 let-level : ∀ {Γ : Context α} {x u a} {v : Term (α ▸ x)} →
+  Binding Γ u a → Calculation (CtxLet Γ x u a) v → Calculation Γ (TLet x u v)
+let-level (h , m) ((k , n) , c) = (infer-let h k , let-in′ lev m n) , check-let h c

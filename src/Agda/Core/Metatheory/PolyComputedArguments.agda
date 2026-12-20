@@ -57,9 +57,21 @@ converted {Γ = Γ} {v = v} {b = b} {a = a} plain h cv {Δ = Δ} {p} cw = lo , h
 @0 Offer : (Γ : Context α) → Term α → Type α → Set
 Offer Γ v a = I.Formed Γ a → Argument Γ v a
 
+-- A successful level check supplies both the actual certificate and
+-- a typing stable under weakening. Different grammars can provide it.
+@0 LevelCheck : Context α → Term α → Set
+LevelCheck Γ v = (fl : Fuel) (ρ : TCEnv) → ∀ {d} →
+  runTCM (checkTypeF {{fl = fl}} Γ v levelType) ρ ≡ Right d →
+  Certified d × Mobile Γ v levelType
+
+@0 simple-level : Input Γ v → LevelCheck Γ v
+simple-level p fl ρ = V.check-input fl ρ p S.lev
+
+@0 offer-computation : LevelCheck Γ v → Offer Γ v levelType
+offer-computation p _ fl ρ eq = let c , m = p fl ρ eq in c , Images.level m
+
 @0 computed-level : Input Γ v → Offer Γ v levelType
-computed-level p _ fl ρ eq =
-  let c , m = V.check-input fl ρ p S.lev eq in c , Images.level m
+computed-level p = offer-computation (simple-level p)
 
 @0 ordinary-input : Input Γ v → Ordinary v → Plain v → Offer Γ v a
 ordinary-input p o plain w None ρ ()
@@ -120,13 +132,13 @@ offer-level {Γ = Γ} {a} w (More {{fl}}) ρ eq =
 
 -- The exact level may itself contain a let, so Set l need not be a
 -- simple term even when l belongs to the simple fragment.
-@0 offer-set-input : Input Γ l → Offer Γ (TSort (STyp l)) a
-offer-set-input p w None ρ ()
-offer-set-input {Γ = Γ} {l = l} {a = a} p w (More {{fl}}) ρ eq
+@0 offer-set-check : LevelCheck Γ l → Offer Γ (TSort (STyp l)) a
+offer-set-check p w None ρ ()
+offer-set-check {Γ = Γ} {l = l} {a = a} p w (More {{fl}}) ρ eq
   with runTCM (checkTypeF {{fl = fl}} Γ l levelType) ρ in et
 ... | Left _ = case eq of λ ()
 ... | Right t =
-  let (n , c) , h = V.check-input fl ρ p S.lev et
+  let (n , c) , h = p fl ρ et
       b = sortType (STyp (TLSuc l))
       k = sort-formed {s = STyp (TLSuc l)} (next-kind {s = STyp l} (n , t , c))
       d = C.attach (TyType t) k n c
@@ -143,10 +155,10 @@ resume f arg = step-chain f λ where
 -- Public checking validates the stored level separately. Feed that
 -- exact proof to the image of the checked type code. This also handles
 -- levels which are convertible but have different syntax.
-@0 public-target-input : ∀ {Γ : Context α} {l v u} → Input Γ l →
+@0 public-target-check : ∀ {Γ : Context α} {l v u} → LevelCheck Γ l →
   Offer Γ v (sortType (STyp l)) → C.Covered Γ u → (ρ : TCEnv) → ∀ {d} →
   runTCM (checkType Γ u (El (STyp l) v)) ρ ≡ Right d → Certified d
-public-target-input {Γ = Γ} {l} {v} {u} p arg h ρ eq
+public-target-check {Γ = Γ} {l} {v} {u} p arg h ρ eq
   with runTCM (checkTypeF {{fl = tcFuel ρ}} Γ l levelType) ρ in el
 ... | Left _ = case eq of λ ()
 ... | Right t with runTCM (checkTypeF {{fl = tcFuel ρ}} Γ v (sortType (STyp l))) ρ in ev
@@ -155,11 +167,19 @@ public-target-input {Γ = Γ} {l} {v} {u} p arg h ρ eq
 ...     | Left _ = case eq of λ ()
 ...     | Right _ with eq
 ...       | refl =
-  let (n , c) , _ = V.check-input (tcFuel ρ) ρ p S.lev el
+  let (n , c) , _ = p (tcFuel ρ) ρ el
       w = sort-formed {s = STyp l} (n , t , c)
       _ , m = arg w (tcFuel ρ) ρ ev
       f = snd (here m) l refl (t , n , c)
   in C.check-at h f (tcFuel ρ) ρ eu
+
+@0 offer-set-input : Input Γ l → Offer Γ (TSort (STyp l)) a
+offer-set-input p = offer-set-check (simple-level p)
+
+@0 public-target-input : ∀ {Γ : Context α} {l v u} → Input Γ l →
+  Offer Γ v (sortType (STyp l)) → C.Covered Γ u → (ρ : TCEnv) → ∀ {d} →
+  runTCM (checkType Γ u (El (STyp l) v)) ρ ≡ Right d → Certified d
+public-target-input p = public-target-check (simple-level p)
 
 -- Existing clients can still supply whole-context evidence.
 @0 ordinary : S.Local Γ → S.Fragment v → Ordinary v → Plain v → Offer Γ v a
