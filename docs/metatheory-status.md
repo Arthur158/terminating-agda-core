@@ -468,7 +468,17 @@ The reversal audit checks a nested update that pushes the head twice. It rejects
 
 A Finite certificate supplies both preservation of the original term and a spine of known length. Given a seed of length j and an input of length k, Output.produce constructs a certificate for the application itself with length k + j. Each step adds a cell to the accumulator spine. The simulation transfers its final constructor evaluation back to the application, preserving the tail evidence. Output.produce-heads proves that the observed heads are the input heads in reverse order followed by the seed heads. This statement concerns terms and does not require the heads to be normal forms. Output.iterations preserves length for any number of repetitions from an empty seed.
 
-[ReorderedFoldAudit](../src/Agda/Core/Metatheory/ReorderedFoldAudit.agda) supplies the empty constructor proof and a checker for bit literals. Output.Search.recover traverses constructors and saturated calls to the same recognized fold. A nested example computes both arguments and a tail. Its four recovered heads are False, True, False, True. Placing a list in the head position or a bit in the seed position fails the search. Composition across distinct producer and consumer definitions and recovery through more expression forms remain open.
+[ReorderedFoldAudit](../src/Agda/Core/Metatheory/ReorderedFoldAudit.agda) supplies the empty constructor proof and a checker for bit literals. Output.Search.recover traverses constructors and saturated calls to the same recognized fold. A nested example computes both arguments and a tail. Its four recovered heads are False, True, False, True. Placing a list in the head position or a bit in the seed position fails the search. The transfer below extends this result to a distinct consumer. Recovery through more expression forms remains open.
+
+### Composition across list folds
+
+[FoldComposition](../src/Agda/Core/Metatheory/FoldComposition.agda) links two recognized definitions in one checked signature. Alignment compares the list type, the empty constructor and the open two-field template. Comparing the template once allows arbitrary computed tails. A compatible link also maps the producer’s head evidence to the consumer’s. Transfer preserves the expression, length and order of all heads. The link can forget evaluation evidence but cannot manufacture it.
+
+[FoldCompositionAudit](../src/Agda/Core/Metatheory/FoldCompositionAudit.agda) checks reverse, lengthAcc and last together. Reverse supplies typed heads. This suffices for lengthAcc. The direct link to last fails because that function can return a head. The failed link says nothing about whether a particular head terminates.
+
+[FoldLengthAudit](../src/Agda/Core/Metatheory/FoldLengthAudit.agda) proves that for every input with a certified spine of length k, lengthAcc zero (reverse nil xs) evaluates to the numeral k and the certified result equals that numeral. No intermediate literal encoding is required. The partial input search calls the ordinary checker on the heads. A computed head and a computed tail pass with length three. A list in head position fails.
+
+[FoldSelectionAudit](../src/Agda/Core/Metatheory/FoldSelectionAudit.agda) supplies the missing evidence by evaluating each observed head and checking its result. The concrete two-element test separates spine recovery and head validation, then transports the evidence along an exact head sequence equality. One unit of fuel is insufficient for the computed head. Sixteen suffice and the certified last value is one. This example does not give a general fuel bound or a theorem that all typed heads evaluate.
 
 ### Ordinary acceptance and result certification
 
@@ -815,6 +825,10 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `RecursivePreservationAudit.agda` | 254 | Graph induction for last, exact selection and nested finite results |
 | `TypedTreeReplay.agda` | 99 | Typed field recovery and replay of finite constructor trees |
 | `RecursiveInputAudit.agda` | 190 | Shared input replay and agreement with a reference function |
+| `FoldComposition.agda` | 151 | Compatibility and transfer between distinct list folds |
+| `FoldCompositionAudit.agda` | 110 | Three checked functions and head requirements |
+| `FoldLengthAudit.agda` | 148 | Exact length after reversal for finite inputs |
+| `FoldSelectionAudit.agda` | 163 | Head evaluation and selection after reversal |
 | `FoldUpdate.agda` | 134 | Constructor update typing and substitution stability |
 | `ListFoldPreservation.agda` | 624 | Fold recognition, preservation and evaluation simulation |
 | `ListFoldAudit.agda` | 329 | Update recognition and exact results for two natural-number folds |
