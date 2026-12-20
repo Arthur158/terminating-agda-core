@@ -80,6 +80,24 @@ rawNotValid = mkDef "not"
 sigValidBool :: RawSignature
 sigValidBool = MkRawSignature [rawNotValid] [rawBoolData] []
 
+-- Mirror NeutralCompletenessAudit. Both indices start with next, so the
+-- absurd branch needs injectivity before a conflict can be detected.
+sigNestedIndices :: Bool -> RawSignature
+sigNestedIndices secondReachable = MkRawSignature [getLevel] [nat, family] []
+  where
+    natTy = REl s0 (RData 0 [] [])
+    nat = mkData "N" s0 [] []
+      [mkCon "base" [] [], mkCon "next" [natTy] []]
+    next n = RDataCon 0 1 [n]
+    one = next (RDataCon 0 0 [])
+    secondIndex = if secondReachable then one else next one
+    family = mkData "D" s0 [] [natTy]
+      [mkCon "one" [rawLevelTy] [one], mkCon "other" [] [secondIndex]]
+    getLevel = mkDef "getLevel"
+      (REl s0 (rPi (REl s0 (RData 1 [] [one])) rawLevelTy))
+      (RFunctionDef (RLam (RCase 1 (RVar 0)
+        [RBBranch 0 (RVar 0), RBAbsurd 1] rawLevelTy)))
+
 -- Equality datatype: data _≡_ (A : Set 0) (x : A) : (y : A) → Set 0 where refl : x ≡ x
 rawEqData :: RawDataEntry
 rawEqData = mkData "Eq" s0
@@ -252,6 +270,8 @@ allTests :: [TestResult]
 allTests = introductionTests ++ neutralTests ++ [forgedNeutral] ++
   -- 1. Positive tests (Tier 1 + Tier 2)
   [ expectPassBoth "positive: Bool + not" sigValidBool
+  , expectPassBoth "positive: nested constructor match and conflict" (sigNestedIndices False)
+  , expectRejectTier1 "negative T1: reachable nested index marked absurd" (sigNestedIndices True)
   , expectPassBoth "positive: 0-field eta Unit record + etaUnit" (sigEtaUnit True)
 
   -- The expected type reduces to Level, but its unused binding is ill typed.

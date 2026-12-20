@@ -102,6 +102,7 @@ jobs:
             agda -i src src/Agda/Core/Metatheory/CrossFuelAudit.agda
             agda -i src src/Agda/Core/Metatheory/DependentCompletenessAudit.agda
             agda -i src src/Agda/Core/Metatheory/EliminationCompletenessAudit.agda
+            agda -i src src/Agda/Core/Metatheory/NeutralCompletenessAudit.agda
             agda -i src src/Agda/Core/Metatheory/ListFoldAudit.agda
             agda -i src src/Agda/Core/Metatheory/FoldCompositionAudit.agda
             agda -i src src/Agda/Core/Metatheory/FoldLengthAudit.agda
