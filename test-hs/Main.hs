@@ -98,6 +98,21 @@ sigNestedIndices secondReachable = MkRawSignature [getLevel] [nat, family] []
       (RFunctionDef (RLam (RCase 1 (RVar 0)
         [RBBranch 0 (RVar 0), RBAbsurd 1] rawLevelTy)))
 
+-- The branch computes wrap f at D f. Unification must substitute the
+-- actual index into both the argument and the dependent return type.
+sigRefinedField :: RawSignature
+sigRefinedField = MkRawSignature [copy] [nat, family] []
+  where
+    natTy = REl s0 (RData 0 [] [])
+    nat = mkData "N" s0 [] []
+      [mkCon "base" [] [], mkCon "next" [natTy] []]
+    one = RDataCon 0 1 [RDataCon 0 0 []]
+    box i = REl s0 (RData 1 [] [i])
+    family = mkData "D" s0 [] [natTy] [mkCon "wrap" [natTy] [RVar 0]]
+    copy = mkDef "copy" (REl s0 (rPi (box one) (box one)))
+      (RFunctionDef (RLam (RCase 1 (RVar 0)
+        [RBBranch 0 (RDataCon 1 0 [RVar 0])] (box (RVar 1)))))
+
 -- Equality datatype: data _≡_ (A : Set 0) (x : A) : (y : A) → Set 0 where refl : x ≡ x
 rawEqData :: RawDataEntry
 rawEqData = mkData "Eq" s0
@@ -272,6 +287,7 @@ allTests = introductionTests ++ neutralTests ++ [forgedNeutral] ++
   [ expectPassBoth "positive: Bool + not" sigValidBool
   , expectPassBoth "positive: nested constructor match and conflict" (sigNestedIndices False)
   , expectRejectTier1 "negative T1: reachable nested index marked absurd" (sigNestedIndices True)
+  , expectPassBoth "positive: refine a field in the body and motive" sigRefinedField
   , expectPassBoth "positive: 0-field eta Unit record + etaUnit" (sigEtaUnit True)
 
   -- The expected type reduces to Level, but its unused binding is ill typed.
