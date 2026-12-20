@@ -34,7 +34,8 @@ raw : RawSignature
 raw = MkRawSignature
     (entry "reverse" 0 ns (RDataCon 1 1 (RVar 1 ∷ RVar 3 ∷ [])) ∷
      entry "revInc" 1 ns
-       (RDataCon 1 1 (RDataCon 0 1 (RVar 1 ∷ []) ∷ RVar 3 ∷ [])) ∷ [])
+       (RDataCon 1 1 (RDataCon 0 1 (RVar 1 ∷ []) ∷ RVar 3 ∷ [])) ∷
+     entry "last" 2 nat (RVar 1) ∷ [])
     (MkRawDataEntry "N" set0 [] []
        (MkRawConEntry "z" [] [] ∷ MkRawConEntry "s" ((QOmega , nat) ∷ []) [] ∷ []) ∷
      MkRawDataEntry "List" set0 [] []
@@ -63,6 +64,9 @@ opaque
   @0 rev inc : NameIn defScope
   rev = ⟨ "reverse" ⟩ (Zero ⟨ IsZero refl ⟩)
   inc = ⟨ "revInc" ⟩ (Suc Zero ⟨ IsSuc (IsZero refl) ⟩)
+
+  @0 select-name : NameIn defScope
+  select-name = ⟨ "last" ⟩ (Suc (Suc Zero) ⟨ IsSuc (IsSuc (IsZero refl)) ⟩)
 
   @0 N L : NameData
   N = ⟨ "N" ⟩ (Zero ⟨ IsZero refl ⟩)
@@ -106,24 +110,11 @@ opaque
     U.Check.var U.Check.no-pars U.Check.check U.Check.fields U.Check.Evidence.compile
     LF.Checked.cell-layout LF.Checked.empty-layout LF.Checked.read-cell LF.Checked.read-empty
 
-  @0 forward : T.Compatible
-  forward = extract (maybe (Left "different input") Right T.check) tt
-
   @0 different : C.Automatic.output inc second ≡ Nothing
   different = refl
 
-  @0 types : T.A.A ≡ T.B.A
-  types = refl
-
   @0 next : Term ε → Term ε
   next m = TDataCon {d = N} (⟨ "s" ⟩ (Suc Zero ⟨ IsSucR (IsZeroR refl) ⟩)) (TSCons m TSNil)
-
-  @0 sound : ∀ {m} → T.A.E m → T.A.E (next m)
-  sound h = TyDataCon {d = N} {c = ⟨ "s" ⟩ (Suc Zero ⟨ IsSucR (IsZeroR refl) ⟩)}
-    {pars = TSNil} (TyCons h TyNil)
-
-  @0 step-law : ∀ n m → T.B.change n m ≡ P.pair (next m) n
-  step-law n m = refl
 
   @0 initial : SR.Preserved P.empty T.A.A
   initial =
@@ -138,17 +129,27 @@ opaque
     Erased refl ← synEqTerm m z
     Just (TyDataCon {d = N} {c = ⟨ "z" ⟩ (Zero ⟨ IsZeroR refl ⟩)} {pars = TSNil} TyNil)
 
-module @0 Updated = M.Map forward types next sound step-law
+opaque
+  unfolding ScopeThings RScope ScopeCheckThings SC.listToRScope sig rev inc N L
+    extScope subExtScope G.AllNameCon producer second M.verify
+    U.Check.var U.Check.no-pars U.Check.check U.Check.fields U.Check.Evidence.compile
+    LF.Checked.cell-layout LF.Checked.empty-layout LF.Checked.read-cell LF.Checked.read-empty
+
+  @0 dropped-increment : M.verify U.item ≡ Nothing
+  dropped-increment = refl
+
+  @0 inferred : B.Entry inc
+  inferred = extract (maybe (Left "mapping not derived") Right M.mapped) tt
 
 @0 registry : (g : NameIn defScope) → Maybe (B.Entry g)
-registry g = ifDec (decNamesIn g inc) (λ where {{refl}} → Just Updated.mapped) (B.only g)
+registry g = ifDec (decNamesIn g inc) (λ where {{refl}} → Just inferred) (B.only g)
 
 module @0 Mixed = B.Scan registry initial element
 module @0 Single = B.Scan B.only initial element
 
 opaque
   unfolding ScopeThings RScope ScopeCheckThings SC.listToRScope sig rev inc N L
-    extScope subExtScope G.AllNameCon producer second law next step-law z element forward types
+    extScope subExtScope G.AllNameCon producer second law next z element inferred M.verify
     U.Check.var U.Check.no-pars U.Check.check U.Check.fields U.Check.Evidence.compile
     LF.Checked.cell-layout LF.Checked.empty-layout LF.Checked.read-cell LF.Checked.read-empty
 

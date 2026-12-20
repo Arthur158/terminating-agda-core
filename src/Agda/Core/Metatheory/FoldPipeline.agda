@@ -8,6 +8,8 @@ open import Agda.Core.Checkers.ScopeCheck as SC
 open import Agda.Core.Checkers.Converter using (synEqTerm)
 open import Agda.Core.Metatheory.ErasureCorrectness using (EvCDataCon)
 import Agda.Core.Metatheory.CheckedReduction as SR
+import Agda.Core.Metatheory.FoldUpdate as U
+open import Agda.Core.Metatheory.DependentTransport using (same-type)
 import Agda.Core.Metatheory.FoldComposition as FC
 
 module Agda.Core.Metatheory.FoldPipeline (rs : RawSignature) where
@@ -121,6 +123,67 @@ module Checked {{@0 sig : Signature}} (fl : Fuel) (s : SC.Scoped.WfFullSignature
           let ts = P.Finite.items (Result.finite input)
           in finish acc ts (accumulate acc ts))
 
+      -- The candidate first field is only a hint. Rebuild the entire
+      -- constructor with the old accumulator in the tail position. Both
+      -- variables in the candidate are replaced with the input head,
+      -- so any dependence on the accumulator fails the exact comparison.
+      @0 candidate-fields : ∀ {@0 r} → TermS U.γ r → Maybe (Term U.γ)
+      candidate-fields (TSCons u (TSCons _ TSNil)) = Just u
+      candidate-fields _ = Nothing
+
+      @0 candidate : Term U.γ → Maybe (Term U.γ)
+      candidate (TDataCon _ us) = candidate-fields us
+      candidate _ = Nothing
+
+      @0 update : Term U.γ → Term ε → Term ε
+      update u m = U.apply u m m
+
+      @0 preserves : (r : C.Automatic.Result f) (u : Term U.γ) →
+        Maybe (∀ m → C.Scheme.E (C.Automatic.scheme f r) m →
+                     C.Scheme.E (C.Automatic.scheme f r) (update u m))
+      preserves (C.Automatic.typing-only H _) u = do
+        valid ← U.Check.check H H u (substType SNil H)
+        Just (λ m h → transport (λ a → CtxEmpty ⊢ update u m ∶ a)
+          (U.closed (U.env m m) H) (valid h h))
+      preserves (C.Automatic.evaluated H _) u = do
+        h ← U.Check.Evidence.compile H H (λ m → SR.Preserved m H)
+          SR.Preserved.original (Just (λ x → x)) u
+        Just (λ m v → h v v)
+
+      @0 operation : (r : C.Automatic.Result g) → Term U.γ
+      operation (C.Automatic.typing-only H a) =
+        C.Automatic.Parser.Result.operation g (C.Automatic.Weak.Certificate.parsed a)
+      operation (C.Automatic.evaluated H a) =
+        C.Automatic.Parser.Result.operation g (C.Automatic.Strong.Certificate.parsed a)
+
+      @0 meaning : (r : C.Automatic.Result g) → ∀ n m →
+        C.Scheme.change (C.Automatic.scheme g r) n m ≡ U.apply (operation r) n m
+      meaning (C.Automatic.typing-only H a) n m = refl
+      meaning (C.Automatic.evaluated H a) n m = refl
+
+      opaque
+        unfolding ScopeThings RScope
+        @0 verify : (u : Term U.γ) → Maybe (∀ n m → To.B.change n m ≡ P.pair (update u m) n)
+        verify u = do
+          let t = F.Side.template f p
+              c = F.Template.code t
+              h = U.apply u U.item U.item
+          Erased eq ← synEqTerm (operation q) (U.apply c U.seed h)
+          Just (λ n m → trans (meaning q n m)
+            (trans (cong (λ op → U.apply op n m) eq)
+            (trans (U.stable c (U.env n m) U.seed h)
+            (trans (cong (U.apply c n) (U.stable u (U.env n m) U.item U.item))
+              (F.Template.law t (update u m) n)))))
+
+      @0 mapped : Maybe (Entry g)
+      mapped = do
+        forward ← To.check
+        Erased types ← same-type To.A.A To.B.A
+        u ← candidate (operation q)
+        step ← verify u
+        h ← preserves p u
+        Just (Map.mapped forward types (update u) (λ {m} → h m) step)
+
       @0 register : Maybe (Entry g)
       register = do
         out ← C.Automatic.output g q
@@ -131,7 +194,7 @@ module Checked {{@0 sig : Signature}} (fl : Fuel) (s : SC.Scoped.WfFullSignature
     @0 discover : (g : NameIn defScope) → Maybe (Entry g)
     discover g = do
       q ← C.Automatic.infer g
-      Other.register g q
+      Other.mapped g q
 
     @0 only : (g : NameIn defScope) → Maybe (Entry g)
     only g = ifDec (decNamesIn g f) (λ where {{refl}} → Just local) Nothing

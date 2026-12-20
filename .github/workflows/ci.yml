@@ -102,6 +102,7 @@ jobs:
             agda -i src src/Agda/Core/Metatheory/FoldLengthAudit.agda
             agda -i src src/Agda/Core/Metatheory/FoldSelectionAudit.agda
             agda -i src src/Agda/Core/Metatheory/MixedFoldAudit.agda
+            agda -i src src/Agda/Core/Metatheory/MixedSelectionAudit.agda
             agda -i src src/Agda/Core/Metatheory/ReorderedFoldAudit.agda
             agda -i src src/Agda/Core/Metatheory/InlineCaseAudit.agda
             agda -i src src/Agda/Core/Metatheory/NestedCallAudit.agda
