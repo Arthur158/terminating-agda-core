@@ -93,3 +93,14 @@ run l a v = TApp (TApp (TApp poly-id l) a) v
   Argument Γ l levelType → Argument Γ a (sortType (STyp l)) → Checkable Γ v (El (STyp l) a) →
   Chain Γ (run l a v) (El (STyp l) a) 0
 call h p = finish-id (specialize-type h p)
+
+-- Specialize an arbitrary polymorphic function inside a body. The
+-- equality is the same one used when specializing identity itself.
+@0 specialize-body : ∀ {Γ : Context α} {l f a} →
+  Body Γ f (after-level l) 2 → Body Γ a (sortType (STyp l)) 0 →
+  Poly Γ (endo (El (STyp l) a)) 1 →
+  Body Γ (TApp f a) (endo (El (STyp l) a)) 1
+specialize-body {Γ = Γ} {l} {f} {a} h t p =
+  let e = sub-level (singScope Γ) l a
+  in transport (λ b → Body Γ (TApp f a) b 1) e
+    (app h t (transport (λ b → Poly Γ b 1) (sym e) p))

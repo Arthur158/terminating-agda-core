@@ -16,7 +16,7 @@ open import Agda.Core.Metatheory.TypeSchemes using (pi)
 open import Agda.Core.Metatheory.PolyFamilies
 open import Agda.Core.Metatheory.PolyImages
 open import Agda.Core.Metatheory.LevelFamilies using (covered; typed; index; kind; small)
-open import Agda.Core.Metatheory.DependentApplication using (Exact; check-exact; exact-ann)
+open import Agda.Core.Metatheory.DependentApplication using (Exact; check-exact; exact-ann; named; application)
 open import Agda.Core.Metatheory.IntroductionCoverage using (Checkable; lambda; cast)
 open import Agda.Core.Metatheory.ConversionConfluence using (renameTopType-refl)
 open import Agda.Core.Metatheory.IntrinsicUniverses using (level-type; Kind; sort-formed)
@@ -55,11 +55,41 @@ data Body : ∀ {@0 α} → Context α → Term α → Type α → Nat → Set w
   lam : ∀ {Γ : Context α} {x q a m n} {u : Term (α ▸ x)} {b} →
     Poly Γ a m → Body (Γ , x ∶ a) u b n → Body Γ (TLam x u) (pi q a b) (suc n)
 
+  -- Keep the exact substituted type. Its Poly witness supplies the
+  -- formation needed for the application and any enclosing binder.
+  app : ∀ {Γ : Context α} {x q a m n j u v} {b : Type (α ▸ x)} →
+    Body Γ u (pi q a b) (suc m) → Body Γ v a n →
+    Poly Γ (substTop (singScope Γ) v b) j →
+    Body Γ (TApp u v) (substTop (singScope Γ) v b) j
+
+open import Agda.Core.Metatheory.CoreSubjectReduction using (substType-weaken-drop)
+open import Agda.Core.Metatheory.CoreSyntaxAlgebra using (substType-id)
+
+-- In an open context, eliminating a nondependent binder is propositional.
+-- Transport the result evidence and the body across the same equality.
+@0 apply-body : ∀ {Γ : Context α} {x q a b m n j u v} →
+  Body Γ u (pi {x = x} q a (weakenType (subBindDrop subRefl) b)) (suc m) →
+  Body Γ v a n → Poly Γ b j → Body Γ (TApp u v) b j
+apply-body {Γ = Γ} {x} {b = b} {j = j} {u} {v} f t p =
+  let e = trans (substType-weaken-drop {x = x} (idSubst (singScope Γ)) v b)
+                (substType-id (singScope Γ) b)
+  in transport (λ a → Body Γ (TApp u v) a j) e
+    (app f t (transport (λ a → Poly Γ a j) (sym e) p))
+
 @0 shape : Body Γ u a n → Poly Γ a n
 shape (use p) = p
 shape (lam p r) = arr p (shape r)
+shape (app _ _ p) = p
 
 @0 intro : Body Γ u a n → Checkable Γ u a
+@0 synth : Body Γ u a n → Exact Γ u a
+
+synth (use {i = i} p) = named i (original p)
+synth (lam _ _) None ρ ()
+synth (lam _ _) (More {{fl}}) ρ ()
+synth (app f v p) = application (synth f) (intro v (original (shape v))) (λ _ → original p)
+
+intro (app f v p) = λ _ → check-exact (synth (app f v p))
 intro (use {i = i} p) = C.check-at (C.var i (original p))
 intro {Γ = Γ} (lam {x = x} {q} {a} {u = u} {b} p r) =
   let Δ = Γ , x ∶ a
@@ -149,9 +179,6 @@ step-chain {Γ = Γ} {x} {q} {u} {v} {a} {b = b} f arg (More {{fl}}) ρ eq
 next {v = v} f arg = step-chain f λ res fl ρ ee →
   let he , m = arg fl ρ ee in he , advance {v = v} res m
 
-open import Agda.Core.Metatheory.CoreSubjectReduction using (substType-weaken-drop)
-open import Agda.Core.Metatheory.CoreSyntaxAlgebra using (substType-id)
-
 -- In the final A → A step, keep the already established formation of A.
 -- No level recheck or substitution evidence for the value is needed.
 @0 finish-id : ∀ {Γ : Context α} {x q u v a} →
@@ -163,6 +190,19 @@ finish-id {Γ = Γ} {x} {q} {u} {v} {a} f arg =
   in transport (λ b → Chain Γ (TApp u v) b 0) e
     (step-chain {v = v} f λ where
       (more _ w _) fl ρ eq → arg w fl ρ eq , stop (transport (I.Formed Γ) (sym e) w))
+
+-- Pi arguments can never be interpreted as a level or a type
+-- parameter, including after weakening.
+@0 function-arg : ∀ {Γ : Context α} {x q a v} {b : Type (α ▸ x)} →
+  Checkable Γ v (pi q a b) → I.Formed Γ (pi q a b) → Argument Γ v (pi q a b)
+function-arg h w fl ρ eq = h w fl ρ eq , (λ cw → (λ ()) , (λ l ()))
+
+@0 pass-function : ∀ {Γ : Context α} {x y q r a u v n} {b : Type (α ▸ y)} {c : Type (α ▸ x)} →
+  Chain Γ u (pi q (pi r a b) c) (suc n) → Checkable Γ v (pi r a b) →
+  Chain Γ (TApp u v) (substTop (singScope Γ) v c) n
+pass-function f h = step-chain f λ where
+  res@(more _ w _) fl ρ eq →
+    let d , m = function-arg h w fl ρ eq in d , advance res m
 
 open import Agda.Core.Checkers.Converter using (convertType)
 open import Agda.Core.Metatheory.CheckerTransfer using (map-ok)
@@ -184,3 +224,8 @@ universe-arg {Γ = Γ} {l} g p (More {{fl}}) ρ eq
   in map-ok (runTCM (convertType Γ a a) ρ) (TyConv (TyType t)) eq λ cv _ e →
     transport Certified e (cast {t = TyType t} cv w h) ,
     type-image (λ cw → let d , j , r = m cw in sort-formed {s = STyp _} (j , d , r))
+
+-- Even in a context containing open type variables, a literal zero
+-- level needs no assumptions about the other entries.
+@0 zero-arg : Argument Γ TLZero levelType
+zero-arg fl ρ eq = C.check-at C.lzero level-type fl ρ eq , level (λ _ → I.zero-level)
