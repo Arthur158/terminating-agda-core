@@ -15,6 +15,7 @@ open import Agda.Core.Metatheory.DependentCompleteness using (Above)
 
 open import Agda.Core.Rules.Unification
 open import Agda.Core.Checkers.Unifier
+import Agda.Core.Metatheory.IndexCycle as Cycle
 import Agda.Core.Metatheory.EliminationCompleteness as E
 open import Agda.Core.Metatheory.IndexOutcome using (same-con; Outcome; matched; clashing; Clash; Conflict; conflict)
 open import Agda.Core.Metatheory.ConversionArguments using (same-name)
@@ -34,6 +35,11 @@ data Candidate {α : Scope Name} {y} (xp : y ∈ α) : Bool → Term α → Set 
     indexLt xp yp ≡ True → Candidate xp True (TVar (⟨ z ⟩ yp))
   later-right : ∀ {z} {yp : z ∈ α} → (_≡_ {A = NameIn α} (⟨ z ⟩ yp) (⟨ y ⟩ xp) → ⊥) →
     indexLt yp xp ≡ False → Candidate xp False (TVar (⟨ z ⟩ yp))
+
+private
+  @0 cycle-candidate : ∀ {α y side val} {xp : y ∈ α} → CycleProof (⟨ y ⟩ xp) val → Candidate xp side val
+  cycle-candidate (BasicCycle _ _) = con
+  cycle-candidate (SubCycle _ _ _) = con
 
 -- Project the actual worker result so the plan uses exactly the equations
 -- and trace produced by applyRSwapSeq, even for lifted dependent swaps.
@@ -58,6 +64,18 @@ data Plan : ∀ {α r β} → Context α → TelescopicEq α r → Context β �
   done : ∀ {α} {Γ : Context α} → Plan Γ (TelEq TSNil TSNil EmptyTel) Γ (idSubst (singScope Γ)) matched
   clash : ∀ {α r} {Γ : Context α} {e : TelescopicEq α r} →
     Clash Γ e → Plan Γ e Γ (idSubst (singScope Γ)) clashing
+  cycle-left : ∀ {α} {Γ : Context α} {x y q l u v t w} {xp : y ∈ α} {iv : IsCtxVar Γ xp}
+    {val : Term α} {r} {ls rs′ : TermS α r} {tel : Telescope (α ▸ x) r} →
+    ReducesTo Γ u (TVar (⟨ y ⟩ xp)) → ReducesTo Γ v val → ReducesTo Γ t w →
+    Just iv ≡ checkIsCtxVar Γ xp → CycleProof (⟨ y ⟩ xp) val →
+    Plan Γ (TelEq (x ↦ u ◂ ls) (x ↦ v ◂ rs′) (ExtendTel q x (El (STyp l) t) tel))
+      Γ (idSubst (singScope Γ)) clashing
+  cycle-right : ∀ {α} {Γ : Context α} {x y q l u v t w} {xp : y ∈ α} {iv : IsCtxVar Γ xp}
+    {val : Term α} {r} {ls rs′ : TermS α r} {tel : Telescope (α ▸ x) r} →
+    ReducesTo Γ u val → ReducesTo Γ v (TVar (⟨ y ⟩ xp)) → ReducesTo Γ t w →
+    Just iv ≡ checkIsCtxVar Γ xp → CycleProof (⟨ y ⟩ xp) val →
+    Plan Γ (TelEq (x ↦ u ◂ ls) (x ↦ v ◂ rs′) (ExtendTel q x (El (STyp l) t) tel))
+      Γ (idSubst (singScope Γ)) clashing
   delete-var : ∀ {o α β} {Γ : Context α} {Δ : Context β} {σ : α ⇒ β} {x q l u v t w y}
     {r} {ls rs′ : TermS α r} {tel : Telescope (α ▸ x) r} →
     ReducesTo Γ u (TVar y) → ReducesTo Γ v (TVar y) → ReducesTo Γ t w →
@@ -306,6 +324,58 @@ opaque
   run {rs = rs} (clash tree) =
     let n , h = conflict {rs = rs} tree
     in n , λ i j l k → let stop , eq = h i j l k in UnifyAbsurd stop , eq , failure
+  run {rs = rs} {Γ = Γ} {e}
+    (cycle-left {x = x} {y} {q} {l} {u} {v} {t} {w} {xp} {iv} {val}
+      {ls = ls} {rs′} {tel} a b z var cp) =
+    let n , h = pair (pair (reduce-ok {rs = rs} a) (reduce-ok {rs = rs} b)) (reduce-ok {rs = rs} z)
+        witness , proof = Cycle.complete cp
+    in More {{n}} , λ where
+      i (More {{j}}) m (FLeMore k) →
+        let ((p , ep) , (r , er)) , s , es = h i j (fLe-trans (fLe-step n) m) k
+        in go i j p r s witness proof ep er es
+    where
+    @0 attempt : ∀ i j (c : CycleProof (⟨ y ⟩ xp) val) → Just c ≡ findCycle (⟨ y ⟩ xp) val →
+      runTCM (trySolveVarL {{fl = j}} {e₀ = x} Γ xp val ls rs′
+        (ExtendTel q x (El (STyp l) w) tel) refl) (MkTCEnv rs i) ≡
+      Right (Just (UnifyAbsurd (UStop UStepsNil (UCycleL xp iv refl c))))
+    attempt i j c hit = found var (found hit refl)
+
+    @0 go : ∀ i j (p : ReducesTo Γ u (TVar (⟨ y ⟩ xp))) (r : ReducesTo Γ v val)
+      (s : ReducesTo Γ t w) (c : CycleProof (⟨ y ⟩ xp) val) →
+      Just c ≡ findCycle (⟨ y ⟩ xp) val →
+      (let ρ = MkTCEnv rs i) →
+      runTCM (reduceTo Γ u) ρ ≡ Right ((TVar (⟨ y ⟩ xp)) ⟨ p ⟩) →
+      runTCM (reduceTo Γ v) ρ ≡ Right (val ⟨ r ⟩) →
+      runTCM (reduceTo Γ t) ρ ≡ Right (w ⟨ s ⟩) →
+      Run rs Γ e Γ (idSubst (singScope Γ)) clashing i (More {{j}})
+    go i j p r s c hit ep er es rewrite ep | er | es
+      | dispatch-left {j = j} (cycle-candidate c) (attempt i j c hit) = _ , refl , failure
+  run {rs = rs} {Γ = Γ} {e}
+    (cycle-right {x = x} {y} {q} {l} {u} {v} {t} {w} {xp} {iv} {val}
+      {ls = ls} {rs′} {tel} a b z var cp) =
+    let n , h = pair (pair (reduce-ok {rs = rs} a) (reduce-ok {rs = rs} b)) (reduce-ok {rs = rs} z)
+        witness , proof = Cycle.complete cp
+    in More {{n}} , λ where
+      i (More {{j}}) m (FLeMore k) →
+        let ((p , ep) , (r , er)) , s , es = h i j (fLe-trans (fLe-step n) m) k
+        in go i j p r s witness proof ep er es
+    where
+    @0 attempt : ∀ i j (c : CycleProof (⟨ y ⟩ xp) val) → Just c ≡ findCycle (⟨ y ⟩ xp) val →
+      runTCM (trySolveVarR {{fl = j}} {e₀ = x} Γ val xp ls rs′
+        (ExtendTel q x (El (STyp l) w) tel) refl) (MkTCEnv rs i) ≡
+      Right (Just (UnifyAbsurd (UStop UStepsNil (UCycleR xp iv refl c))))
+    attempt i j c hit = found var (found hit refl)
+
+    @0 go : ∀ i j (p : ReducesTo Γ u val) (r : ReducesTo Γ v (TVar (⟨ y ⟩ xp)))
+      (s : ReducesTo Γ t w) (c : CycleProof (⟨ y ⟩ xp) val) →
+      Just c ≡ findCycle (⟨ y ⟩ xp) val →
+      (let ρ = MkTCEnv rs i) →
+      runTCM (reduceTo Γ u) ρ ≡ Right (val ⟨ p ⟩) →
+      runTCM (reduceTo Γ v) ρ ≡ Right ((TVar (⟨ y ⟩ xp)) ⟨ r ⟩) →
+      runTCM (reduceTo Γ t) ρ ≡ Right (w ⟨ s ⟩) →
+      Run rs Γ e Γ (idSubst (singScope Γ)) clashing i (More {{j}})
+    go i j p r s c hit ep er es rewrite ep | er | es
+      | dispatch-right {j = j} (cycle-candidate c) (attempt i j c hit) = _ , refl , failure
   run {rs = rs} {o = o} {Γ = Γ} {e} {Δ} {σ}
     (delete-var {u = u} {v} {t} {w = wh} {y} a b z rest) =
     let n , h = pair (pair (reduce-ok {rs = rs} a) (reduce-ok {rs = rs} b))
