@@ -8,7 +8,7 @@ open import Agda.Core.Rules.Conversion
 open import Agda.Core.Rules.Regular using (_⊢ʳ_∶_)
 open import Agda.Core.Rules.Intrinsic
 open import Agda.Core.Metatheory.IntrinsicLets using (Env; Stable)
-open import Agda.Core.Metatheory.IntrinsicSpines using (specialize-body; Ready; transport-spine)
+open import Agda.Core.Metatheory.IntrinsicSpines using (instantiate; specialize-body; Ready; transport-spine)
 open import Agda.Core.Metatheory.IntrinsicInversion using (Spine)
 open import Agda.Core.Metatheory.CoreSyntaxAlgebra
 open import Agda.Core.Metatheory.ParallelReduction using (composeSubst-extKeep-extSubst; extSubst-ext; lookupBranch-subst)
@@ -66,6 +66,22 @@ module Selected {@0 α} (Γ : Context α) {d : NameData} (c : NameDataCon d)
   @0 at-constructor : Type mempty
   at-constructor = caseReturnType CtxEmpty (TDataCon c us) (instConIx con (substTermS θ ps) us) motive
 
+  @0 result-type : actual ≡ at-constructor
+  result-type = trans (sym (branch-type rf θ us (branchReturnType Γ c con rf ps m)))
+          (trans (cong (substType (extSubst SNil us)) (subst-branchReturnType θ Γ CtxEmpty c con rf ri ps m))
+            (substType-branchReturnType-closed c rf (substTermS θ ps) us motive))
+
+  -- A proof about the open branch can be supplied before either the
+  -- outer environment or the constructor fields are known.
+  @0 execute : Env θ Γ CtxEmpty →
+    Spine CtxEmpty us (substTelescope θ (instConIndTel con ps)) →
+    ((σ : Subst (α ◂▸ dataFieldScope c) mempty) → Env σ (branchCtx Γ con ps) CtxEmpty →
+      SR.Preserved (substTerm σ b) (substType σ (branchReturnType Γ c con rf ps m))) →
+    SR.Preserved contractum at-constructor
+  execute env fields branch = transport (SR.Preserved contractum) result-type
+    (branch (extSubst θ us)
+      (instantiate {Γ = Γ} {σ = θ} {us = us} {tel = instConIndTel con ps} env fields))
+
   @0 specialize : Env θ Γ CtxEmpty →
     Spine CtxEmpty us (substTelescope θ (instConIndTel con ps)) →
     Stable (branchCtx Γ con ps) b (branchReturnType Γ c con rf ps m) →
@@ -73,16 +89,21 @@ module Selected {@0 α} (Γ : Context α) {d : NameData} (c : NameDataCon d)
   specialize env fields stable =
     let typed = specialize-body {Γ = Γ} {σ = θ} {us = us} {tel = instConIndTel con ps}
           {u = b} {a = branchReturnType Γ c con rf ps m} env fields stable
-        eq : actual ≡ at-constructor
-        eq = trans (sym (branch-type rf θ us (branchReturnType Γ c con rf ps m)))
-          (trans (cong (substType (extSubst SNil us)) (subst-branchReturnType θ Γ CtxEmpty c con rf ri ps m))
-            (substType-branchReturnType-closed c rf (substTermS θ ps) us motive))
-    in transport (λ a → CtxEmpty ⊢ⁱ contractum ∶ a) eq typed
+    in transport (λ a → CtxEmpty ⊢ⁱ contractum ∶ a) result-type typed
 
   @0 run : ∀ {v} → lookupBranch bs c ≡ Just (rf , b) →
     EvalC (substTerm θ u) (TDataCon c us) → EvalC contractum v → EvalC source v
   run {v} hit ev next = EvCCaseBranch ev (lookupBranch-subst θ bs c hit)
     (transport (λ t → EvalC t v) (sym (branch-image rf θ us b)) next)
+
+  -- The branch may take arbitrarily many evaluation steps. Its own
+  -- preservation proof supplies the value and the typing at the motive.
+  @0 resume : lookupBranch bs c ≡ Just (rf , b) →
+    EvalC (substTerm θ u) (TDataCon c us) →
+    CtxEmpty ⊢ at-constructor ≅ᵀ expected → CtxEmpty ⊢ʳ source ∶ expected →
+    SR.Preserved contractum at-constructor → SR.Preserved source expected
+  resume hit ev cv (src , wf) (SR.certified _ _ v next typed) =
+    SR.certified wf src v (run hit ev next) (TyConv typed cv)
 
   -- Evaluation alone does not identify the two motive instances.
   -- Require formation of the target independently of raw conversion.
@@ -92,14 +113,25 @@ module Selected {@0 α} (Γ : Context α) {d : NameData} (c : NameDataCon d)
     EvalC (substTerm θ u) (TDataCon c us) →
     CtxEmpty ⊢ at-constructor ≅ᵀ expected →
     CtxEmpty ⊢ʳ source ∶ expected → EvalC contractum contractum → SR.Preserved source expected
-  computed hit env fields stable ev cv (src , wf) whnf =
-    SR.certified wf src contractum (run hit ev whnf)
-      (TyConv (fst (specialize env fields stable)) cv)
+  computed hit env fields stable ev cv src whnf =
+    let typed = specialize env fields stable
+    in resume hit ev cv src (SR.certified (validity typed) (fst typed) contractum whnf (fst typed))
 
   @0 align : substTerm θ u ≡ TDataCon c us →
     substTermS θ ix ≡ instConIx con (substTermS θ ps) us → at-constructor ≡ expected
   align scr indices = sym (trans (subst-caseReturnType θ Γ CtxEmpty ri u ix m)
     (cong₂ (λ t js → caseReturnType CtxEmpty t js motive) scr indices))
+
+  @0 exact : lookupBranch bs c ≡ Just (rf , b) →
+    substTerm θ u ≡ TDataCon c us →
+    substTermS θ ix ≡ instConIx con (substTermS θ ps) us →
+    CtxEmpty ⊢ source ∶ expected →
+    SR.Preserved contractum at-constructor → SR.Preserved source expected
+  exact hit scr indices src branch =
+    let ev = transport (λ t → EvalC t (TDataCon c us)) (sym scr) EvCDataCon
+        SR.certified wf _ v next typed =
+          transport (SR.Preserved contractum) (align scr indices) branch
+    in SR.certified wf src v (run hit ev next) typed
 
   @0 preserve : lookupBranch bs c ≡ Just (rf , b) →
     Env θ Γ CtxEmpty → Spine CtxEmpty us (substTelescope θ (instConIndTel con ps)) →
@@ -108,10 +140,8 @@ module Selected {@0 α} (Γ : Context α) {d : NameData} (c : NameDataCon d)
     substTermS θ ix ≡ instConIx con (substTermS θ ps) us →
     CtxEmpty ⊢ source ∶ expected → EvalC contractum contractum → SR.Preserved source expected
   preserve hit env fields stable scr indices src whnf =
-    let v = transport (λ a → CtxEmpty ⊢ⁱ contractum ∶ a) (align scr indices)
-              (specialize env fields stable)
-        ev = transport (λ t → EvalC t (TDataCon c us)) (sym scr) EvCDataCon
-    in SR.certified (validity v) src contractum (run hit ev whnf) (fst v)
+    let typed = specialize env fields stable
+    in exact hit scr indices src (SR.certified (validity typed) (fst typed) contractum whnf (fst typed))
 
 -- For a visible constructor the caller proves field stability once.
 -- The telescope and the index equation then follow for every closing θ.
@@ -139,3 +169,16 @@ module Direct {@0 α} (Γ : Context α) {d : NameData} (c : NameDataCon d)
   close hit fields stable θ env = At.preserve θ hit env
     (transport-spine {Γ = Γ} {σ = θ} {us = args} {tel = instConIndTel con ps} env fields)
     stable refl (subst-instConIx θ con ps args)
+
+  @0 continue-with : lookupBranch bs c ≡ Just (rf , b) →
+    Ready Γ args (instConIndTel con ps) →
+    ((σ : Subst (α ◂▸ dataFieldScope c) mempty) → Env σ (branchCtx Γ con ps) CtxEmpty →
+      SR.Preserved (substTerm σ b) (substType σ (branchReturnType Γ c con rf ps m))) →
+    (θ : Subst α mempty) → Env θ Γ CtxEmpty →
+    CtxEmpty ⊢ At.source θ ∶ At.expected θ →
+    SR.Preserved (At.source θ) (At.expected θ)
+  continue-with hit fields branch θ env src =
+    At.exact θ hit refl (subst-instConIx θ con ps args) src
+      (At.execute θ env
+        (transport-spine {Γ = Γ} {σ = θ} {us = args} {tel = instConIndTel con ps} env fields)
+        branch)

@@ -49,6 +49,16 @@ module Checked {{@0 sig : Signature}} (fl : Fuel) (s : SC.Scoped.WfFullSignature
         (F.recover (SR.Preserved.subject-reduction kept ev)
           (F.at-data (evalC-reduces head) F.origin))
 
+    -- Reuse the branch's finite fields. Recover reachability again at
+    -- the enclosing type because its indices may differ syntactically.
+    @0 through : ∀ {t A ps ix u B qs js} →
+      (∀ {v} → EvalC t v → EvalC u v) →
+      (SR.Preserved t A → SR.Preserved u B) →
+      EvalC (unType B) (TData d qs js) →
+      Indexed t A ps ix → Indexed u B qs js
+    through run keep head (verified {n = n} kept _ ev kids _) =
+      connect (n , D.node (run ev) kids) (keep kept) head
+
     -- With a transparent finite tree there is no need to evaluate t
     -- again. Replay may still fail on an unsupported typing derivation.
     @0 replay : ∀ {t A ps ix} → D.Value (Just d) t → CtxEmpty ⊢ʳ t ∶ A →
