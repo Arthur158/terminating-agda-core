@@ -81,6 +81,7 @@ See the [progress tracker](progress.md) for estimates by research area and chang
 | [Structural substitution](#structural-substitution) | **Proved for supported derivations** | [StructuralSubstitution](../src/Agda/Core/Metatheory/StructuralSubstitution.agda) | Requires let-respecting intrinsic images, declaration evidence and supported hidden parameter derivations. |
 | Intrinsic substitution with local definitions | **Proved for equation-respecting stable bodies** | [IntrinsicLets](../src/Agda/Core/Metatheory/IntrinsicLets.agda) and [IntrinsicLetAudit](../src/Agda/Core/Metatheory/IntrinsicLetAudit.agda) | A local definition is inlined or retained with its substituted body. Computed aliases require a reduction to a stable head. |
 | Formation of checked and inferred types | **Proved** | [Regularity.agda](../src/Agda/Core/Metatheory/Regularity.agda) | Every successful public check or inference yields formation, for any fuel and environment. |
+| Recursive certification of public success | **Refuted** | [SortValidityAudit](../src/Agda/Core/Metatheory/SortValidityAudit.agda) | A closed annotation hides an untypable term in its universe level. |
 | Validity of raw typing | **Refuted** | [ConversionValidityAudit.agda](../src/Agda/Core/Metatheory/ConversionValidityAudit.agda) | Even a persistent, covered derivation in the empty context can fail formation. This refutes the conversion field of `ValidityHyp` independently. |
 | Substitution of regular judgments | **Proved with stability evidence** | [RegularSubstitution.agda](../src/Agda/Core/Metatheory/RegularSubstitution.agda) | Both typing and formation must survive substitution. |
 | Open-context type-constructor injectivity | Proved | [ConversionConfluence.agda](../src/Agda/Core/Metatheory/ConversionConfluence.agda) | Transport through dependent case motives remains conditional. |
@@ -255,7 +256,7 @@ The extracted workers now check data and record parameters, both parts of an exp
 
 [ReductionSubst](../src/Agda/Core/Metatheory/ReductionSubst.agda) now proves that reduction to a stable weak-head form commutes with any substitution satisfying the let law alone. The older typed statements follow as corollaries. For a type alias whose definition reduces to a stable head, `computed-alias` uses that simulation to construct a conversion when the alias is retained. The variable image supplies formation evidence. When the alias is inlined, the two types agree syntactically.
 
-[IntrinsicLetAudit](../src/Agda/Core/Metatheory/IntrinsicLetAudit.agda) demonstrates the distinction with `A = String`. Assigning `Char` to A satisfies the old image typing condition. It destroys the conversion from String to A and violates the new law. The audit checks both retaining and eliminating the aliases in `A = String, B = A`. The open example `apply-alias` checks substitution of any intrinsically typed string into an annotation using the older alias under a fresh binder. The negative example refutes preservation of the particular conversion under arbitrary typed images. It does not refute the earlier conditional substitution theorem. Deriving stability for arbitrary intrinsic typing trees, unrestricted subject reduction and recursive certification of every checker result remain open.
+[IntrinsicLetAudit](../src/Agda/Core/Metatheory/IntrinsicLetAudit.agda) demonstrates the distinction with `A = String`. Assigning `Char` to A satisfies the old image typing condition. It destroys the conversion from String to A and violates the new law. The audit checks both retaining and eliminating the aliases in `A = String, B = A`. The open example `apply-alias` checks substitution of any intrinsically typed string into an annotation using the older alias under a fresh binder. The negative example refutes preservation of the particular conversion under arbitrary typed images. It does not refute the earlier conditional substitution theorem. Deriving stability for arbitrary intrinsic typing trees and unrestricted subject reduction remain open.
 
 ### Recursive validity at every typing step
 
@@ -265,7 +266,15 @@ The extracted workers now check data and record parameters, both parts of an exp
 
 [BinderValidity](../src/Agda/Core/Metatheory/BinderValidity.agda) inverts function formation through casts and recovers the open codomain under its original binder. `hereditary` gives both the open family and the instantiated result at each application and let, and both endpoints at casts. This is specific to the instance in the derivation. Substitution for arbitrary typed images remains open.
 
-The [audit](../src/Agda/Core/Metatheory/RecursiveValidityAudit.agda) constructs a valid let, rejects an alternative proof of the same term beneath any number of casts, inverts a twice-cast Pi type, and derives local evidence from successful public level inference. The public bridges still require `Checks` or `Covered`. General public success alone gives result formation. Deriving all local obligations from the workers remains open.
+The [audit](../src/Agda/Core/Metatheory/RecursiveValidityAudit.agda) constructs a valid let, rejects an alternative proof of the same term beneath any number of casts, inverts a twice-cast Pi type, and derives local evidence from successful public level inference. The public bridges still require `Checks` or `Covered`. General public success alone gives result formation. Unrestricted recursive certification is false for the current public checker.
+
+### Unchecked sort levels in annotations
+
+[SortValidityAudit](../src/Agda/Core/Metatheory/SortValidityAudit.agda) uses a checked signature and the empty context. Set `l = let unused = result in 0` where `BranchAudit.untypable` rules out any typing for `result`. The type annotation `El (STyp l) TLevel` records `Set l` as the universe of `Level`. The public checker accepts zero with this annotation at the ordinary type `Level`. Public inference succeeds too, both at fuel 20.
+
+Conversion reduces the unused let away when comparing universe levels. A recursive certificate for the annotation would give a certified formation premise whose result type exposes `Set l`. Inversion then forces a typing for `result`. The contradiction survives arbitrary outer conversions and rules out every intrinsic typing of this annotated term. The weaker public result formation theorem and conditional certification results still hold.
+
+A repair must account for the levels in sort annotations before conversion can discard them. After a repair, replace the two positive acceptance witnesses with rejection checks and keep the intrinsic impossibility proof.
 
 ### Structural substitution
 
@@ -1075,6 +1084,7 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `LetCoverage.agda` | 127 | Bound type formation and let certificates |
 | `IntrinsicChecker.agda` | 136 | Check exact derivations, argument spines and branch bodies |
 | `IntrinsicDepth.agda` | 104 | Monotonicity and merging of certificate depths |
+| `SortValidityAudit.agda` | 53 | Closed public acceptance without intrinsic typing |
 | `RecursiveValidity.agda` | 301 | Local characterization and certified premise selection |
 | `BinderValidity.agda` | 77 | Hereditary validity of open and instantiated types |
 | `RecursiveValidityAudit.agda` | 84 | Cast depth, let contexts, Pi inversion and public inference |
