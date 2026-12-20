@@ -3,6 +3,7 @@
 -- Discover the closed fragment first, then assign indices and translate.
 -- Reserve each name before following its references, including self calls.
 import Agda.Builtin.Reflection as R
+open import Agda.Builtin.Bool using () renaming (true to btrue)
 open import Agda.Builtin.String using (primStringFromList; primStringToList)
 open import Agda.Core.Prelude
 open import Agda.Core.Name
@@ -102,6 +103,33 @@ private
   conRefs [] = []
   conRefs ((_ , t) ∷ ts) = collectTermRefs t ++ conRefs ts
 
+  mutual
+    mergeTerm : R.Term → R.Term → R.Term
+    mergeTerm R.unknown r = r
+    mergeTerm (R.var i as) (R.var _ bs) = R.var i (mergeArgs as bs)
+    mergeTerm (R.con c as) (R.con _ bs) = R.con c (mergeConArgs as bs)
+    mergeTerm (R.def f as) (R.def _ bs) = R.def f (mergeArgs as bs)
+    mergeTerm (R.lam v (R.abs x a)) (R.lam _ (R.abs _ b)) = R.lam v (R.abs x (mergeTerm a b))
+    mergeTerm (R.pi (R.arg info a) (R.abs x b)) (R.pi (R.arg _ a′) (R.abs _ b′)) =
+      R.pi (R.arg info (mergeTerm a a′)) (R.abs x (mergeTerm b b′))
+    mergeTerm t _ = t
+
+    mergeArgs : List (R.Arg R.Term) → List (R.Arg R.Term) → List (R.Arg R.Term)
+    mergeArgs (R.arg info a ∷ as) (R.arg _ b ∷ bs) = R.arg info (mergeTerm a b) ∷ mergeArgs as bs
+    mergeArgs as _ = as
+
+    mergeConArgs : List (R.Arg R.Term) → List (R.Arg R.Term) → List (R.Arg R.Term)
+    mergeConArgs (a@(R.arg (R.arg-info R.hidden (R.modality R.relevant R.quantity-0)) R.unknown) ∷ as) (_ ∷ bs) =
+      a ∷ mergeConArgs as bs
+    mergeConArgs (R.arg info a ∷ as) (R.arg _ b ∷ bs) =
+      R.arg info (mergeTerm a b) ∷ mergeConArgs as bs
+    mergeConArgs as _ = as
+
+  mergeClauses : List R.Clause → List R.Clause → List R.Clause
+  mergeClauses (R.clause tel ps a ∷ cs) (R.clause _ _ b ∷ ds) =
+    R.clause tel ps (mergeTerm a b) ∷ mergeClauses cs ds
+  mergeClauses cs _ = cs
+
   walk : Nat → State → List R.Name → R.TC State
   walk _ st [] = R.returnTC st
   walk zero _ (n ∷ _) = stop n "dependency traversal budget exhausted"
@@ -110,8 +138,12 @@ private
   ... | Nothing =
     let marked = (n , tt) ∷ visited
     in R.bindTC (R.getDefinition n) λ where
-      (R.function cs) → R.bindTC (R.getType n) λ t →
-        walk k (state marked (fn n t cs ∷ fs) ds rs) (collectTermRefs t ++ refs cs ++ rest)
+      (R.function cs) → R.bindTC (R.withReconstructed btrue (R.getDefinition n)) λ where
+        (R.function csRecon) →
+          let cs′ = mergeClauses cs csRecon
+          in R.bindTC (R.getType n) λ t →
+            walk k (state marked (fn n t cs′ ∷ fs) ds rs) (collectTermRefs t ++ refs cs′ ++ rest)
+        _ → stop n "inconsistent reconstructed function definition"
       (R.data-cons d R.quantity-ω) → walk k (state marked fs ds rs) (d ∷ rest)
       (R.data-type npars cs) → R.bindTC (R.getType n) λ t →
         case parameterTel npars t of λ where
