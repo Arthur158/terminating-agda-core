@@ -162,6 +162,40 @@ module QuoteWith (parameterCount : Nat → Nat)
   ... | Just i  = RRecCon i <$> reflectArgs env args
   ... | Nothing = Left ("MetaAgda.reflectTerm: unknown constructor " ++ primStringToList (R.primShowQName c))
 
+  checkVisibleRel : R.ArgInfo → Either String ⊤
+  checkVisibleRel (R.arg-info R.visible (R.modality R.relevant _)) = Right tt
+  checkVisibleRel (R.arg-info R.hidden _)                          = Left "MetaAgda.reflectTerm: expected visible level operand"
+  checkVisibleRel (R.arg-info R.instance′ _)                       = Left "MetaAgda.reflectTerm: unsupported instance argument"
+  checkVisibleRel (R.arg-info R.visible (R.modality R.irrelevant _)) = Left "MetaAgda.reflectTerm: unsupported irrelevant argument"
+
+  reflectUniversePrim : QuoteEnv → R.Name → List (R.Arg R.Term) → Either String RawTerm
+  reflectUniversePrim _ f args with R.primQNameEquality f (quote Level)
+  ... | True with args
+  ...   | [] = Right RLevel
+  ...   | _  = Left "MetaAgda.reflectTerm: Level applied to arguments"
+  reflectUniversePrim _ f args | False with R.primQNameEquality f (quote lzero)
+  ... | True with args
+  ...   | [] = Right RLZero
+  ...   | _  = Left "MetaAgda.reflectTerm: lzero applied to arguments"
+  reflectUniversePrim env f args | False | False with R.primQNameEquality f (quote lsuc)
+  ... | True with args
+  ...   | R.arg info a ∷ [] = do
+          _  ← checkVisibleRel info
+          ra ← reflectTerm env a
+          Right (RLSuc ra)
+  ...   | _ = Left "MetaAgda.reflectTerm: lsuc expects exactly one argument"
+  reflectUniversePrim env f args | False | False | False with R.primQNameEquality f (quote _⊔_)
+  ... | True with args
+  ...   | R.arg info1 a ∷ R.arg info2 b ∷ [] = do
+          _  ← checkVisibleRel info1
+          _  ← checkVisibleRel info2
+          ra ← reflectTerm env a
+          rb ← reflectTerm env b
+          Right (RLMax ra rb)
+  ...   | _ = Left "MetaAgda.reflectTerm: _⊔_ expects exactly two arguments"
+  reflectUniversePrim _ f _ | False | False | False | False =
+    Left ("MetaAgda.reflectTerm: unknown definition " ++ primStringToList (R.primShowQName f))
+
   reflectDefLookup : QuoteEnv → R.Name → List (R.Arg R.Term) → Maybe Nat → Either String RawTerm
   reflectDefLookup env _ args (Just dIdx) = do
     rargs ← reflectArgs env args
@@ -180,48 +214,13 @@ module QuoteWith (parameterCount : Nat → Nat)
             case rargs of λ where
               (scrut ∷ rest) → Right (foldRawApps (RProj rIdx (projectionInput scrut) fIdx) rest)
               []             → Left "MetaAgda.reflectTerm: unapplied record projection"
-  ...     | Nothing =
-            Left ("MetaAgda.reflectTerm: unknown definition " ++ primStringToList (R.primShowQName f))
-
-  checkVisibleRel : R.ArgInfo → Either String ⊤
-  checkVisibleRel (R.arg-info R.visible (R.modality R.relevant _)) = Right tt
-  checkVisibleRel (R.arg-info R.hidden _)                          = Left "MetaAgda.reflectTerm: expected visible level operand"
-  checkVisibleRel (R.arg-info R.instance′ _)                       = Left "MetaAgda.reflectTerm: unsupported instance argument"
-  checkVisibleRel (R.arg-info R.visible (R.modality R.irrelevant _)) = Left "MetaAgda.reflectTerm: unsupported irrelevant argument"
-
-  reflectDefOrPrim : QuoteEnv → R.Name → List (R.Arg R.Term) → Either String RawTerm
-  reflectDefOrPrim env f args with R.primQNameEquality f (quote Level)
-  ... | True with args
-  ...   | [] = Right RLevel
-  ...   | _  = Left "MetaAgda.reflectTerm: Level applied to arguments"
-  reflectDefOrPrim env f args | False with R.primQNameEquality f (quote lzero)
-  ... | True with args
-  ...   | [] = Right RLZero
-  ...   | _  = Left "MetaAgda.reflectTerm: lzero applied to arguments"
-  reflectDefOrPrim env f args | False | False with R.primQNameEquality f (quote lsuc)
-  ... | True with args
-  ...   | R.arg info a ∷ [] = do
-          _  ← checkVisibleRel info
-          ra ← reflectTerm env a
-          Right (RLSuc ra)
-  ...   | _ = Left "MetaAgda.reflectTerm: lsuc expects exactly one argument"
-  reflectDefOrPrim env f args | False | False | False with R.primQNameEquality f (quote _⊔_)
-  ... | True with args
-  ...   | R.arg info1 a ∷ R.arg info2 b ∷ [] = do
-          _  ← checkVisibleRel info1
-          _  ← checkVisibleRel info2
-          ra ← reflectTerm env a
-          rb ← reflectTerm env b
-          Right (RLMax ra rb)
-  ...   | _ = Left "MetaAgda.reflectTerm: _⊔_ expects exactly two arguments"
-  reflectDefOrPrim env f args | False | False | False | False =
-    reflectDefLookup env f args (lookupQName f (qeDefs env))
+  ...     | Nothing = reflectUniversePrim env f args
 
   reflectTerm env (R.var x args) = do
     rargs ← reflectArgs env args
     Right (foldRawApps (RVar x) rargs)
   reflectTerm env (R.con c args) = reflectConLookup env c args (lookupQName c (qeCons env))
-  reflectTerm env (R.def f args) = reflectDefOrPrim env f args
+  reflectTerm env (R.def f args) = reflectDefLookup env f args (lookupQName f (qeDefs env))
   reflectTerm env (R.lam v (R.abs _ body)) = do
     _ ← checkVis v
     RLam <$> reflectTerm env body

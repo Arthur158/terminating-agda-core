@@ -385,6 +385,7 @@ pos24-universe-roundtrip =
   unquoteWithVis-universe-roundtrip (λ _ → 0) (λ d → splitData d 0)
     (MkQuoteEnv [] [] [] [] []) (MkUnquoteEnv [] [] []) emptyVisEnv
     {ctx = vAtom ∷ []} {vt = vPi hid vAtom vAtom}
+    primsUnshadowed-empty
     (utLam (utTyp (utMax (utSuc (utVar refl)) (utVar refl))))
 
 pos25-unquoteRawTerm-level :
@@ -398,7 +399,7 @@ pos25-unquoteRawTerm-level :
 pos25-unquoteRawTerm-level =
   unquoteRawTerm-level-roundtrip (λ _ → 0) (λ d → splitData d 0)
     (MkQuoteEnv [] [] [] [] []) (MkUnquoteEnv [] [] [])
-    {n = 1} (uMax (uSuc (uVar iz)) (uSuc uZero))
+    {n = 1} primsUnshadowed-empty (uMax (uSuc (uVar iz)) (uSuc uZero))
 
 pos26-pair-sort-inst :
   instantiateDataSort (rbLevel ∷ rbLevel ∷ [])

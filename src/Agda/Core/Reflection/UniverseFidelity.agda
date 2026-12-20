@@ -194,40 +194,87 @@ data UniverseTerm (ctx : List VisType) : VisType → RawTerm → Set where
   utLam   : ∀ {v dom cod b} → UniverseTerm (dom ∷ ctx) cod b
           → UniverseTerm ctx (vPi v dom cod) (RLam b)
 
+-- Non-shadowing condition: universe primitives are not registered as user
+-- declarations in `qEnv` (automatically satisfied by `Discover.walk`).
+NotInEnv : R.Name → QuoteEnv → Set
+NotInEnv n qEnv =
+  lookupQName n (qeDefs qEnv) ≡ Nothing
+  × (lookupQName n (qeDatas qEnv) ≡ Nothing
+  × (lookupQName n (qeRecs qEnv) ≡ Nothing
+  × lookupQName n (qeProjs qEnv) ≡ Nothing))
+
+record PrimsUnshadowed (qEnv : QuoteEnv) : Set where
+  constructor primsUnshadowed
+  field
+    noLevel : NotInEnv (quote Level) qEnv
+    noLZero : NotInEnv (quote lzero) qEnv
+    noLSuc  : NotInEnv (quote lsuc)  qEnv
+    noLMax  : NotInEnv (quote _⊔_)   qEnv
+open PrimsUnshadowed public
+
+primsUnshadowed-empty : PrimsUnshadowed (MkQuoteEnv [] [] [] [] [])
+primsUnshadowed-empty = primsUnshadowed
+  (refl , refl , refl , refl)
+  (refl , refl , refl , refl)
+  (refl , refl , refl , refl)
+  (refl , refl , refl , refl)
+
 private
   qCheckVis-toRVis : ∀ pc app v → QuoteWith.checkVis pc app (toRVis v) ≡ Right tt
   qCheckVis-toRVis _ _ vis = refl
   qCheckVis-toRVis _ _ hid = refl
 
+  reflectDef-notInEnv :
+    ∀ pc app qEnv n args →
+    NotInEnv n qEnv →
+    QuoteWith.reflectTerm pc app qEnv (R.def n args)
+      ≡ QuoteWith.reflectUniversePrim pc app qEnv n args
+  reflectDef-notInEnv pc app qEnv n args (eDef , eData , eRec , eProj)
+    rewrite eDef = go eData eRec eProj
+    where
+      go : lookupQName n (qeDatas qEnv) ≡ Nothing
+         → lookupQName n (qeRecs qEnv) ≡ Nothing
+         → lookupQName n (qeProjs qEnv) ≡ Nothing
+         → QuoteWith.reflectDefLookup pc app qEnv n args Nothing
+           ≡ QuoteWith.reflectUniversePrim pc app qEnv n args
+      go eD eR eP with lookupQName n (qeDatas qEnv)
+      go refl eR eP | Nothing with lookupQName n (qeRecs qEnv)
+      go refl refl eP | Nothing | Nothing with lookupQName n (qeProjs qEnv)
+      go refl refl refl | Nothing | Nothing | Nothing = refl
+
 unquoteWithVis-universe-roundtrip :
   ∀ pc app qEnv uEnv vEnv {ctx vt t} →
+  PrimsUnshadowed qEnv →
   UniverseTerm ctx vt t →
   Σ[ r ∈ R.Term ]
     (Rebuild.unquoteWithVis pc uEnv vEnv ctx vt t ≡ Right r
      × QuoteWith.reflectTerm pc app qEnv r ≡ Right t)
-unquoteWithVis-universe-roundtrip _ _ _ _ _ {ctx = ctx} (utVar {i = i} eq)
+unquoteWithVis-universe-roundtrip _ _ _ _ _ {ctx = ctx} _ (utVar {i = i} eq)
   with nthMaybe i ctx
-unquoteWithVis-universe-roundtrip _ _ _ _ _ (utVar {i = i} refl) | Just _ =
+unquoteWithVis-universe-roundtrip _ _ _ _ _ _ (utVar {i = i} refl) | Just _ =
   R.var i [] , (refl , refl)
-unquoteWithVis-universe-roundtrip _ _ _ _ _ utLevel =
-  R.def (quote Level) [] , (refl , refl)
-unquoteWithVis-universe-roundtrip _ _ _ _ _ utZero =
-  R.def (quote lzero) [] , (refl , refl)
-unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv (utSuc sl) =
-  let (rl , eqL , refL) = unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv sl
+unquoteWithVis-universe-roundtrip pc app qEnv _ _ pu utLevel =
+  R.def (quote Level) [] , (refl , reflectDef-notInEnv pc app qEnv (quote Level) [] (noLevel pu))
+unquoteWithVis-universe-roundtrip pc app qEnv _ _ pu utZero =
+  R.def (quote lzero) [] , (refl , reflectDef-notInEnv pc app qEnv (quote lzero) [] (noLZero pu))
+unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv pu (utSuc sl) =
+  let (rl , eqL , refL) = unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv pu sl
   in R.def (quote lsuc) (visArg vis rl ∷ [])
    , (cong (_<$>_ {{iFunctorEither}} (λ x → R.def (quote lsuc) (visArg vis x ∷ []))) eqL
-     , buildRef rl refL)
+     , trans (reflectDef-notInEnv pc app qEnv (quote lsuc) (visArg vis rl ∷ []) (noLSuc pu))
+             (buildRef rl refL))
   where
     buildRef : ∀ rl → QuoteWith.reflectTerm pc app qEnv rl ≡ Right _
-             → QuoteWith.reflectTerm pc app qEnv (R.def (quote lsuc) (visArg vis rl ∷ [])) ≡ Right (RLSuc _)
+             → QuoteWith.reflectUniversePrim pc app qEnv (quote lsuc) (visArg vis rl ∷ []) ≡ Right (RLSuc _)
     buildRef rl refL with QuoteWith.reflectTerm pc app qEnv rl
     buildRef _ refl | Right _ = refl
-unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv {ctx = ctx} {vt = vt} (utMax {a = a} {b = b} sa sb) =
-  let (ra , eqA , refA) = unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv sa
-      (rb , eqB , refB) = unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv sb
+unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv {ctx = ctx} {vt = vt} pu (utMax {a = a} {b = b} sa sb) =
+  let (ra , eqA , refA) = unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv pu sa
+      (rb , eqB , refB) = unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv pu sb
   in R.def (quote _⊔_) (visArg vis ra ∷ visArg vis rb ∷ [])
-   , (buildEq ra rb eqA eqB , buildRef ra rb refA refB)
+   , (buildEq ra rb eqA eqB
+     , trans (reflectDef-notInEnv pc app qEnv (quote _⊔_) (visArg vis ra ∷ visArg vis rb ∷ []) (noLMax pu))
+             (buildRef ra rb refA refB))
   where
     buildEq : ∀ ra rb → Rebuild.unquoteWithVis pc uEnv vEnv ctx vAtom a ≡ Right ra
             → Rebuild.unquoteWithVis pc uEnv vEnv ctx vAtom b ≡ Right rb
@@ -239,57 +286,57 @@ unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv {ctx = ctx} {vt = vt} (u
 
     buildRef : ∀ ra rb → QuoteWith.reflectTerm pc app qEnv ra ≡ Right a
              → QuoteWith.reflectTerm pc app qEnv rb ≡ Right b
-             → QuoteWith.reflectTerm pc app qEnv (R.def (quote _⊔_) (visArg vis ra ∷ visArg vis rb ∷ []))
+             → QuoteWith.reflectUniversePrim pc app qEnv (quote _⊔_) (visArg vis ra ∷ visArg vis rb ∷ [])
                ≡ Right (RLMax a b)
     buildRef ra rb refA refB with QuoteWith.reflectTerm pc app qEnv ra
     buildRef _ rb refl refB | Right _ with QuoteWith.reflectTerm pc app qEnv rb
     buildRef _ _ refl refl | Right _ | Right _ = refl
-unquoteWithVis-universe-roundtrip _ _ _ _ _ (utTyp utZero) =
+unquoteWithVis-universe-roundtrip _ _ _ _ _ _ (utTyp utZero) =
   R.agda-sort (R.lit zero) , (refl , refl)
-unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv (utTyp sl@(utVar _)) =
-  let (rl , eqL , refL) = unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv sl
+unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv pu (utTyp sl@(utVar _)) =
+  let (rl , eqL , refL) = unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv pu sl
   in R.agda-sort (R.set rl)
    , (cong (_<$>_ {{iFunctorEither}} (λ x → R.agda-sort (R.set x))) eqL
      , cong (λ m → _<$>_ {{iFunctorEither}} RSort (_<$>_ {{iFunctorEither}} RSTyp m)) refL)
-unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv (utTyp sl@(utSuc _)) =
-  let (rl , eqL , refL) = unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv sl
+unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv pu (utTyp sl@(utSuc _)) =
+  let (rl , eqL , refL) = unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv pu sl
   in R.agda-sort (R.set rl)
    , (cong (_<$>_ {{iFunctorEither}} (λ x → R.agda-sort (R.set x))) eqL
      , cong (λ m → _<$>_ {{iFunctorEither}} RSort (_<$>_ {{iFunctorEither}} RSTyp m)) refL)
-unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv (utTyp sl@(utMax _ _)) =
-  let (rl , eqL , refL) = unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv sl
+unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv pu (utTyp sl@(utMax _ _)) =
+  let (rl , eqL , refL) = unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv pu sl
   in R.agda-sort (R.set rl)
    , (cong (_<$>_ {{iFunctorEither}} (λ x → R.agda-sort (R.set x))) eqL
      , cong (λ m → _<$>_ {{iFunctorEither}} RSort (_<$>_ {{iFunctorEither}} RSTyp m)) refL)
-unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv (utTyp sl@utLevel) =
-  let (rl , eqL , refL) = unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv sl
+unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv pu (utTyp sl@utLevel) =
+  let (rl , eqL , refL) = unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv pu sl
   in R.agda-sort (R.set rl)
    , (cong (_<$>_ {{iFunctorEither}} (λ x → R.agda-sort (R.set x))) eqL
      , cong (λ m → _<$>_ {{iFunctorEither}} RSort (_<$>_ {{iFunctorEither}} RSTyp m)) refL)
-unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv (utTyp sl@(utTyp _)) =
-  let (rl , eqL , refL) = unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv sl
+unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv pu (utTyp sl@(utTyp _)) =
+  let (rl , eqL , refL) = unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv pu sl
   in R.agda-sort (R.set rl)
    , (cong (_<$>_ {{iFunctorEither}} (λ x → R.agda-sort (R.set x))) eqL
      , cong (λ m → _<$>_ {{iFunctorEither}} RSort (_<$>_ {{iFunctorEither}} RSTyp m)) refL)
-unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv (utTyp sl@(utProp _)) =
-  let (rl , eqL , refL) = unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv sl
+unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv pu (utTyp sl@(utProp _)) =
+  let (rl , eqL , refL) = unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv pu sl
   in R.agda-sort (R.set rl)
    , (cong (_<$>_ {{iFunctorEither}} (λ x → R.agda-sort (R.set x))) eqL
      , cong (λ m → _<$>_ {{iFunctorEither}} RSort (_<$>_ {{iFunctorEither}} RSTyp m)) refL)
-unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv (utTyp sl@(utInf _)) =
-  let (rl , eqL , refL) = unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv sl
+unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv pu (utTyp sl@(utInf _)) =
+  let (rl , eqL , refL) = unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv pu sl
   in R.agda-sort (R.set rl)
    , (cong (_<$>_ {{iFunctorEither}} (λ x → R.agda-sort (R.set x))) eqL
      , cong (λ m → _<$>_ {{iFunctorEither}} RSort (_<$>_ {{iFunctorEither}} RSTyp m)) refL)
-unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv (utProp sl) =
-  let (rl , eqL , refL) = unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv sl
+unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv pu (utProp sl) =
+  let (rl , eqL , refL) = unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv pu sl
   in R.agda-sort (R.prop rl)
    , (cong (_<$>_ {{iFunctorEither}} (λ x → R.agda-sort (R.prop x))) eqL
      , cong (λ m → _<$>_ {{iFunctorEither}} RSort (_<$>_ {{iFunctorEither}} RSProp m)) refL)
-unquoteWithVis-universe-roundtrip _ _ _ _ _ (utInf k) =
+unquoteWithVis-universe-roundtrip _ _ _ _ _ _ (utInf k) =
   R.agda-sort (R.inf k) , (refl , refl)
-unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv (utLam {v = v} sb) =
-  let (rb , eqB , refB) = unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv sb
+unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv pu (utLam {v = v} sb) =
+  let (rb , eqB , refB) = unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv pu sb
   in R.lam (toRVis v) (R.abs (primStringFromList "x") rb)
    , (cong (_<$>_ {{iFunctorEither}} (λ b → R.lam (toRVis v) (R.abs (primStringFromList "x") b))) eqB
      , buildRef rb refB)
@@ -302,27 +349,33 @@ unquoteWithVis-universe-roundtrip pc app qEnv uEnv vEnv (utLam {v = v} sb) =
 
 -- `unquoteRawTerm` round-trip for arbitrary `ULevel` expressions.
 unquoteRawTerm-level-roundtrip :
-  ∀ pc app qEnv uEnv {n} (l : ULevel n) →
+  ∀ pc app qEnv uEnv {n} →
+  PrimsUnshadowed qEnv →
+  (l : ULevel n) →
   Σ[ r ∈ R.Term ]
     (unquoteRawTerm uEnv (levelToRaw l) ≡ Right r
      × QuoteWith.reflectTerm pc app qEnv r ≡ Right (levelToRaw l))
-unquoteRawTerm-level-roundtrip _ _ _ _ (uVar i) = R.var (ixToNat i) [] , (refl , refl)
-unquoteRawTerm-level-roundtrip _ _ _ _ uZero = R.def (quote lzero) [] , (refl , refl)
-unquoteRawTerm-level-roundtrip pc app qEnv uEnv (uSuc l) =
-  let (rl , eqL , refL) = unquoteRawTerm-level-roundtrip pc app qEnv uEnv l
+unquoteRawTerm-level-roundtrip _ _ _ _ _ (uVar i) = R.var (ixToNat i) [] , (refl , refl)
+unquoteRawTerm-level-roundtrip pc app qEnv _ pu uZero =
+  R.def (quote lzero) [] , (refl , reflectDef-notInEnv pc app qEnv (quote lzero) [] (noLZero pu))
+unquoteRawTerm-level-roundtrip pc app qEnv uEnv pu (uSuc l) =
+  let (rl , eqL , refL) = unquoteRawTerm-level-roundtrip pc app qEnv uEnv pu l
   in R.def (quote lsuc) (vArg rl ∷ [])
    , (cong (_<$>_ {{iFunctorEither}} (λ x → R.def (quote lsuc) (vArg x ∷ []))) eqL
-     , buildRef rl refL)
+     , trans (reflectDef-notInEnv pc app qEnv (quote lsuc) (vArg rl ∷ []) (noLSuc pu))
+             (buildRef rl refL))
   where
     buildRef : ∀ rl → QuoteWith.reflectTerm pc app qEnv rl ≡ Right (levelToRaw l)
-             → QuoteWith.reflectTerm pc app qEnv (R.def (quote lsuc) (vArg rl ∷ [])) ≡ Right (RLSuc (levelToRaw l))
+             → QuoteWith.reflectUniversePrim pc app qEnv (quote lsuc) (vArg rl ∷ []) ≡ Right (RLSuc (levelToRaw l))
     buildRef rl refL with QuoteWith.reflectTerm pc app qEnv rl
     buildRef _ refl | Right _ = refl
-unquoteRawTerm-level-roundtrip pc app qEnv uEnv (uMax a b) =
-  let (ra , eqA , refA) = unquoteRawTerm-level-roundtrip pc app qEnv uEnv a
-      (rb , eqB , refB) = unquoteRawTerm-level-roundtrip pc app qEnv uEnv b
+unquoteRawTerm-level-roundtrip pc app qEnv uEnv pu (uMax a b) =
+  let (ra , eqA , refA) = unquoteRawTerm-level-roundtrip pc app qEnv uEnv pu a
+      (rb , eqB , refB) = unquoteRawTerm-level-roundtrip pc app qEnv uEnv pu b
   in R.def (quote _⊔_) (vArg ra ∷ vArg rb ∷ [])
-   , (buildEq ra rb eqA eqB , buildRef ra rb refA refB)
+   , (buildEq ra rb eqA eqB
+     , trans (reflectDef-notInEnv pc app qEnv (quote _⊔_) (vArg ra ∷ vArg rb ∷ []) (noLMax pu))
+             (buildRef ra rb refA refB))
   where
     buildEq : ∀ ra rb → unquoteRawTerm uEnv (levelToRaw a) ≡ Right ra
             → unquoteRawTerm uEnv (levelToRaw b) ≡ Right rb
@@ -334,7 +387,7 @@ unquoteRawTerm-level-roundtrip pc app qEnv uEnv (uMax a b) =
 
     buildRef : ∀ ra rb → QuoteWith.reflectTerm pc app qEnv ra ≡ Right (levelToRaw a)
              → QuoteWith.reflectTerm pc app qEnv rb ≡ Right (levelToRaw b)
-             → QuoteWith.reflectTerm pc app qEnv (R.def (quote _⊔_) (vArg ra ∷ vArg rb ∷ []))
+             → QuoteWith.reflectUniversePrim pc app qEnv (quote _⊔_) (vArg ra ∷ vArg rb ∷ [])
                ≡ Right (RLMax (levelToRaw a) (levelToRaw b))
     buildRef ra rb refA refB with QuoteWith.reflectTerm pc app qEnv ra
     buildRef _ rb refl refB | Right _ with QuoteWith.reflectTerm pc app qEnv rb
