@@ -469,7 +469,22 @@ A level argument may occur in a later type under additional binders. [PolyMobili
 
 [PolyMovingComplete](../src/Agda/Core/Metatheory/PolyMovingComplete.agda) proves that a let whose binding and body have mobile inference witnesses preserves recognition when its substituted type is in `Poly`. Applications extend the proof for codes, ready bodies and other recognized arguments while their substituted types remain in that family. If the result is a level, `returned-complete` recovers the original inference result at every fuel for an enclosing tracked function taking a level.
 
-For `k = (let f = id in f) 0 Level 0`, the audit checks that `id (suc k) (Set k) Level` retains `Set k` as its inferred type. Separate examples exercise rebinding, an extra arrow exposed by substitution, a higher-rank let argument and exhausted fuel. This does not establish weakening for arbitrary checker output. Intermediate result types still need formation evidence and the automatic route uses syntactic family recognition.
+For `k = (let f = id in f) 0 Level 0`, the audit checks that `id (suc k) (Set k) Level` retains `Set k` as its inferred type. Separate examples exercise rebinding, an extra arrow exposed by substitution, a higher-rank let argument and exhausted fuel. This does not establish weakening for arbitrary checker output. Intermediate result types need formation evidence. The following construction supplies it for computed level substitutions.
+
+### Computed levels in intermediate function types
+
+Consider a level computation `k = let t = 0 in t` and the partially applied identity
+
+```text
+f = let l = k in id l
+f : (A : Set k) → A → A
+```
+
+The level expression grammar excludes lets, so recognizing the displayed type directly fails. The type before substitution uses a variable and belongs to the grammar. [PolyResidual](../src/Agda/Core/Metatheory/PolyResidual.agda) defines `Stable Γ B n` as evidence that after any weakening of Γ the weakened B is formed and supports the remaining n declared arguments. The proof weakens each entry of the substitution environment, instantiates the original family and transports the result along commutation of weakening with substitution. For a let, the image of the bound term extends the identity environment. For an application, `apply-stable` advances the remaining telescope under every weakening.
+
+[PolyRecognition](../src/Agda/Core/Metatheory/PolyRecognition.agda) first attempts to count arrows after substitution, retaining any extra arrows it discovers. If that fails for a computed level with the required typing evidence, `close-result` uses the family in the let context. [tracks-residual](../src/Agda/Core/Metatheory/PolyRecognitionComplete.agda) preserves the exact substituted type and the source argument count in this case.
+
+[PolyResidualAudit](../src/Agda/Core/Metatheory/PolyResidualAudit.agda) checks the syntax miss, the exact intermediate type, weakening evidence for the let and direct application, and inference and checking of `f Level 0`. Inference retains `El (STyp k) TLevel`. Checking at `levelType` succeeds by conversion. The audit distinguishes exhausted fuel and an invalid value from missing recognition. Automatic recovery still needs a recognized source family and suitable evidence for the argument. Chaining arbitrary computed intermediate types remains open.
 
 ### Universe levels in explicit annotations
 
@@ -1324,15 +1339,17 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `PolyHigherRank.agda` | 52 | Specialization of a polymorphic function argument |
 | `PolyAuditSupport.agda` | 35 | Shared witnesses for concrete successful runs |
 | `PolyApplyAudit.agda` | 107 | Application, composition and higher-rank regression checks |
-| `PolyMovingComplete.agda` | 98 | Recognition of returned functions used in level arguments |
-| `PolyMobility.agda` | 89 | Certified polymorphic typing under weakening |
-| `PolyLevels.agda` | 163 | Exact let inference, checking and nested levels |
+| `PolyResidual.agda` | 74 | Remaining argument and formation evidence under weakening |
+| `PolyResidualAudit.agda` | 79 | Computed level substitution outside the family grammar |
+| `PolyMovingComplete.agda` | 109 | Recognition of returned functions used in level arguments |
+| `PolyMobility.agda` | 100 | Certified polymorphic typing under weakening |
+| `PolyLevels.agda` | 177 | Exact let inference, checking and nested levels |
 | `PolyLetAudit.agda` | 123 | Dependent results, higher-rank uses and additional arguments after substitution |
 | `PolyLevelsAudit.agda` | 134 | Nested bindings, stored levels and fuel-sensitive calls |
 | `PolyComputedArguments.agda` | 194 | Converted arguments, residual advancement and computed targets |
 | `PolyComputedAudit.agda` | 131 | Computed calls, retained levels and nested polymorphic uses |
-| `PolyRecognition.agda` | 433 | Bidirectional body recognition and certified public results |
-| `PolyRecognitionComplete.agda` | 306 | Recognition completeness and preservation of checker output |
+| `PolyRecognition.agda` | 478 | Bidirectional body recognition and certified public results |
+| `PolyRecognitionComplete.agda` | 317 | Recognition completeness and preservation of checker output |
 | `PolyRecognitionAudit.agda` | 96 | Automatic certificates, annotation boundaries and misses |
 | `PolyCheckingAudit.agda` | 105 | Open, computed, higher-order and rejected calls |
 | `TypeSchemes.agda` | 115 | Formation and lifted substitution for Set 0 variables |
