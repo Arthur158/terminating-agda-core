@@ -83,6 +83,7 @@ See the [progress tracker](progress.md) for estimates by research area and chang
 | Formation of checked and inferred types | **Proved** | [Regularity.agda](../src/Agda/Core/Metatheory/Regularity.agda) | Both `WfSort Γ (typeSort a)` and `WfType Γ a` follow at any fuel and environment. |
 | Sorts of explicit annotations | **Proved** | [AnnotationValidity](../src/Agda/Core/Metatheory/AnnotationValidity.agda) | The annotation level is typed before conversion, even under outer casts. |
 | Function type components | **Proved** | [AnnotationValidity](../src/Agda/Core/Metatheory/AnnotationValidity.agda) | Each domain and codomain has a well-formed sort and type, including under outer conversions. |
+| Exact obligations for successful checking | **Proved** | [CheckPath](../src/Agda/Core/Metatheory/CheckPath.agda) | A path through lets and lambdas exists for every success. Target formation and the obligations below it are necessary and sufficient for certification. |
 | Recursive certification of public success | **Open** | [RecursiveValidity](../src/Agda/Core/Metatheory/RecursiveValidity.agda) | The bridge still requires evidence for intermediate judgments. |
 | Validity of raw typing | **Refuted** | [ConversionValidityAudit.agda](../src/Agda/Core/Metatheory/ConversionValidityAudit.agda) | Even a persistent, covered derivation in the empty context can fail formation. This refutes the conversion field of `ValidityHyp` independently. |
 | Substitution of regular judgments | **Proved with stability evidence** | [RegularSubstitution.agda](../src/Agda/Core/Metatheory/RegularSubstitution.agda) | Both typing and formation must survive substitution. |
@@ -218,7 +219,7 @@ Fix the term, context and checker environment, including fuel. Suppose inference
 checkType Γ u B returns e   ⇔   FormationRun ρ Γ B × Trace ρ d e
 ```
 
-`FormationRun` records successful checking of B at its sort by the worker. A trace records the converter calls linking the two derivations, descending under each outer let. The reverse theorem returns the exact derivation e. It assumes successful inference and does not decide which declarative derivations have a successful run.
+`FormationRun` records successful checking of the level of B and of B at its declared sort. A trace records the converter calls linking the two derivations, descending under each outer let. The reverse theorem returns the exact derivation e. It assumes successful inference and does not decide which declarative derivations have a successful run.
 
 For a term whose outermost form is not a let, `public-conversion` recovers formation of both endpoint types and a conversion from A to B. There is no separate anchor, sort equality or reference derivation premise. Moreover, `split` and `combine` show that intrinsic certification of e is equivalent to intrinsic certification of d together with recursive formation of B. Lambdas and bare constructors cannot satisfy the inference premise.
 
@@ -269,6 +270,23 @@ The extracted workers now check data and record parameters, both parts of an exp
 [BinderValidity](../src/Agda/Core/Metatheory/BinderValidity.agda) inverts function formation through casts and recovers the open codomain under its original binder. `hereditary` gives both the open family and the instantiated result at each application and let, and both endpoints at casts. This is specific to the instance in the derivation. Substitution for arbitrary typed images remains open.
 
 The [audit](../src/Agda/Core/Metatheory/RecursiveValidityAudit.agda) constructs a valid let, rejects an alternative proof of the same term beneath any number of casts, inverts a twice-cast Pi type, and derives local evidence from successful public level inference. The public bridges still require `Checks` or `Covered`. General public success gives formation of the result and its sort. The function type rule now records both component levels. Deriving recursive evidence for all workers remains open.
+
+### Certificates along checking paths
+
+[WorkerFormation](../src/Agda/Core/Metatheory/WorkerFormation.agda) proves that a certified formation proof returned by the worker can be stored at the intrinsic boundary and expanded back to a certificate for that same proof. This uses the single final cast produced when checking a sort. The `Supports` premise separates certification of the original level from checking the underlying type at its formed sort.
+
+[TraceValidity](../src/Agda/Core/Metatheory/TraceValidity.agda) compares successful inference and checking in the same environment. For any number of leading lets, both runs use the same derivations for the bound values and the same final synthesis. Write `S` for certificates of those shared derivations. The exact characterizations are
+
+```
+Certified inferred  ⇔  S × Sources
+Certified checked   ⇔  S × Targets
+```
+
+`Sources` requires formation of each substituted let result. `Targets` requires formation of each requested type down to the final cast. Weakening into a let followed by substitution recovers the original target. For `Level` all target obligations are automatic, so certification transfers from inference to checking without additional formation premises.
+
+[CheckPath](../src/Agda/Core/Metatheory/CheckPath.agda) needs only a successful check to recover a path, including runs where inference fails. For each let it records the bound derivation and weakened body target. For each lambda the obligations include the actual function type before conversion, its domain and the body target. At the end it requires a certificate for the derivation before the final cast. `necessary` and `sufficient` show that these obligations plus formation of the requested type characterize certification of the original derivation.
+
+`CheckPath.check` is an erased Agda procedure. Success returns the original run equation and a recursive certificate. It can fail when local evidence cannot be found within the budget. The [audit](../src/Agda/Core/Metatheory/TraceValidityAudit.agda) certifies two dependent lets with distinct inferred and requested types. It also checks a lambda between lets at local depth eight, where direct whole-tree inspection at depth eight fails. The two budgets measure different work. This gives no runtime speed comparison or general completeness guarantee.
 
 ### Universe levels in explicit annotations
 
@@ -1100,7 +1118,11 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `IntrinsicUniverses.agda` | 114 | Formation of universe and product sorts |
 | `IntroductionCoverage.agda` | 195 | Constructor, spine and lambda certificates |
 | `LetCoverage.agda` | 129 | Bound type formation and let certificates |
-| `IntrinsicChecker.agda` | 136 | Check exact derivations, argument spines and branch bodies |
+| `WorkerFormation.agda` | 159 | Exact formation evidence at checker boundaries |
+| `TraceValidity.agda` | 142 | Shared obligations and certificate transfer through nested lets |
+| `CheckPath.agda` | 175 | Recovery and certification of checking paths through binders |
+| `TraceValidityAudit.agda` | 119 | Different targets, check-only lambda and depth controls |
+| `IntrinsicChecker.agda` | 141 | Check exact derivations, argument spines and branch bodies |
 | `IntrinsicDepth.agda` | 104 | Monotonicity and merging of certificate depths |
 | `AnnotationValidity.agda` | 49 | Sort and type formation under casts |
 | `SortValidityAudit.agda` | 67 | All-budget rejection of the malformed annotation |
