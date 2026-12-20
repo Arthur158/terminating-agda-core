@@ -484,7 +484,17 @@ The level expression grammar excludes lets, so recognizing the displayed type di
 
 [PolyRecognition](../src/Agda/Core/Metatheory/PolyRecognition.agda) first attempts to count arrows after substitution, retaining any extra arrows it discovers. If that fails for a computed level with the required typing evidence, `close-result` uses the family in the let context. [tracks-residual](../src/Agda/Core/Metatheory/PolyRecognitionComplete.agda) preserves the exact substituted type and the source argument count in this case.
 
-[PolyResidualAudit](../src/Agda/Core/Metatheory/PolyResidualAudit.agda) checks the syntax miss, the exact intermediate type, weakening evidence for the let and direct application, and inference and checking of `f Level 0`. Inference retains `El (STyp k) TLevel`. Checking at `levelType` succeeds by conversion. The audit distinguishes exhausted fuel and an invalid value from missing recognition. Automatic recovery still needs a recognized source family and suitable evidence for the argument. Chaining arbitrary computed intermediate types remains open.
+[PolyResidualAudit](../src/Agda/Core/Metatheory/PolyResidualAudit.agda) checks the syntax miss, the exact intermediate type, weakening evidence for the let and direct application, and inference and checking of `f Level 0`. Inference retains `El (STyp k) TLevel`. Checking at `levelType` succeeds by conversion. The audit distinguishes exhausted fuel and an invalid value from missing recognition. Automatic recovery still needs a recognized source family and suitable evidence for the argument.
+
+### Reusing a dependent application as a level
+
+For the computed level k and function f above, the call `f Level 0` infers the type `El (STyp k) TLevel`. An enclosing call can check that result at `levelType` using conversion. [PolyMobileChain](../src/Agda/Core/Metatheory/PolyMobileChain.agda) extracts the conversion from a successful worker check and weakens it alongside the typing.
+
+The predicate `Run Γ u A n` states that successful inference recovers A exactly, certifies the worker derivation, supplies a typing in every weakened context and preserves the remaining n declared arguments. For each application, `consume` takes a witness for the next argument. It obtains formation of the argument type from the remaining telescope in each context and uses the argument's image to instantiate the codomain. The proof can repeat for as many declared arguments as the witnesses support. It does not require the intermediate types to be recognized syntactically.
+
+[PolyMovingComplete](../src/Agda/Core/Metatheory/PolyMovingComplete.agda) connects this proof to recognition. `follow-application` consumes one argument, `follow-level` exposes its result to a level check and `follow-complete` preserves the worker outcome for a tracked outer call at every fuel. The successor and maximum lemmas allow further level computations. This is conditional coverage. Finding a starting telescope and constructing each argument witness remain requirements.
+
+[PolyResidualAudit](../src/Agda/Core/Metatheory/PolyResidualAudit.agda) exercises a completed call reused as a level, a second nested call, successor and maximum inside a universe, incompatible levels and exhausted fuel. The checker itself is unchanged.
 
 ### Universe levels in explicit annotations
 
@@ -1340,15 +1350,16 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `PolyAuditSupport.agda` | 35 | Shared witnesses for concrete successful runs |
 | `PolyApplyAudit.agda` | 107 | Application, composition and higher-rank regression checks |
 | `PolyResidual.agda` | 74 | Remaining argument and formation evidence under weakening |
-| `PolyResidualAudit.agda` | 79 | Computed level substitution outside the family grammar |
-| `PolyMovingComplete.agda` | 109 | Recognition of returned functions used in level arguments |
+| `PolyResidualAudit.agda` | 132 | Computed level substitution outside the family grammar |
+| `PolyMobileChain.agda` | 160 | Certified applications and conversion under weakening |
+| `PolyMovingComplete.agda` | 146 | Recognition of returned functions used in level arguments |
 | `PolyMobility.agda` | 100 | Certified polymorphic typing under weakening |
 | `PolyLevels.agda` | 177 | Exact let inference, checking and nested levels |
 | `PolyLetAudit.agda` | 123 | Dependent results, higher-rank uses and additional arguments after substitution |
 | `PolyLevelsAudit.agda` | 134 | Nested bindings, stored levels and fuel-sensitive calls |
 | `PolyComputedArguments.agda` | 194 | Converted arguments, residual advancement and computed targets |
 | `PolyComputedAudit.agda` | 131 | Computed calls, retained levels and nested polymorphic uses |
-| `PolyRecognition.agda` | 478 | Bidirectional body recognition and certified public results |
+| `PolyRecognition.agda` | 545 | Bidirectional body recognition and certified public results |
 | `PolyRecognitionComplete.agda` | 317 | Recognition completeness and preservation of checker output |
 | `PolyRecognitionAudit.agda` | 96 | Automatic certificates, annotation boundaries and misses |
 | `PolyCheckingAudit.agda` | 105 | Open, computed, higher-order and rejected calls |
