@@ -17,6 +17,7 @@ open import Agda.Core.Checkers.Unifier
 import Agda.Core.Metatheory.EliminationCompleteness as E
 import Agda.Core.Metatheory.IndexOutcome as I
 import Agda.Core.Metatheory.IndexSolution as V
+import Agda.Core.Metatheory.IndexLevels as L
 open import Agda.Core.Metatheory.CoreSyntaxAlgebra using (substTerm-id; substType-id)
 module Agda.Core.Metatheory.NeutralCompleteness
   {{@0 globals : Globals}} {{@0 sig : Signature}} where
@@ -123,3 +124,40 @@ module @0 Split {Γ : Context α} {x : Name} {d : NameData}
     where
     @0 unchanged : Checks rs Δ (subst (idSubst (singScope Δ)) rhs) (subst (idSubst (singScope Δ)) goal)
     unchanged rewrite substTerm-id (singScope Δ) rhs | substType-id (singScope Δ) goal = body
+
+  -- A stable stuck outcome leaves an ordinary branch in the original
+  -- branch context. It can never discharge an absurd annotation.
+  @0 index-stuck : ∀ {y} {rhs : Term (α ◂▸ dataFieldScope {d = d} c)} →
+    ReducesTo Γ u (TVar y) → isEmptyTermS ix ≡ False →
+    L.Stuck rs Δ eqs → Checks rs Δ rhs goal →
+    E.BranchOK rs Γ (BBranch (sing c) r rhs) ps ix u rt
+  index-stuck {rs = rs} {y} {rhs} red nonempty stuck body =
+    let n , h = pair (reduce-ok {rs = rs} red) (pair stuck body)
+    in n , λ i j l k →
+      let (p , ep) , (err , eu) , w , ew = h i j l k
+      in go rs i j p err w ep eu ew
+    where
+    @0 go : (rs : Singleton sig) → ∀ i j (p : ReducesTo Γ u (TVar y)) err (w : Δ ⊢ rhs ∶ goal) →
+      (let ρ = MkTCEnv rs i) →
+      runTCM (reduceTo Γ u) ρ ≡ Right (TVar y ⟨ p ⟩) →
+      runTCM (unify {{fl = j}} Δ eqs) ρ ≡ Right (UnifyStuck err) →
+      runTCM (checkTypeF {{fl = j}} Δ rhs goal) ρ ≡ Right w →
+      TCMOk ρ (checkBranchF {{fl = j}} Γ (BBranch (sing c) r rhs) dt ps ix u rt)
+    go (sing .sig) i j p err w ep eu ew rewrite ep =
+      else-ok nonempty (chain eu (chain ew (_ , refl)))
+
+  @0 reject-stuck : ∀ {y} → ReducesTo Γ u (TVar y) → L.Stuck rs Δ eqs →
+    Above (λ i j → Σ[ msg ∈ String ]
+      runTCM (checkBranchF {{fl = j}} Γ (BAbsurd (sing c) r) dt ps ix u rt) (MkTCEnv rs i) ≡ Left msg)
+  reject-stuck {rs = rs} {y} red stuck =
+    let n , h = pair (reduce-ok {rs = rs} red) stuck
+    in n , λ i j l k →
+      let (p , ep) , err , eu = h i j l k
+      in go rs i j p err ep eu
+    where
+    @0 go : (rs : Singleton sig) → ∀ i j (p : ReducesTo Γ u (TVar y)) err →
+      (let ρ = MkTCEnv rs i) →
+      runTCM (reduceTo Γ u) ρ ≡ Right (TVar y ⟨ p ⟩) →
+      runTCM (unify {{fl = j}} Δ eqs) ρ ≡ Right (UnifyStuck err) →
+      Σ[ msg ∈ String ] runTCM (checkBranchF {{fl = j}} Γ (BAbsurd (sing c) r) dt ps ix u rt) ρ ≡ Left msg
+    go (sing .sig) i j p err ep eu rewrite ep | eu = _ , refl
