@@ -70,8 +70,8 @@ opaque
     (via tt lzero (same refl))
     (index-stuck {y = ⟨ "v" ⟩ inHere} {c = other}
       (⟨ sing sig ⟩ (fuel 3 ⟨ refl ⟩)) refl
-      (L.unequal (rise ReducesTo-refl-LSuc (base ReducesTo-refl-LZero))
-        (base ReducesTo-refl-LZero) (λ ()) ReducesTo-refl-Level)
+      (V.mismatch (L.unequal (rise ReducesTo-refl-LSuc (base ReducesTo-refl-LZero))
+        (base ReducesTo-refl-LZero) (λ ()) ReducesTo-refl-Level))
       (via tt lzero (same refl)) done)
 
   @0 term : Term (mempty ▸ "v")

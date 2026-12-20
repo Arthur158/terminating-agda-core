@@ -32,7 +32,7 @@ Conflict rs Γ e = Above λ i j → Σ[ stop ∈ UnificationStops Γ e ]
 -- Cancellation expands the fields and transports the remaining telescope.
 -- The same rule propagates a later contradiction or a complete match.
 data Outcome : Set where
-  matched clashing : Outcome
+  matched clashing stalled : Outcome
 
 data Tree (Γ : Context α) : ∀ {r} → TelescopicEq α r → Outcome → Set where
   end : Tree Γ (TelEq TSNil TSNil EmptyTel) matched

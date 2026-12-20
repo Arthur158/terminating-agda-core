@@ -17,7 +17,7 @@ open import Agda.Core.Checkers.Unifier
 import Agda.Core.Metatheory.EliminationCompleteness as E
 import Agda.Core.Metatheory.IndexOutcome as I
 import Agda.Core.Metatheory.IndexSolution as V
-import Agda.Core.Metatheory.IndexLevels as L
+import Agda.Core.Metatheory.IndexFallback as L
 open import Agda.Core.Metatheory.CoreSyntaxAlgebra using (substTerm-id; substType-id)
 module Agda.Core.Metatheory.NeutralCompleteness
   {{@0 globals : Globals}} {{@0 sig : Signature}} where

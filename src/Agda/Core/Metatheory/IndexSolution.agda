@@ -17,7 +17,7 @@ open import Agda.Core.Rules.Unification
 open import Agda.Core.Checkers.Unifier
 import Agda.Core.Metatheory.IndexCycle as Cycle
 import Agda.Core.Metatheory.EliminationCompleteness as E
-open import Agda.Core.Metatheory.IndexOutcome using (same-con; Outcome; matched; clashing; Clash; Conflict; conflict)
+open import Agda.Core.Metatheory.IndexOutcome using (same-con; Outcome; matched; clashing; stalled; Clash; Conflict; conflict)
 open import Agda.Core.Metatheory.ConversionArguments using (same-name; Argument; arg-ok)
 module Agda.Core.Metatheory.IndexSolution
   {{@0 globals : Globals}} {{@0 sig : Signature}} where
@@ -58,49 +58,15 @@ reindex RSNil τ = τ
 reindex {Γ = Γ} (RSCons pos _ _ ss) τ =
   composeSubst (swapPosSubst (singScope Γ) pos) (reindex ss τ)
 
--- These reduced heads reach the converter without a variable or
--- constructor decision. Argument supplies the actual conversion evidence.
-data Fallback {α : Scope Name} : Term α → Term α → Set where
-  zero-zero : Fallback TLZero TLZero
-  zero-suc : ∀ {v} → Fallback TLZero (TLSuc v)
-  zero-max : ∀ {v w} → Fallback TLZero (TLMax v w)
-  suc-zero : ∀ {u} → Fallback (TLSuc u) TLZero
-  suc-suc : ∀ {u v} → Fallback (TLSuc u) (TLSuc v)
-  suc-max : ∀ {u v w} → Fallback (TLSuc u) (TLMax v w)
-  max-zero : ∀ {u v} → Fallback (TLMax u v) TLZero
-  max-suc : ∀ {u v w} → Fallback (TLMax u v) (TLSuc w)
-  max-max : ∀ {u v w t} → Fallback (TLMax u v) (TLMax w t)
-  defs : ∀ {d} → Fallback (TDef d) (TDef d)
-  apps : ∀ {f u} → Fallback (TApp f u) (TApp f u)
-  projs : ∀ {rn u x} → Fallback (TProj {rn = rn} u x) (TProj {rn = rn} u x)
-  sorts : ∀ {s} → Fallback (TSort s) (TSort s)
-  types : ∀ {d ps ix} → Fallback (TData d ps ix) (TData d ps ix)
-  level : Fallback TLevel TLevel
-
-@0 fallback-route : ∀ {α r x l u v} (Γ : Context α) q (w : Term α) (ls rs′ : TermS α r)
-    (tel : Telescope (α ▸ x) r) j → Fallback u v →
-    unifyHead {{fl = j}} {e₀ = x} Γ q u v (STyp l) w ls rs′ tel refl ≡
-    unifyFallback {{fl = j}} {e₀ = x} Γ q u v (STyp l) w ls rs′ tel
-fallback-route _ _ _ _ _ _ _ zero-zero = refl
-fallback-route _ _ _ _ _ _ _ zero-suc = refl
-fallback-route _ _ _ _ _ _ _ zero-max = refl
-fallback-route _ _ _ _ _ _ _ suc-zero = refl
-fallback-route _ _ _ _ _ _ _ suc-suc = refl
-fallback-route _ _ _ _ _ _ _ suc-max = refl
-fallback-route _ _ _ _ _ _ _ max-zero = refl
-fallback-route _ _ _ _ _ _ _ max-suc = refl
-fallback-route _ _ _ _ _ _ _ max-max = refl
-fallback-route _ _ _ _ _ _ _ defs = refl
-fallback-route _ _ _ _ _ _ _ apps = refl
-fallback-route _ _ _ _ _ _ _ projs = refl
-fallback-route _ _ _ _ _ _ _ sorts = refl
-fallback-route _ _ _ _ _ _ _ types = refl
-fallback-route _ _ _ _ _ _ _ level = refl
+open import Agda.Core.Metatheory.IndexFallback public using (Fallback; fallback-route)
+import Agda.Core.Metatheory.IndexFallback as F
 
 -- Cuts apply their substitution to the residual equations before recursion.
 -- Constructor cancellation expands fields without changing the context.
 data Plan : ∀ {α r β} → Context α → TelescopicEq α r → Context β → (α ⇒ β) → Outcome → Set where
   done : ∀ {α} {Γ : Context α} → Plan Γ (TelEq TSNil TSNil EmptyTel) Γ (idSubst (singScope Γ)) matched
+  mismatch : ∀ {α r} {Γ : Context α} {e : TelescopicEq α r} →
+    F.Mismatch Γ e → Plan Γ e Γ (idSubst (singScope Γ)) stalled
   clash : ∀ {α r} {Γ : Context α} {e : TelescopicEq α r} →
     Clash Γ e → Plan Γ e Γ (idSubst (singScope Γ)) clashing
   cycle-left : ∀ {α} {Γ : Context α} {x y q l u v t w} {xp : y ∈ α} {iv : IsCtxVar Γ xp}
@@ -210,6 +176,8 @@ data Cert {α r β} {Γ : Context α} {e : TelescopicEq α r} (Δ : Context β) 
     Outcome → UnifyOutcome α r Γ e → Set where
   success : ∀ {steps} → unifStepsSubst (singScope Γ) steps ≡ σ →
     Cert Δ σ matched (UnifySolved Δ steps)
+  -- A stuck worker discards all prefix steps. No partial substitution escapes.
+  fallback : ∀ {err} → Cert Δ σ stalled (UnifyStuck err)
   failure : ∀ {stop} → Cert Δ σ clashing (UnifyAbsurd stop)
 
 @0 Run : ∀ {r β} → Singleton sig → (Γ : Context α) → TelescopicEq α r → Context β → (α ⇒ β) → Outcome → Fuel → Fuel → Set
@@ -311,6 +279,7 @@ private
       unifStepsSubst (singScope Γ) (UStepsCons st steps) ≡ σ) →
     Cert Δ τ o out → Cert Δ σ o (prependStepOutcome st out)
   lift-step st f (success {steps} eq) = success (f steps eq)
+  lift-step st f fallback = fallback
   lift-step st f (failure {UStop _ _}) = failure
 
   @0 lift-cut : ∀ {α β γ r s} {Γ : Context α} {Θ : Context β} {Δ : Context γ}
@@ -334,12 +303,14 @@ private
     Prefix (prefixSwap (USwap pos sw) a) Δ τ (composeSubst θ σ) o
   extend-prefix pos sw (MkAppliedSwaps t steps) ih = λ where
     _ c@(success _) → lift-cut (USwap pos sw) tt (ih _ c)
+    _ fallback → lift-cut (USwap pos sw) tt (ih _ fallback)
     _ c@(failure {UStop _ _}) → lift-cut (USwap pos sw) tt (ih _ c)
 
   @0 lift-swaps : ∀ {α β γ r} {Γ : Context α} {Θ : Context β} {Δ : Context γ}
     (e : TelescopicEq α r) (ss : RSwapSeq Γ Θ) {τ : β ⇒ γ} {o} →
     Prefix (applyRSwapSeq Γ e ss) Δ τ (reindex ss τ) o
   lift-swaps e RSNil _ (success eq) = success eq
+  lift-swaps e RSNil _ fallback = fallback
   lift-swaps e RSNil _ (failure {UStop _ _}) = failure
   lift-swaps {Γ = Γ} e (RSCons pos ctx₁ sw ss) =
     let e₁ = substTelescopicEq (swapPosSubst (singScope Γ) pos) e
@@ -366,6 +337,9 @@ opaque
     Plan Γ e Δ σ o → Above (Run rs Γ e Δ σ o)
   run done = More {{None}} , λ where
     i (More {{j}}) m (FLeMore k) → UnifySolved _ UStepsNil , refl , success refl
+  run {rs = rs} (mismatch bad) =
+    let n , h = F.stuck rs bad
+    in n , λ i j l k → let err , eq = h i j l k in UnifyStuck err , eq , fallback
   run {rs = rs} (clash tree) =
     let n , h = conflict {rs = rs} tree
     in n , λ i j l k → let stop , eq = h i j l k in UnifyAbsurd stop , eq , failure
@@ -636,3 +610,10 @@ refute {rs = rs} plan =
   let n , h = run {rs = rs} plan
   in n , λ i j l k → case h i j l k of λ where
     (_ , eq , failure {stop}) → stop , eq
+
+@0 stuck : ∀ {r β} {Γ : Context α} {e : TelescopicEq α r} {Δ : Context β} {σ : α ⇒ β} →
+  Plan Γ e Δ σ stalled → F.Stuck rs Γ e
+stuck {rs = rs} plan =
+  let n , h = run {rs = rs} plan
+  in n , λ i j l k → case h i j l k of λ where
+    (_ , eq , fallback {err}) → err , eq

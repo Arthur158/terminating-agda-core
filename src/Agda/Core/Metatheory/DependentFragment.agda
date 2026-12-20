@@ -26,7 +26,6 @@ import Agda.Core.Metatheory.EliminationCompleteness as E
 open import Agda.Core.Rules.Unification using (branchIndexEq)
 import Agda.Core.Metatheory.IndexOutcome as I
 import Agda.Core.Metatheory.IndexSolution as V
-import Agda.Core.Metatheory.IndexLevels as L
 import Agda.Core.Metatheory.NeutralCompleteness as N
 
 module Agda.Core.Metatheory.DependentFragment
@@ -138,11 +137,12 @@ data Arms {α} Γ {d} ps ix u {x} rt where
     Check (branchCtx Γ con ps) rhs (branchReturnType Γ c con (sing (dataFieldScope c)) ps rt) →
     Arms Γ ps ix u rt bs →
     Arms Γ ps ix u rt (BsCons (BBranch (sing c) (sing (dataFieldScope c)) rhs) bs)
-  index-stuck : ∀ {cs y} {c : NameDataCon d} {rhs : Term (α ◂▸ dataFieldScope c)} {bs : Branches α d cs} →
+  index-stuck : ∀ {cs y β} {c : NameDataCon d}
+    {Θ : Context β} {σ : (α ◂▸ dataFieldScope c) ⇒ β} {rhs : Term (α ◂▸ dataFieldScope c)} {bs : Branches α d cs} →
     (let con = sigCons sig d c
          r = sing (dataFieldScope {d = d} c)) →
     ReducesTo Γ u (TVar y) → isEmptyTermS ix ≡ False →
-    L.Mismatch (branchCtx Γ con ps) (branchIndexEq Γ (sigData sig d) con r ps ix) →
+    V.Plan (branchCtx Γ con ps) (branchIndexEq Γ (sigData sig d) con r ps ix) Θ σ I.stalled →
     Check (branchCtx Γ con ps) rhs (branchReturnType Γ c con r ps rt) →
     Arms Γ ps ix u rt bs →
     Arms Γ ps ix u rt (BsCons (BBranch (sing c) r rhs) bs)
@@ -211,7 +211,7 @@ module @0 Solve (rs : Singleton sig) where
   args (cons t ts) = C.cons (chk t) (args ts)
   arms done = E.Split.empty
   arms (unindexed r e t bs) = E.Split.cons (N.Split.unindexed r e (chk t)) (arms bs)
-  arms (index-stuck r e mismatch t bs) = E.Split.cons (N.Split.index-stuck r e (L.stuck rs mismatch) (chk t)) (arms bs)
+  arms (index-stuck r e plan t bs) = E.Split.cons (N.Split.index-stuck r e (V.stuck {rs = rs} plan) (chk t)) (arms bs)
   arms (index-match r e tree t bs) = E.Split.cons (N.Split.index-match r e tree (chk t)) (arms bs)
   arms (index-refine {Θ = Θ} {σ} r e ref t bs) =
     E.Split.cons (N.Split.solved {Θ = Θ} {σ = σ} r e (V.solve {rs = rs} ref) (chk t)) (arms bs)
