@@ -13,6 +13,7 @@ open import Agda.Core.Metatheory.ConsumerTrace using (Trace; observe; sound; pat
 open import Agda.Core.Metatheory.FieldExecution using (module Model)
 open import Agda.Core.Metatheory.FieldSearch using (module Search)
 open import Agda.Core.Metatheory.TreeFieldAudit
+import Agda.Core.Metatheory.NumericFieldArguments as A
 import Agda.Core.Metatheory.BranchingRankAudit as T
 open import Agda.Core.Metatheory.ErasureCorrectness using (EvalC; EvCAppBeta; EvCLam; EvCDataCon)
 import Agda.Core.Checkers.ScopeCheck as SC
@@ -63,10 +64,13 @@ opaque
   ... | True ⟨ refl ⟩ with us
   ...   | TSNil = Just ((λ _ → zero) , (λ where _ _ EvCDataCon → zero-tree) ,
     λ _ → _ , EvCDataCon , leaf)
-  analyze {x} b with synEqTerm b (TApp (weakenTerm (subBindDrop subRefl) T.grow)
-    (TVar (⟨ x ⟩ inHere)))
-  ... | Just (Erased refl) = Just (id , (λ _ _ → output) , finite)
+  analyze {x} (TApp f a) with synEqTerm f (weakenTerm (subBindDrop subRefl) T.grow)
+  ... | Just (Erased refl) = do
+    p ← A.N.inspect a
+    let value = A.instantiate {x} {a} p
+    Just ((λ n → fst (value n)) , (λ _ _ → output) , (λ n → A.grow-rank (snd (value n))))
   ... | Nothing = Nothing
+  analyze _ = Nothing
 
   @0 abstract-field : ∀ {@0 x} {b : Term (mempty ▸ x)} → Body b → Evidence (TLam x b)
   abstract-field {x} {b} (h , short , rank) = h , R.field-ok dec (λ where
@@ -117,3 +121,30 @@ calls {n = n} (_ , h , cert) = fst (path cert (observe cert n))
 agree {f} (h , p) (j , q) n with R.unique {t = f} {xs = T.numeral n ∷ []}
   functional (R.Field.produces p (pick n)) (R.Field.produces q (pick n))
 ... | eq = just-inj eq
+
+-- A syntactic sufficient condition. No search fuel is needed to enter
+-- a lambda, even when its argument expression contains nested cases.
+@0 prefix : ∀ {@0 x} → Nat → Term (mempty ▸ x) → Term (mempty ▸ x)
+prefix zero a = TApp (weakenTerm (subBindDrop subRefl) T.grow) a
+prefix (suc k) a = node (prefix k a)
+
+opaque
+  unfolding ScopeThings RScope SC.Scoped.ScopeCheckThings T.Tree T.stepC T.grow
+    Body analyze node wrap-step abstract-field
+
+  @0 predicted : ∀ {@0 x} (b : Term (mempty ▸ x)) → Body b → Nat → Nat
+  predicted b (h , _) = h
+
+  @0 covers-body : ∀ {@0 x} (k : Nat) {a : Term (mempty ▸ x)} (p : A.N.Expr a) →
+    Σ[ q ∈ Body (prefix k a) ] ((analyze (prefix k a) ≡ Just q) ×
+      (∀ n → predicted (prefix k a) q n ≡ k + fst (A.instantiate p n)))
+  covers-body zero p rewrite A.N.complete p = _ , refl , λ n → refl
+  covers-body (suc k) p with covers-body k p
+  ... | (f , w , r) , hit , h rewrite hit = _ , refl , λ n → cong suc (h n)
+
+  @0 covers : ∀ {@0 x} (k : Nat) {a : Term (mempty ▸ x)} (p : A.N.Expr a) →
+    Σ[ q ∈ Evidence (TLam x (prefix k a)) ]
+      ((recognize (TLam x (prefix k a)) ≡ Just q) ×
+       (∀ n → fst q n ≡ k + fst (A.instantiate p n)))
+  covers k p with covers-body k p
+  ... | (h , short , rank) , hit , eq rewrite hit = _ , refl , eq

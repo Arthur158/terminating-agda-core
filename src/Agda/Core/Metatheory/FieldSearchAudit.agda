@@ -8,6 +8,8 @@ open import Agda.Core.Metatheory.AuditSupport using (fuel; ok)
 open import Agda.Core.Checkers.TypeCheck using (checkType)
 open import Agda.Core.TCM.TCM using (runTCM; MkTCEnv)
 open import Agda.Core.Metatheory.TreeFieldSearch
+open import Agda.Core.Metatheory.ConsumerTrace using (observe; sound)
+import Agda.Core.Metatheory.NumericFieldArguments as A
 import Agda.Core.Metatheory.BranchingRankAudit as T
 import Agda.Core.Metatheory.ComputedFieldAudit as C
 
@@ -23,6 +25,7 @@ private
 opaque
   unfolding ScopeThings RScope SC.Scoped.ScopeCheckThings T.sig T.grow
     T.run T.runTree T.limit T.lim T.N T.Tree T.z T.s T.numeral T.leaf-tree T.leafC
+    A.literal A.N.extend A.N.empty A.N.enter
     T.root analyze node T.stepC C.dispatch C.options C.tag C.constant C.motive C.alias
 
   @0 wrap : Term mempty → Term mempty
@@ -101,5 +104,56 @@ opaque
     (MkTCEnv (sing sig) (fuel 48)))
   valid = tt
 
-  @0 unsupported : Find.infer (fuel 8) 5 ignored ≡ Nothing
+  @0 constant-one : answer 0 ignored 3 ≡ Just 1
+  constant-one = refl
+
+  @0 arg : Term (mempty ▸ "n")
+  arg = TVar (⟨ "n" ⟩ inHere)
+
+  @0 field-of : Term (mempty ▸ "n") → Term mempty
+  field-of a = TLam "n" (TApp (weakenTerm (subBindDrop subRefl) T.grow) a)
+
+  @0 succ-term : ∀ {@0 α} → Term α → Term α
+  succ-term a = TDataCon {d = T.N} T.s (TSCons a TSNil)
+
+  @0 delayed : Term mempty
+  delayed = field-of (succ-term (TLet "k" (TAnn (succ-term arg)
+    (El levelSort (TData T.N TSNil TSNil))) (TVar (⟨ "k" ⟩ inHere))))
+
+  @0 suspended : answer 0 delayed 3 ≡ Just 5
+  suspended = refl
+
+  @0 predecessor : Term (mempty ▸ "n") → Term (mempty ▸ "n")
+  predecessor a = TCase {x = "i"} T.N (sing []) a
+    (BsCons (BBranch (sing T.z) (sing []) (TDataCon {d = T.N} T.z TSNil))
+      (BsCons (BBranch (sing T.s) (sing (Erased "f" ∷ [])) (TVar (⟨ "f" ⟩ inHere))) BsNil))
+    (El levelSort (TData T.N TSNil TSNil))
+
+  @0 drop-two : Term mempty
+  drop-two = field-of (predecessor (predecessor arg))
+
+  @0 saturates : answer 0 drop-two 1 ≡ Just 0
+  saturates = refl
+
+  @0 peels : answer 0 drop-two 5 ≡ Just 3
+  peels = refl
+
+  @0 unsupported : Find.infer (fuel 8) 5 (field-of TLZero) ≡ Nothing
   unsupported = refl
+
+  -- The search computes one certificate for the function. Its evaluation
+  -- theorem is uniform in the selector, including both boundary cases.
+  @0 found : Find.Found (fuel 0) 0 drop-two
+  found = _ , refl
+
+  @0 shrink : Nat → Nat
+  shrink zero = zero
+  shrink (suc zero) = zero
+  shrink (suc (suc n)) = n
+
+  @0 all-inputs : ∀ n → T.Exact (T.run (T.limit drop-two) n) (shrink n)
+  all-inputs zero = sound (observe (snd (fst found)) zero)
+  all-inputs (suc zero) = sound (observe (snd (fst found)) 1)
+  -- Rewind inspects the final predecessor constructor to replay its head.
+  all-inputs (suc (suc zero)) = sound (observe (snd (fst found)) 2)
+  all-inputs (suc (suc (suc n))) = sound (observe (snd (fst found)) (suc (suc (suc n))))
