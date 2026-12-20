@@ -480,6 +480,14 @@ A Finite certificate supplies both preservation of the original term and a spine
 
 [FoldSelectionAudit](../src/Agda/Core/Metatheory/FoldSelectionAudit.agda) supplies the missing evidence by evaluating each observed head and checking its result. The concrete two-element test separates spine recovery and head validation, then transports the evidence along an exact head sequence equality. One unit of fuel is insufficient for the computed head. Sixteen suffice and the certified last value is one. This example does not give a general fuel bound or a theorem that all typed heads evaluate.
 
+### Mixed producers and checked head evaluation
+
+[FoldPipeline](../src/Agda/Core/Metatheory/FoldPipeline.agda) returns a finite spine together with its length, an ordered list of head terms and a proof that this list agrees with the spine. Each entry is indexed by the actual definition it certifies. The scanner can use a registered call as the seed, input or tail of another call. Ordinary push folds can be discovered using bidirectional evidence transfer. A mapped producer instead supplies a head transformation, preservation of head evidence and an equation for the substituted update.
+
+[MixedFoldAudit](../src/Agda/Core/Metatheory/MixedFoldAudit.agda) checks reverse and revInc, which reverses and increments each element. The latter fails the plain push test. A separately proved mapping registers its successor update. With both entries available the nested calls produce three heads in order, 0, 1, 1. Removing the second entry makes the same search fail. This fixture uses zero leaves. Automatic discovery of arbitrary mapped producers remains open.
+
+[FoldSelectionAudit.run](../src/Agda/Core/Metatheory/FoldSelectionAudit.agda) recovers a reversal spine and computes a cheap preview of the heads directly from the source. It evaluates and type-checks these terms and requires syntactic equality with the recovered sequence before attaching the resulting evidence. Unsupported comparisons may fail. The automatic call succeeds with fuel 16, returns one and fails with fuel 1. The proof uses evaluation determinism to compare the automatic result with the independently staged certificate. This selection preview currently handles ordinary reversal, separate from the mixed producer test.
+
 ### Ordinary acceptance and result certification
 
 The [premise map](termination-acceptance.md) separates graph facts from value assumptions. A successful head check gives the edge needed by a semantic call plan once arguments are realized. Raw acceptance now yields local runs on selected traversal paths, including both recursive sites of walk. Closed let replay recovers one class of missed definitions. The acceptance audit rules out unrestricted constructor-tree output and unrestricted evaluation with axioms.
@@ -828,7 +836,9 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `FoldComposition.agda` | 151 | Compatibility and transfer between distinct list folds |
 | `FoldCompositionAudit.agda` | 110 | Three checked functions and head requirements |
 | `FoldLengthAudit.agda` | 148 | Exact length after reversal for finite inputs |
-| `FoldSelectionAudit.agda` | 163 | Head evaluation and selection after reversal |
+| `FoldPipeline.agda` | 162 | Indexed producer registry and exact head sequences |
+| `MixedFoldAudit.agda` | 172 | Nested reversal and incrementing reversal |
+| `FoldSelectionAudit.agda` | 214 | Automatic head evaluation and selection after reversal |
 | `FoldUpdate.agda` | 134 | Constructor update typing and substitution stability |
 | `ListFoldPreservation.agda` | 624 | Fold recognition, preservation and evaluation simulation |
 | `ListFoldAudit.agda` | 329 | Update recognition and exact results for two natural-number folds |
