@@ -88,6 +88,7 @@ See the [progress tracker](progress.md) for estimates by research area and chang
 | Public checking of arithmetic universes | **Proved** | [ArithmeticChecker](../src/Agda/Core/Metatheory/ArithmeticChecker.agda) | For expressions over zero, successor and maximum, checking `Set u` against `Set (suc v)` succeeds for sufficiently large fuel exactly when the two level expressions have equal values. Existence uses a valid context. |
 | Executable checker | **Raw soundness and eventual certified success on a fragment** | [TypedCheckerCompleteness](../src/Agda/Core/Metatheory/TypedCheckerCompleteness.agda) and [ConversionFragment](../src/Agda/Core/Metatheory/ConversionFragment.agda) | The public theorems use certified bidirectional derivations in valid contexts with covered formation and conversion sites. General conversion completeness remains open. |
 | Recursive checker certificates | **Partial** | [CheckerCoverage](../src/Agda/Core/Metatheory/CheckerCoverage.agda) and [CheckerTransfer](../src/Agda/Core/Metatheory/CheckerTransfer.agda) | Local coverage or a certified bidirectional reference derivation suffices for the corresponding successful calls. |
+| Successful inference across fuel budgets | **Exact type equality for all successful runs** | `InferencePrincipality.agreement`, `CrossFuelAgreement.explain` | Fixed globals, signature, context and term. Checking may construct a different proof. No guarantee of success. |
 | Public inference and checking in one environment | **Exact trace in both directions** | `CheckerAgreement.explain`, `reconstruct`, `public-conversion`, `TraceConversion.image` | Given inference success, checking is equivalent to target formation by the worker plus a trace. Direct endpoint conversion for non-let heads. Nested lets admit transport for safe inner casts. |
 | Open synthesis through eliminations and lets | **Proved for two covered derivations** | `StablePrincipality.unique`, `formation`, `infer-check-agree` | Stable joins on major premises, exact let types. Final comparison needs matching sorts and joins to synthesis. |
 | Unique synthesized type before final conversions | **Proved on the bidirectional fragment** | `CheckerCompleteness.unique-synthesis` | Only the first derivation needs coverage. No conversion hypothesis. |
@@ -121,6 +122,16 @@ The [certificate](../src/Agda/Core/Metatheory/ErasureCertificate.agda) covers ev
 The former closed counterexample relied on treating a defined identity `idP : P → P` as stuck. This let raw conversion compare `idP (D yes)` with `idP (D no)` by proof irrelevance, even though neither argument inhabits `P`. Unfolding exposes the distinct indices. The rules now require evidence that a neutral variable has no let binding and a neutral global has no body. The checker and independent verifier enforce both conditions. [BranchAudit.agda](../src/Agda/Core/Metatheory/BranchAudit.agda) proves `wrong-index-impossible` for the checked example signature. Every typing of `wrap yes` retains an index reducing to `yes`, even across arbitrary conversion chains.
 
 ---
+
+### Agreement across fuel budgets
+
+[InferencePrincipality](../src/Agda/Core/Metatheory/InferencePrincipality.agda) proves that every successful inference worker returns a derivation satisfying both `Covered` and `Exact` from StablePrincipality. In applications, projections and cases, the checker exposes a rigid Π, record or datatype by reduction. The reduction and reflexivity at the exposed head witness a stable join. Inferred lets inherit exactness from both premises. A bare lambda or constructor cannot succeed in inference mode.
+
+Consequently, for fixed globals, signature, context and term, **any two successful public inferences return syntactically equal types**. The two environments can supply unrelated fuel budgets. No prior derivation or certificate is needed. The theorem does not equate proof objects, assert monotonicity of success or give unrestricted declarative uniqueness. The separate `before-casts` theorem compares a successful result with any covered declarative derivation before its final casts.
+
+[CrossFuelAgreement](../src/Agda/Core/Metatheory/CrossFuelAgreement.agda) recovers a principal derivation at the inferred type and a trace to the exact checked derivation, with the converter calls from the checking run. Under lets the proof first aligns the independently inferred types of the bound term, then compares the two bodies in the same context. For non-let heads this yields conversion and formation of both types. For lets the trace always exists given the two successes, and `certify` can recover substitution-stable conversion when the inner cast passes inspection. The same-environment theorem below still provides the stronger guarantee of replay with the original derivation.
+
+[CrossFuelAudit](../src/Agda/Core/Metatheory/CrossFuelAudit.agda) tests budgets 12 and 32 in both orders, an open application with dependent result, nested definitions, a change of universe annotation and an unsuccessful inference at budget 1.
 
 ### Agreement of public checker runs
 
@@ -805,6 +816,9 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `DeclarativeUnification.agda` | 83 | Substitution-invariant declarative index constraints (`DeclEqTel`) & head conflicts (`DeclConflict`) |
 | `ParallelReduction.agda` | 936 | Unconditional `parRed-weaken`, `parRed-subst`, Takahashi `completeDev`, `parRed-triangle`, `parRed-diamond`, **Church-Rosser `parRed*-confluence`**, `declConflict-subst`, `declTermConflict-not-joinable` |
 | `ConfluenceBridge.agda` | 341 | Unconditional Krivine-machine `step-closed-parRed*`, `reducesTo-closed-parRed*`, `evalC-parRed*`, `reducesTo-parRed*-confluence`, `evalC-parRed*-confluence` |
+| `InferencePrincipality.agda` | 183 | All successful inference runs return principal derivations with a unique result type. |
+| `CrossFuelAgreement.agda` | 118 | Recover checking traces at the independently inferred type. |
+| `CrossFuelAudit.agda` | 62 | Different budgets and a fuel exhaustion control. |
 | `CheckerAgreement.agda` | 206 | Exact trace characterization and non-let certificate transfer. |
 | `EquationInspection.agda` | 89 | Partial recognition of conversion proofs that respect equations. |
 | `TraceConversion.agda` | 68 | Transport through nested lets using the innermost conversion. |
