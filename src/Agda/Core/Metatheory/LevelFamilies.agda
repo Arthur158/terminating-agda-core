@@ -102,8 +102,8 @@ opaque
 -- impossible case is the variable introduced by the dropped binder.
 opaque
   unfolding ScopeThings
-  @0 lower : ∀ {Γ : Context α} {x} {l : Term (α ▸ x)} {k} →
-    Expr (Γ , x ∶ levelType) l → strengthenTerm (subBindDrop subRefl) l ≡ Just k → Expr Γ k
+  @0 lower : ∀ {Γ : Context α} {x a} {l : Term (α ▸ x)} {k} →
+    Expr (Γ , x ∶ a) l → strengthenTerm (subBindDrop subRefl) l ≡ Just k → Expr Γ k
   lower (var top) ()
   lower {x = x} (var (skip {w = w} {k} p)) e
     rewrite strengthenTerm-weaken-inv (subBindDrop {y = x} subRefl) (TVar (⟨ w ⟩ k)) with e
