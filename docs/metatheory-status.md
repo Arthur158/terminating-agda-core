@@ -334,6 +334,18 @@ After applying $f$ to $\mathrm{suc}(k)$ the remaining type still binds $j$. The 
 
 [LevelSpines](../src/Agda/Core/Metatheory/LevelSpines.agda) proves that a nested annotated lambda returning a universe starts a chain of exact inferences. Each application to a level expression preserves the family and recursively certifies the exact worker derivation on success. Both regular entry points also certify their returned formation witnesses for these applications. A separate final step accepts the broader simple term fragment in a simple context, with an exact typing certificate. It need not preserve the family grammar or certify the regular formation witness. These are proof combinators. The simple recognizer remains unchanged.
 
+### Computed arguments and polymorphic functions
+
+A computed level can occur in the middle of an application chain. Suppose the first argument of a two-argument function is a beta redex containing a let. The checker substitutes the entire expression under the remaining binder. The [computed argument audit](../src/Agda/Core/Metatheory/ComputedSpinesAudit.agda) verifies both the resulting open type and the exact type obtained after supplying a second let expression.
+
+[SimpleWeakening](../src/Agda/Core/Metatheory/SimpleWeakening.agda) defines `Mobile Γ u a`. Every context weakening gives a certified typing of the weakened term at the weakened type. [SimpleValidity](../src/Agda/Core/Metatheory/SimpleValidity.agda) now derives this property from each successful worker run in the simple fragment. Certification of the original run still refers to its exact returned proof. Weakening may construct a fresh proof. No claim is made about success at the same fuel after weakening.
+
+[ComputedFamilies](../src/Agda/Core/Metatheory/ComputedFamilies.agda) interprets level variables by mobile terms. A partial application retains formation and a proof that any next mobile level argument gives another valid result. Composition of substitutions connects this proof to the checker’s literal `substTop`. [ComputedSpines](../src/Agda/Core/Metatheory/ComputedSpines.agda) obtains the argument evidence directly from the successful check. This works at every position for simple-fragment arguments in a simple context. The separate regular formation witness for computed results remains outside this theorem.
+
+[TypeSchemes](../src/Agda/Core/Metatheory/TypeSchemes.agda) handles a different form of dependency. A variable declared at exactly `Set 0` may appear as a type in the domain or codomain of a Pi. Substitution must provide a well-formed scheme for each variable used in type position. An ordinary value binder whose domain differs syntactically from `Set 0` creates no such obligation. Strengthening reflects equality with the closed type `Set 0`, which lets the proof lift this invariant under either kind of binder.
+
+[SchemeChecking](../src/Agda/Core/Metatheory/SchemeChecking.agda) covers annotated nested lambdas ending in a variable and applications with covered arguments. The [audit](../src/Agda/Core/Metatheory/SchemeCheckingAudit.agda) checks polymorphic identity at `Level` and at an ambient type variable. It specializes a four-argument constant function to `Level` and `String`, checks that the result has type `Level`, and rejects both a bad type argument and a bad value argument to identity. These theorems use explicit fragment evidence. The automatic recognizer still covers the earlier simple fragment. Combining type parameters with open universe levels and general value-indexed types remains open.
+
 ### Universe levels in explicit annotations
 
 [AnnotationValidity](../src/Agda/Core/Metatheory/AnnotationValidity.agda) recovers `WfSort Γ (typeSort a)` and `WfType Γ a` from any typing of `TAnn u a`, even through outer conversions. The first premise of `TyAnn` checks the level expression in `Set`, `Prop` or `SSet` at `Level`. Infinite sorts carry a natural number tag and use zero as a uniform trivial witness. The new premise participates in weakening, substitution, certificate traversal, erasure and completeness. The latter accounts for its own recursive budget and conversion sites.
@@ -1171,7 +1183,14 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `LevelFunctions.agda` | 127 | Typed substitution and coverage for level families |
 | `LevelFunctionsAudit.agda` | 86 | Computed, open, constant and rejected calls |
 | `SimpleFormation.agda` | 184 | Simple type formation and closure under weakening and substitution |
-| `SimpleValidity.agda` | 268 | Recursive certificates from successful higher-order worker runs |
+| `SimpleWeakening.agda` | 98 | Certified typing under context weakening |
+| `ComputedFamilies.agda` | 145 | Formation and repeated instantiation with mobile level images |
+| `ComputedSpines.agda` | 75 | Computed level arguments at every position |
+| `ComputedSpinesAudit.agda` | 81 | Open beta redex and let arguments under repeated binders |
+| `TypeSchemes.agda` | 115 | Formation and lifted substitution for Set 0 variables |
+| `SchemeChecking.agda` | 119 | Certified type and value applications |
+| `SchemeCheckingAudit.agda` | 135 | Open and closed identity and two-type constant function |
+| `SimpleValidity.agda` | 289 | Recursive certification and weakening from successful simple worker runs |
 | `SimpleRecognition.agda` | 166 | Complete syntax recognition and exact public result projection |
 | `SimpleValidityAudit.agda` | 114 | Higher-order iteration, check-only binders and recognition boundaries |
 | `WorkerFormation.agda` | 159 | Exact formation evidence at checker boundaries |
