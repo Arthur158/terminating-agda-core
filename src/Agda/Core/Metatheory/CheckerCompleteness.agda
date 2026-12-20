@@ -457,6 +457,23 @@ checkTypeF-complete Γ d bc =
   let (fl₀ , ok) = checkTypeF-complete-conv Γ d (fst bc) (snd bc)
   in  fl₀ , (λ fl le → ok fl fl le le)
 
+-- The sort index uses the same conversion-site criterion as the
+-- type expression. Both checks run at the public fuel budget.
+@0 LevelSites : Relation → Context α → Sort α → Set
+LevelSites R Γ s = Σ[ l ∈ (Γ ⊢ annotationLevel s ∶ levelType) ] Sites R l
+
+@0 formation-complete : {rsig : Singleton sig} (Γ : Context α) (a : Type α)
+  → LevelSites (Converts rsig) Γ (typeSort a)
+  → (wf : WfType Γ a) → Sites (Converts rsig) wf
+  → EventuallyOk rsig (λ fl → checkFormationF {{fl = fl}} Γ a)
+formation-complete Γ a (l , bl) wf bw =
+  let n , index = checkTypeF-complete Γ l bl
+      m , form = checkTypeF-complete Γ wf bw
+  in maxFuel n m , λ fl le →
+    let _ , el = index fl (fLe-trans (fLe-maxL n m) le)
+        w , ew = form fl (fLe-trans (fLe-maxR n m) le)
+    in w , either-right el ew
+
 -- | TOP-LEVEL EXECUTABLE COMPLETENESS COROLLARY (`checkType-complete`):
 --   Our ACTUAL production top-level entry point `checkType Γ u A` succeeds
 --   for all sufficient fuel `fl ≥ fl₀`!
@@ -464,11 +481,12 @@ checkTypeF-complete Γ d bc =
   : {rsig : Singleton sig}
     (Γ : Context α) {u : Term α} {A : Type α}
     (d : Γ ⊢ u ∶ A) → Sites (Converts rsig) d
+  → LevelSites (Converts rsig) Γ (typeSort A)
   → (wf : WfType Γ A) → Sites (Converts rsig) wf
   → EventuallyOk rsig (λ _ → checkType Γ u A)
-checkType-complete Γ d bc wf bw =
+checkType-complete Γ {A = a} d bc bl wf bw =
   let n , chk = checkTypeF-complete Γ d bc
-      m , form = checkTypeF-complete Γ wf bw
+      m , form = formation-complete Γ a bl wf bw
   in maxFuel n m , (λ fl le →
     let t , et = chk fl (fLe-trans (fLe-maxL n m) le)
         w , ew = form fl (fLe-trans (fLe-maxR n m) le)
@@ -599,14 +617,15 @@ inferTypeF-complete Γ d bc =
   : {rsig : Singleton sig}
     (Γ : Context α) {u : Term α} {A : Type α}
     (d : Γ ⊢ u ∶ A) → Subsites (Converts rsig) d
+  → LevelSites (Converts rsig) Γ (typeSort (synthesis d))
   → (wf : WfType Γ (synthesis d)) → Sites (Converts rsig) wf
   → Σ[ fl₀ ∈ Fuel ]
       (∀ fl → fl₀ ≤F fl →
         Σ[ t ∈ (Γ ⊢ u ∶ synthesis d) ]
           (runTCM (inferType Γ u) (MkTCEnv rsig fl) ≡ Right (synthesis d , t)))
-inferType-complete Γ d bc wf bw =
+inferType-complete Γ d bc bl wf bw =
   let n , syn = inferTypeF-complete-gen Γ d bc
-      m , form = checkTypeF-complete Γ wf bw
+      m , form = formation-complete Γ (synthesis d) bl wf bw
   in maxFuel n m , (λ fl le →
     let l = fLe-trans (fLe-maxL n m) le
         t , et = syn fl fl l l

@@ -90,10 +90,10 @@ opaque
   @0 inference : Σ[ n ∈ Fuel ] (∀ i → n ≤F i →
     Σ[ d ∈ (CtxEmpty ⊢ program ∶ output) ]
       runTCM (inferType CtxEmpty program) (MkTCEnv rs i) ≡ Right (output , d))
-  inference = Solve.inference rs synthesis-ok output-ok
+  inference = Solve.inference rs synthesis-ok output-ok (via tt (lsuc (via tt (lsuc zero-ok) (same refl))) (same refl))
 
   @0 checking : EventuallyOk rs (λ _ → checkType CtxEmpty program output)
-  checking = Solve.checking rs checking-ok output-ok
+  checking = Solve.checking rs checking-ok output-ok (via tt (lsuc (via tt (lsuc zero-ok) (same refl))) (same refl))
 
   @0 threshold : maxFuel (fst inference) (fst checking) ≡ fuel 11
   threshold = refl

@@ -63,6 +63,7 @@ checks rs = Complete.check-stored rs empty ref tt tree
   (level (evalC-reduces EvCLevel) (evalC-reduces (EvCAnn EvCLevel)) , tt)
   (tt , tt , tt) (same refl , (same refl , (same refl , tt)) ,
     (same refl , (same refl , tt)) , (same refl , tt))
+  (TyLZero , (1 , (TyLevel , tt) , tt) , tt , same refl , tt)
 
 -- Inference skips the outer casts and checks formation of Level.
 @0 infers : (rs : Singleton sig) → Σ[ n ∈ Fuel ] (∀ fl → n ≤F fl →
@@ -70,6 +71,7 @@ checks rs = Complete.check-stored rs empty ref tt tree
   (runTCM (inferType CtxEmpty TLZero) (MkTCEnv rs fl) ≡ Right (levelType , e)) ×
   (Certified e × Chain CtxEmpty levelType alias))
 infers rs = Complete.infer-stored rs empty ref tt tree tt tt (same refl , tt)
+  (TyLZero , (1 , (TyLevel , tt) , tt) , tt , same refl , tt)
 
 open import Agda.Core.Metatheory.CoreSubjectReduction using (ReducesTo-refl-Pi)
 
@@ -172,6 +174,8 @@ retyped-tree =
   Σ[ e ∈ (CtxEmpty ⊢ TLZero ∶ level-at-max) ]
     (runTCM (checkType CtxEmpty TLZero level-at-max) (MkTCEnv rs fl) ≡ Right e) × Certified e)
 check-max rs = Complete.check-stored rs empty retyped tt retyped-tree (at-max , tt) tt (sort-at-max , tt)
+  (TyLMax TyLZero TyLZero , (2 , (TyLevel , tt) , ((TyLevel , tt) , tt) , (TyLevel , tt) , tt) ,
+    (tt , tt) , same refl , (same refl , tt) , (same refl , tt))
 
 opaque
   unfolding ScopeThings RScope

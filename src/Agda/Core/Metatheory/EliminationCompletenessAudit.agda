@@ -121,10 +121,10 @@ opaque
   level-ok = via tt level (same refl)
 
   @0 projection-runs : Solve.Runs (sing sig) CtxEmpty computed levelType
-  projection-runs = Solve.both (sing sig) projected (via tt projected (same refl)) level-ok
+  projection-runs = Solve.both (sing sig) projected (via tt projected (same refl)) level-ok (via tt lzero (same refl))
 
   @0 case-runs : Solve.Runs (sing sig) CtxEmpty term result
-  case-runs = Solve.both (sing sig) example (via tt example (same refl)) output-ok
+  case-runs = Solve.both (sing sig) example (via tt example (same refl)) output-ok (via tt (lsuc (via tt (lsuc zero-ok) (same refl))) (same refl))
 
   @0 case-unique : ∀ {a} → Synth CtxEmpty term a → a ≡ result
   case-unique p = unique p example

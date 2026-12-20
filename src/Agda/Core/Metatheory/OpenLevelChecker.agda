@@ -9,7 +9,7 @@ open import Agda.Core.Rules.Intrinsic
 open import Agda.Core.TCM.Instances
 open import Agda.Core.Checkers.TypeCheck
 open import Agda.Core.Metatheory.CheckerCompleteness
-open import Agda.Core.Metatheory.TypedCheckerCompleteness using (Valid; Chain)
+open import Agda.Core.Metatheory.TypedCheckerCompleteness using (Valid; Chain; LevelReady)
 open import Agda.Core.Metatheory.ConversionFragment
 open import Agda.Core.Metatheory.CheckerCoverage using (attach; join)
 open import Agda.Core.Metatheory.IntrinsicUniverses
@@ -70,7 +70,7 @@ reference (mx a b) =
 check-level {Γ = Γ} rs g x =
   let d , c , b , h , syn = reference x
       w = attach {Γ = Γ} TyLevel (sort-formed {s = levelSort} level-kind) 0 tt
-  in Complete.check rs g d b c h TyLevel tt w (same refl , tt)
+  in Complete.check rs g d b c h TyLevel tt w (same refl , tt) (TyLZero , (1 , (TyLevel , tt) , tt) , tt , same refl , tt)
 
 @0 set-site : Typed Γ u → Typed Γ v → Same u v → Fragment Γ (sortType (STyp u)) (sortType (STyp v))
 set-site {u = u} {v} x y eq =
@@ -84,6 +84,7 @@ set-site {u = u} {v} x y eq =
 check-set {Γ = Γ} {u} {v} rs g x y eq =
   let d , (n , p) , b , h , syn = reference x
       e , (m , q) , f , j , _ = reference (s y)
+      dl , cl , bl , hl , _ = reference (s (s y))
       site = set-site (s x) (s y) (λ ρ → cong suc (eq ρ))
       k , ok = complete rs site
       cv , _ = ok k k (fLe-refl k) (fLe-refl k)
@@ -94,6 +95,7 @@ check-set {Γ = Γ} {u} {v} rs g x y eq =
         (next-kind {s = STyp (TLSuc v)} (m , e , q))) m q
   in Complete.check rs g (TyConv (TyType d) cv) b tree (site , h)
     (TyType e) f w (set-site (s (s y)) (s (s y)) (λ _ → refl) , j)
+    (dl , cl , bl , hl)
 
 open import Agda.Core.Rules.WellFormed using (WfType)
 open import Agda.Core.Rules.Conversion
@@ -104,11 +106,12 @@ infer-level {Γ = Γ} {u} rs g x =
   let d , c , b , h , syn = reference x
       w = attach {Γ = Γ} TyLevel (sort-formed {s = levelSort} level-kind) 0 tt
       infer = transport Finish syn (Complete.infer rs g d b c (snd h))
-      n , ok = infer TyLevel tt w (same refl , tt)
+      n , ok = infer TyLevel tt w (same refl , tt) (TyLZero , (1 , (TyLevel , tt) , tt) , tt , same refl , tt)
   in n , λ fl le → let e , p , t , _ = ok fl le in e , p , t
   where
     @0 Finish : Type _ → Set
     Finish a = (w : WfType Γ a) → BidirComplete w → Certified w → Sites Fragment w
+      → LevelReady Fragment Γ (typeSort a)
       → Σ[ n ∈ Fuel ] (∀ fl → n ≤F fl → Σ[ e ∈ (Γ ⊢ u ∶ a) ]
         (runTCM (inferType Γ u) (MkTCEnv rs fl) ≡ Right (a , e)) ×
         (Certified e × Chain Γ a levelType))

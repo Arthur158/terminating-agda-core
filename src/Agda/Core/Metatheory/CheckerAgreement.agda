@@ -153,7 +153,7 @@ replay (More {{fl}}) ρ {Γ = Γ} {b = b} (under {x = x} {u} {v = v} {e = e} w z
 -- Public checking also validates the requested type at the same fuel.
 @0 FormationRun : TCEnv → (Γ : Context α) → Type α → Set
 FormationRun ρ Γ b = Σ[ w ∈ WfType Γ b ]
-  runTCM (checkTypeF {{fl = tcFuel ρ}} Γ (unType b) (sortType (typeSort b))) ρ ≡ Right w
+  runTCM (checkFormationF {{fl = tcFuel ρ}} Γ b) ρ ≡ Right w
 
 @0 explain : ∀ (ρ : TCEnv) {Γ : Context α} {u a b} {d : Γ ⊢ u ∶ a} {e : Γ ⊢ u ∶ b}
   → runTCM (inferType Γ u) ρ ≡ Right (a , d)
@@ -163,7 +163,7 @@ explain ρ {Γ = Γ} {u} {a} {b} {d} {e} i j =
   form j , worker (tcFuel ρ) ρ Γ u (infer-worker {Γ = Γ} {u} ρ i) (check-worker ρ j)
   where
   @0 form : runTCM (checkType Γ u b) ρ ≡ Right e → FormationRun ρ Γ b
-  form h with runTCM (checkTypeF {{fl = tcFuel ρ}} Γ (unType b) (sortType (typeSort b))) ρ
+  form h with runTCM (checkFormationF {{fl = tcFuel ρ}} Γ b) ρ
   ... | Left _ = case h of λ ()
   ... | Right w = w , refl
 

@@ -123,6 +123,12 @@ children g (TyLMax d e) (b , c) (suc n , _ , p , q) =
 Solver rsig R = ∀ {@0 α} {Γ : Context α} {a b}
   → Valid Γ → Chain Γ a b → R Γ a b → Converts rsig Γ a b
 
+-- The level itself is an ordinary typing premise, so it can use the
+-- same solver and the same validity assumptions as the type expression.
+@0 LevelReady : Relation → Context α → Sort α → Set
+LevelReady R Γ s = Σ[ l ∈ (Γ ⊢ annotationLevel s ∶ levelType) ]
+  (Certified l × (BidirComplete l × Sites R l))
+
 module Solve {rsig : Singleton sig} (R : Relation) (solve : Solver rsig R) where
   @0 sites : (d : Γ ⊢ u ∶ a) → Sites Typed d → Sites R d → Sites (Converts rsig) d
   @0 subs : (d : Γ ⊢ u ∶ a) → Subsites Typed d → Subsites R d → Subsites (Converts rsig) d
@@ -151,24 +157,29 @@ module Solve {rsig : Singleton sig} (R : Relation) (solve : Solver rsig R) where
   subs (TyAnn l d e) (o , p , q) (a , r , s) = sites l o a , sites d p r , sites e q s
   subs (TyLMax d e) (p , q) (r , s) = sites d p r , sites e q s
 
+  @0 level-sites : ∀ {s} → Valid Γ → LevelReady R Γ s → LevelSites (Converts rsig) Γ s
+  level-sites g (l , c , b , h) = l , sites l (typed g l b c) h
+
   @0 check : Valid Γ → (d : Γ ⊢ u ∶ a) → BidirComplete d → Certified d → Sites R d
     → (w : WfType Γ a) → BidirComplete w → Certified w → Sites R w
+    → LevelReady R Γ (typeSort a)
     → Σ[ n ∈ Fuel ] (∀ fl → n ≤F fl → Σ[ e ∈ (Γ ⊢ u ∶ a) ]
         (runTCM (checkType Γ u a) (MkTCEnv rsig fl) ≡ Right e) × Certified e)
-  check {Γ = Γ} g d b c r w bw cw rw =
+  check {Γ = Γ} {a = a} g d b c r w bw cw rw lev =
     let n , h = checkType-complete {rsig = rsig} Γ d (sites d (typed g d b c) r)
-                  w (sites w (typed g w bw cw) rw)
+                  (level-sites {s = typeSort a} g lev) w (sites w (typed g w bw cw) rw)
     in n , λ fl le → let e , eq = h fl le
       in e , eq , check-certified (MkTCEnv rsig fl) d b c eq
 
   @0 infer : Valid Γ → (d : Γ ⊢ u ∶ a) → BidirComplete d → Certified d → Subsites R d
     → (w : WfType Γ (synthesis d)) → BidirComplete w → Certified w → Sites R w
+    → LevelReady R Γ (typeSort (synthesis d))
     → Σ[ n ∈ Fuel ] (∀ fl → n ≤F fl → Σ[ e ∈ (Γ ⊢ u ∶ synthesis d) ]
         (runTCM (inferType Γ u) (MkTCEnv rsig fl) ≡ Right (synthesis d , e)) ×
         (Certified e × Chain Γ (synthesis d) a))
-  infer {Γ = Γ} g d b c r w bw cw rw =
+  infer {Γ = Γ} g d b c r w bw cw rw lev =
     let n , h = inferType-complete {rsig = rsig} Γ d (subs d (children g d b c) r)
-                  w (sites w (typed g w bw cw) rw)
+                  (level-sites {s = typeSort (synthesis d)} g lev) w (sites w (typed g w bw cw) rw)
     in n , λ fl le → let e , eq = h fl le
       in e , eq , fst (infer-certified (MkTCEnv rsig fl) d b c eq) , casts d c
 
@@ -176,15 +187,17 @@ module Solve {rsig : Singleton sig} (R : Relation) (solve : Solver rsig R) where
   -- derivation or certificate has to be supplied by the caller.
   @0 check-stored : Valid Γ → (d : Γ ⊢ u ∶ a) → BidirComplete d → (c : Certified d) → Sites R d
     → (let w = fst (snd (formed (d , c)))) → BidirComplete w → Sites R w
+    → LevelReady R Γ (typeSort a)
     → Σ[ n ∈ Fuel ] (∀ fl → n ≤F fl → Σ[ e ∈ (Γ ⊢ u ∶ a) ]
         (runTCM (checkType Γ u a) (MkTCEnv rsig fl) ≡ Right e) × Certified e)
-  check-stored {a = a} g d b c r bw rw =
-    let f = formed (d , c) in check g d b c r (fst (snd f)) bw (formation {a = a} f) rw
+  check-stored {a = a} g d b c r bw rw lev =
+    let f = formed (d , c) in check g d b c r (fst (snd f)) bw (formation {a = a} f) rw lev
 
   @0 infer-stored : Valid Γ → (d : Γ ⊢ u ∶ a) → BidirComplete d → (c : Certified d) → Subsites R d
     → (let w = fst (snd (source (casts d c)))) → BidirComplete w → Sites R w
+    → LevelReady R Γ (typeSort (synthesis d))
     → Σ[ n ∈ Fuel ] (∀ fl → n ≤F fl → Σ[ e ∈ (Γ ⊢ u ∶ synthesis d) ]
         (runTCM (inferType Γ u) (MkTCEnv rsig fl) ≡ Right (synthesis d , e)) ×
         (Certified e × Chain Γ (synthesis d) a))
-  infer-stored g d b c r bw rw =
-    let f = source (casts d c) in infer g d b c r (fst (snd f)) bw (formation {a = synthesis d} f) rw
+  infer-stored g d b c r bw rw lev =
+    let f = source (casts d c) in infer g d b c r (fst (snd f)) bw (formation {a = synthesis d} f) rw lev

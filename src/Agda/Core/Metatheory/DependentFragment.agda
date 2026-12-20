@@ -219,13 +219,13 @@ module @0 Solve (rs : Singleton sig) where
   arms (selected r t bs) = E.Split.cons (E.Split.selected r (chk t)) (arms bs)
   arms (excluded r neq bs) = E.Split.cons (E.Split.excluded r neq) (arms bs)
 
-  @0 inference : Synth Γ u a → Form Γ a →
+  @0 inference : Synth Γ u a → Form Γ a → Check Γ (annotationLevel (typeSort a)) levelType →
     Σ[ n ∈ Fuel ] (∀ i → n ≤F i → Σ[ d ∈ (Γ ⊢ u ∶ a) ]
       runTCM (inferType Γ u) (MkTCEnv rs i) ≡ Right (a , d))
-  inference d w = D.infer (syn d) (chk w)
+  inference d w l = D.infer (syn d) (chk w) (chk l)
 
-  @0 checking : Check Γ u a → Form Γ a → EventuallyOk rs (λ _ → checkType Γ u a)
-  checking d w = D.check (chk d) (chk w)
+  @0 checking : Check Γ u a → Form Γ a → Check Γ (annotationLevel (typeSort a)) levelType → EventuallyOk rs (λ _ → checkType Γ u a)
+  checking d w l = D.check (chk d) (chk w) (chk l)
 
   @0 Runs : Context α → Term α → Type α → Set
   Runs Γ u a = Σ[ n ∈ Fuel ] (∀ i j → n ≤F i → n ≤F j →
@@ -233,10 +233,10 @@ module @0 Solve (rs : Singleton sig) where
       runTCM (inferType Γ u) (MkTCEnv rs i) ≡ Right (a , d)) ×
     TCMOk (MkTCEnv rs j) (checkType Γ u a))
 
-  @0 both : Synth Γ u a → Check Γ u a → Form Γ a → Runs Γ u a
-  both p q w =
-    let n , h = inference p w
-        m , g = checking q w
+  @0 both : Synth Γ u a → Check Γ u a → Form Γ a → Check Γ (annotationLevel (typeSort a)) levelType → Runs Γ u a
+  both p q w lev =
+    let n , h = inference p w lev
+        m , g = checking q w lev
     in maxFuel n m , λ i j l r →
       h i (fLe-trans (fLe-maxL n m) l) , g j (fLe-trans (fLe-maxR n m) r)
 

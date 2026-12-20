@@ -87,7 +87,7 @@ opaque
     (equal-sort refl) (via tt level (same refl)) arms-ok
 
   @0 indexed-runs : Solve.Runs (sing sig) Γ term levelType
-  indexed-runs = Solve.both (sing sig) example (via tt example (same refl)) (via tt level (same refl))
+  indexed-runs = Solve.both (sing sig) example (via tt example (same refl)) (via tt level (same refl)) (via tt lzero (same refl))
 
   @0 ns : Branches (mempty ▸ "v") N (AllNameCon N)
   ns = BsCons (BBranch (sing base) (sing (dataFieldScope {d = N} base)) TLZero)
@@ -103,4 +103,4 @@ opaque
         (via tt (lsuc (via tt lzero (same refl))) (same refl)) done))
 
   @0 unindexed-runs : Solve.Runs (sing sig) Δ ordinary levelType
-  unindexed-runs = Solve.both (sing sig) simple (via tt simple (same refl)) (via tt level (same refl))
+  unindexed-runs = Solve.both (sing sig) simple (via tt simple (same refl)) (via tt level (same refl)) (via tt lzero (same refl))

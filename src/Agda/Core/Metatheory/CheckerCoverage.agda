@@ -211,7 +211,9 @@ pi-term {Γ = Γ} {x} m {El s u} {El k v} h j kind = (λ fl env eq →
 @0 public-formation : ∀ {Γ : Context α} {u a} (env : TCEnv) {d : Γ ⊢ u ∶ a}
   → TypeCovered Γ a → runTCM (checkType Γ u a) env ≡ Right d → Formed Γ a
 public-formation {Γ = Γ} {u} {a} env h eq
-  with runTCM (checkTypeF {{fl = tcFuel env}} Γ (unType a) (sortType (typeSort a))) env in ew
+  with runTCM (checkTypeF {{fl = tcFuel env}} Γ (annotationLevel (typeSort a)) levelType) env
+... | Left _ = case eq of λ ()
+... | Right _ with runTCM (checkTypeF {{fl = tcFuel env}} Γ (unType a) (sortType (typeSort a))) env in ew
 ... | Left _ = case eq of λ ()
 ... | Right _ = fst (h (tcFuel env) env ew)
 

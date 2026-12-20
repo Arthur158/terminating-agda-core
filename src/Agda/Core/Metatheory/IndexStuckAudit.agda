@@ -117,4 +117,4 @@ opaque
   example = split {x = "z"} {d = D} {rt = natTy} var ReducesTo-refl-Data refl formation
     (equal-sort refl) (via tt (family nil nil) (same refl)) branch
   @0 checked-case : Solve.Runs (sing sig) Γ term natTy
-  checked-case = Solve.both (sing sig) example (via tt example (same refl)) (via tt (family nil nil) (same refl))
+  checked-case = Solve.both (sing sig) example (via tt example (same refl)) (via tt (family nil nil) (same refl)) (via tt lzero (same refl))

@@ -107,21 +107,22 @@ binding bound wa body wb =
       in TyLet d e , either-right ed (either-right ea (either-right ee (either-right eb refl)))
 
 -- Public calls also check formation of the result or requested type.
-@0 infer : Infers rs Γ u a → Forms rs Γ a →
+@0 infer : Infers rs Γ u a → Forms rs Γ a → Checks rs Γ (annotationLevel (typeSort a)) levelType →
   Σ[ n ∈ Fuel ] (∀ i → n ≤F i → Σ[ d ∈ (Γ ⊢ u ∶ a) ]
     runTCM (inferType Γ u) (MkTCEnv rs i) ≡ Right (a , d))
-infer syn w =
-  let n , h = pair syn w
+infer syn w lev =
+  let n , h = pair syn (pair lev w)
   in n , λ i l →
-    let (d , ed) , _ , ew = h i i l l
-    in d , either-right (either-right ed (either-right ew refl)) refl
+    let (d , ed) , (_ , el) , _ , ew = h i i l l
+    in d , either-right (either-right ed (either-right (either-right el ew) refl)) refl
 
-@0 check : Checks rs Γ u a → Forms rs Γ a → EventuallyOk rs (λ _ → checkType Γ u a)
-check chk w =
-  let n , h = pair chk w
+@0 check : Checks rs Γ u a → Forms rs Γ a → Checks rs Γ (annotationLevel (typeSort a)) levelType →
+  EventuallyOk rs (λ _ → checkType Γ u a)
+check chk w lev =
+  let n , h = pair chk (pair lev w)
   in n , λ i l →
-    let (d , ed) , _ , ew = h i i l l
-    in d , map-right fst (either-right ew (either-right ed refl))
+    let (d , ed) , (_ , el) , _ , ew = h i i l l
+    in d , map-right fst (either-right (either-right el ew) (either-right ed refl))
 
 -- Checking a let is distinct from inferring it. In particular its body
 -- can be checked directly against a weakened target.

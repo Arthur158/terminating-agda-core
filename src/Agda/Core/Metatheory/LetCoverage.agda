@@ -92,7 +92,9 @@ let-checkable {Γ = Γ} {x} {u} {v} {a} hu hv wa (More {{fl}}) env eq
   → runTCM (inferType Γ u) env ≡ Right r → TypeCovered Γ (fst r) → Formed Γ (fst r)
 infer-formation {Γ = Γ} {u} env eq h with runTCM (inferTypeF {{fl = tcFuel env}} Γ u) env
 ... | Left _ = case eq of λ ()
-... | Right (a , t) with runTCM (checkTypeF {{fl = tcFuel env}} Γ (unType a) (sortType (typeSort a))) env in ew
+... | Right (a , t) with runTCM (checkTypeF {{fl = tcFuel env}} Γ (annotationLevel (typeSort a)) levelType) env
+...   | Left _ = case eq of λ ()
+...   | Right _ with runTCM (checkTypeF {{fl = tcFuel env}} Γ (unType a) (sortType (typeSort a))) env in ew
 ...   | Left _ = case eq of λ ()
 ...   | Right _ with eq
 ...     | refl = fst (h (tcFuel env) env ew)

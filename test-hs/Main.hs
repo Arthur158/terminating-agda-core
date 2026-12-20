@@ -389,8 +389,33 @@ introductionTests =
              (fun lev (S.El l (S.TLet (S.TApp S.TLZero S.TLZero) S.TLevel)))
          ]
 
+-- Bypass TAnn. Check an external target and infer a variable whose
+-- context entry has the same type. Reduction drops the unused value.
+publicSortTests :: [TestResult]
+publicSortTests =
+  case SC.checkRawSignature (MkRawSignature [] [] []) fuel of
+    Left err -> [Fail "public sort setup" err]
+    Right (sig, _) ->
+      let env = TC.MkTCEnv sig fuel
+          target v = S.El (S.STyp (S.TLet v S.TLZero)) S.TLevel
+          invalid = target (S.TApp S.TLZero S.TLZero)
+          valid = target S.TLZero
+          check a = TC.runTCM (Typing.checkType Ctx.CtxEmpty S.TLZero a) env
+          inferVar a = TC.runTCM
+            (Typing.inferType (Ctx.CtxExtend Ctx.CtxEmpty a) (S.TVar Zero)) env
+          expect name wanted result = case result of
+            Left err | wanted -> Fail name err
+                     | otherwise -> Pass name
+            Right _ | wanted -> Pass name
+                    | otherwise -> Fail name "accepted a malformed level"
+      in [ expect "public check rejects malformed expected level" False (check invalid)
+         , expect "public check accepts reducible expected level" True (check valid)
+         , expect "public inference rejects malformed result level" False (inferVar invalid)
+         , expect "public inference accepts reducible result level" True (inferVar valid)
+         ]
+
 allTests :: [TestResult]
-allTests = introductionTests ++ neutralTests ++ [forgedNeutral] ++
+allTests = publicSortTests ++ introductionTests ++ neutralTests ++ [forgedNeutral] ++
   -- 1. Positive tests (Tier 1 + Tier 2)
   [ expectPassBoth "positive: Bool + not" sigValidBool
   , expectPassBoth "positive: nested constructor match and conflict" (sigNestedIndices False)

@@ -220,7 +220,7 @@ spine {Γ = Γ} {us = TSCons u us} {tel = ExtendTel q x a tel} fl env (TyCons t 
   → runTCM (checkType Γ u a) env ≡ Right d →
     runTCM (checkTypeF {{fl = tcFuel env}} Γ u a) env ≡ Right d
 check-worker {Γ = Γ} {u} {a} env eq
-  with runTCM (checkTypeF {{fl = tcFuel env}} Γ (unType a) (sortType (typeSort a))) env
+  with runTCM (checkFormationF {{fl = tcFuel env}} Γ a) env
 ... | Left _ = case eq of λ ()
 ... | Right _ with runTCM (checkTypeF {{fl = tcFuel env}} Γ u a) env
 ...   | Left _ = case eq of λ ()
@@ -231,7 +231,7 @@ check-worker {Γ = Γ} {u} {a} env eq
     runTCM (inferTypeF {{fl = tcFuel env}} Γ u) env ≡ Right r
 infer-worker {Γ = Γ} {u} env eq with runTCM (inferTypeF {{fl = tcFuel env}} Γ u) env
 ... | Left _ = case eq of λ ()
-... | Right (a , t) with runTCM (checkTypeF {{fl = tcFuel env}} Γ (unType a) (sortType (typeSort a))) env
+... | Right (a , t) with runTCM (checkFormationF {{fl = tcFuel env}} Γ a) env
 ...   | Left _ = case eq of λ ()
 ...   | Right _ = eq
 

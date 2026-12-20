@@ -469,13 +469,21 @@ inferTypeF {{More {{fl}}}} ctx (TAnn u t) = do
   (_,_) t <$> (TyAnn dl wt <$> checkTypeF {{fl}} ctx u t)
 {-# COMPILE AGDA2HS inferTypeF #-}
 
+-- Public callers can supply a type directly, without a TAnn node.
+-- Check the sort index before conversion can discard any of its syntax.
+checkFormationF : {{fl : Fuel}} → (Γ : Context α) (a : Type α) → TCM (WfType Γ a)
+checkFormationF {{fl}} ctx a = do
+  _ ← checkTypeF {{fl}} ctx (annotationLevel (typeSort a)) levelType
+  checkTypeF {{fl}} ctx (unType a) (sortType (typeSort a))
+{-# COMPILE AGDA2HS checkFormationF #-}
+
 -- | Public top-level entry points (pulling `Fuel` from `TCEnv`).
 -- The fuel-indexed workers handle individual premises. Public entry
 -- points also establish formation of the requested or inferred type.
 checkRegular : ∀ (Γ : Context α) u (ty : Type α) → TCM ((Γ ⊢ u ∶ ty) × WfType Γ ty)
 checkRegular ctx u ty = do
   I {{fl}} ← tcmFuel
-  wf ← checkTypeF {{fl}} ctx (unType ty) (sortType (typeSort ty))
+  wf ← checkFormationF {{fl}} ctx ty
   d ← checkTypeF {{fl}} ctx u ty
   return (d , wf)
 {-# COMPILE AGDA2HS checkRegular #-}
@@ -488,7 +496,7 @@ inferRegular : ∀ (Γ : Context α) u → TCM (Σ[ t ∈ Type α ] ((Γ ⊢ u �
 inferRegular ctx u = do
   I {{fl}} ← tcmFuel
   ty , d ← inferTypeF {{fl}} ctx u
-  wf ← checkTypeF {{fl}} ctx (unType ty) (sortType (typeSort ty))
+  wf ← checkFormationF {{fl}} ctx ty
   return (ty , d , wf)
 {-# COMPILE AGDA2HS inferRegular #-}
 

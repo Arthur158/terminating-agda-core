@@ -94,4 +94,4 @@ opaque
   example = split {x = "z"} {d = D} {rt = motive} var ReducesTo-refl-Data refl wf
     (equal-sort refl) (via tt (family nil (cons (via tt var (same refl)) nil)) (same refl)) branch
   @0 refined-runs : Solve.Runs (sing sig) Γ term (box one)
-  refined-runs = Solve.both (sing sig) example (via tt example (same refl)) wf
+  refined-runs = Solve.both (sing sig) example (via tt example (same refl)) wf (via tt lzero (same refl))
