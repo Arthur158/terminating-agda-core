@@ -82,7 +82,7 @@ See the [progress tracker](progress.md) for estimates by research area and chang
 | Intrinsic substitution with local definitions | **Proved for equation-respecting stable bodies** | [IntrinsicLets](../src/Agda/Core/Metatheory/IntrinsicLets.agda) and [IntrinsicLetAudit](../src/Agda/Core/Metatheory/IntrinsicLetAudit.agda) | A local definition is inlined or retained with its substituted body. Computed aliases require a reduction to a stable head. |
 | Formation of checked and inferred types | **Proved** | [Regularity.agda](../src/Agda/Core/Metatheory/Regularity.agda) | Both `WfSort Γ (typeSort a)` and `WfType Γ a` follow at any fuel and environment. |
 | Sorts of explicit annotations | **Proved** | [AnnotationValidity](../src/Agda/Core/Metatheory/AnnotationValidity.agda) | The annotation level is typed before conversion, even under outer casts. |
-| Recursive certification of public success | **Open** | [ExpectedSortAudit](../src/Agda/Core/Metatheory/ExpectedSortAudit.agda) | The public boundary rejects the malformed type. Validity of intermediate judgments still needs a proof. |
+| Recursive certification of public success | **Refuted** | [PiSortAudit](../src/Agda/Core/Metatheory/PiSortAudit.agda) | A closed function type has an invalid domain level and a valid outer sort. |
 | Validity of raw typing | **Refuted** | [ConversionValidityAudit.agda](../src/Agda/Core/Metatheory/ConversionValidityAudit.agda) | Even a persistent, covered derivation in the empty context can fail formation. This refutes the conversion field of `ValidityHyp` independently. |
 | Substitution of regular judgments | **Proved with stability evidence** | [RegularSubstitution.agda](../src/Agda/Core/Metatheory/RegularSubstitution.agda) | Both typing and formation must survive substitution. |
 | Open-context type-constructor injectivity | Proved | [ConversionConfluence.agda](../src/Agda/Core/Metatheory/ConversionConfluence.agda) | Transport through dependent case motives remains conditional. |
@@ -267,7 +267,7 @@ The extracted workers now check data and record parameters, both parts of an exp
 
 [BinderValidity](../src/Agda/Core/Metatheory/BinderValidity.agda) inverts function formation through casts and recovers the open codomain under its original binder. `hereditary` gives both the open family and the instantiated result at each application and let, and both endpoints at casts. This is specific to the instance in the derivation. Substitution for arbitrary typed images remains open.
 
-The [audit](../src/Agda/Core/Metatheory/RecursiveValidityAudit.agda) constructs a valid let, rejects an alternative proof of the same term beneath any number of casts, inverts a twice-cast Pi type, and derives local evidence from successful public level inference. The public bridges still require `Checks` or `Covered`. General public success gives formation of the result and its sort. Deriving local validity at every interior node remains open.
+The [audit](../src/Agda/Core/Metatheory/RecursiveValidityAudit.agda) constructs a valid let, rejects an alternative proof of the same term beneath any number of casts, inverts a twice-cast Pi type, and derives local evidence from successful public level inference. The public bridges still require `Checks` or `Covered`. General public success gives formation of the result and its sort. PiSortAudit shows that some accepted terms lack local validity at an interior node.
 
 ### Universe levels in explicit annotations
 
@@ -282,6 +282,10 @@ Checking against a type supplied by the caller bypasses the explicit annotation 
 In [Regularity](../src/Agda/Core/Metatheory/Regularity.agda), `checked-formation` and `inferred-formation` derive `WfSort Γ (typeSort a) × WfType Γ a` from a successful run. These results concern the outer type. A proof for every intermediate judgment would also have to follow each recursive worker call.
 
 [ExpectedSortAudit](../src/Agda/Core/Metatheory/ExpectedSortAudit.agda) proves that in the empty context no term checks against `bad` or infers it at any budget. Replacing the ill-typed binding by zero restores direct checking at fuel 20. The extracted tests exercise checking and variable lookup with both bindings.
+
+### Function domains under infinite sorts
+
+[PiSortAudit](../src/Agda/Core/Metatheory/PiSortAudit.agda) places the malformed type above in the domain of a function returning `Setω`. Its result sort is `SInf 1`, independent of the finite domain level. In the empty context, public checking and inference succeed at fuel 20. Any intrinsic typing would give certified domain formation by `BinderValidity.expose`. Applying `RecursiveValidity.result-type` to that formation proof contradicts `SortValidityAudit.no-sort`. The public outer formation guarantees still hold.
 
 ### Structural substitution
 
@@ -1093,6 +1097,7 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `IntrinsicDepth.agda` | 104 | Monotonicity and merging of certificate depths |
 | `AnnotationValidity.agda` | 33 | Sort and type formation under casts |
 | `SortValidityAudit.agda` | 67 | All-budget rejection of the malformed annotation |
+| `PiSortAudit.agda` | 37 | Accepted closed function type with no intrinsic typing |
 | `ExpectedSortAudit.agda` | 40 | All-budget exclusion of a malformed expected or inferred type |
 | `RecursiveValidity.agda` | 304 | Local characterization and certified premise selection |
 | `BinderValidity.agda` | 77 | Hereditary validity of open and instantiated types |
