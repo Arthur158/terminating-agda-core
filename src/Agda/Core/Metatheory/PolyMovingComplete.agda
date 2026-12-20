@@ -107,3 +107,40 @@ moves-level-let {Γ = Γ} {u = u} {b = b} (_ , e) (_ , d) p
   rewrite e | d with family Γ (substTop (singScope Γ) u b)
 ... | Just _ = refl , _ , refl
 ... | Nothing rewrite snd (families p) = refl , _ , refl
+
+import Agda.Core.Metatheory.PolyMobileChain as M
+
+-- A route records the exact type and how many declared binders
+-- remain. Neither must be reconstructed from the result syntax.
+@0 Follows : Context α → Term α → Type α → Nat → Set
+Follows Γ u a n = Σ[ h ∈ M.Run Γ u a n ] route Γ u ≡ Just (a , n , h)
+
+@0 follow-application : ∀ {Γ : Context α} {x s q u v a n} {b : Type (α ▸ x)} →
+  Follows Γ u (El s (TPi q x a b)) (suc n) → Hit (supply Γ v a) →
+  Follows Γ (TApp u v) (substTop (singScope Γ) v b) n
+follow-application (_ , e) h rewrite e | snd h = _ , refl
+
+@0 follow-level : Follows Γ (TApp u v) a n → Hit (level-check Γ (TApp u v))
+follow-level {Γ = Γ} {u} {v} (_ , e) with basic Γ (TApp u v)
+... | Just _ = _ , refl
+... | Nothing rewrite e = _ , refl
+
+@0 follow-successor : Hit (level-check Γ u) → Hit (level-check Γ (TLSuc u))
+follow-successor {Γ = Γ} {u} h with basic Γ (TLSuc u)
+... | Just _ = _ , refl
+... | Nothing rewrite snd h = _ , refl
+
+@0 follow-maximum : Hit (level-check Γ u) → Hit (level-check Γ v) →
+  Hit (level-check Γ (TLMax u v))
+follow-maximum {Γ = Γ} {u} {v} h k with basic Γ (TLMax u v)
+... | Just _ = _ , refl
+... | Nothing rewrite snd h | snd k = _ , refl
+
+@0 follow-complete : ∀ {Γ : Context α} {x s q f v n} {b : Type (α ▸ x)} →
+  (ρ : TCEnv) → Tracks Γ f (El s (TPi q x levelType b)) (suc n) →
+  Hit (level-check Γ v) →
+  project (infer ρ Γ (TApp f v)) ≡ Just (runTCM (inferType Γ (TApp f v)) ρ)
+follow-complete {Γ = Γ} {v = v} ρ t h = tracked-application ρ t offer-hit
+  where
+  @0 offer-hit : Hit (offer Γ v levelType)
+  offer-hit rewrite snd h = _ , refl

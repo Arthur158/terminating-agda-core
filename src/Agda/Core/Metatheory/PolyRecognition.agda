@@ -281,8 +281,8 @@ calculation Γ u = do
 
 -- Keep the simple route for terms which can only be certified after
 -- observing the worker. The second route reconstructs a mobile typing.
-@0 level-check : (Γ : Context α) (v : Term α) → Maybe (A.LevelCheck Γ v)
-level-check Γ v with S.input Γ v
+@0 basic : (Γ : Context α) (v : Term α) → Maybe (A.LevelCheck Γ v)
+basic Γ v with S.input Γ v
 ... | Just p = Just (A.simple-level p)
 ... | Nothing = do
   (_ , m) , h ← calculation Γ v
@@ -304,6 +304,73 @@ private
   plain (TAnn _ _) = Just (tt , λ _ _ → refl)
   plain _ = Nothing
 
+import Agda.Core.Metatheory.PolyMobileChain as M
+
+@0 Route : Context α → Term α → Set
+Route Γ u = Σ[ a ∈ Type _ ] Σ[ n ∈ Nat ] M.Run Γ u a n
+
+private
+  @0 from-binding : (Γ : Context α) (u : Term α) → Maybe (Route Γ u)
+  from-binding Γ (TLet x u v) = do
+    a , f ← moving Γ u
+    b , g ← moving (CtxLet Γ x u a) v
+    n , p ← close-result Γ x u a b (bound-image f)
+    Just (_ , n , M.begin-run (L.close-stable f g p) p)
+  from-binding Γ u = do
+    a , f ← moving Γ u
+    n , p ← family Γ a
+    Just (a , n , M.begin-run f (R.start-stable p))
+
+  @0 final-level : (v : Term α) → Maybe (Route Γ v) → Maybe (A.LevelCheck Γ v)
+  final-level (TApp _ _) (Just (_ , _ , h)) = Just (M.as-level tt h)
+  final-level (TLSuc _) (Just (_ , _ , h)) = Just (M.as-level tt h)
+  final-level (TLMax _ _) (Just (_ , _ , h)) = Just (M.as-level tt h)
+  final-level _ _ = Nothing
+
+  @0 as-input : (Γ : Context α) (v : Term α) (a : Type α) → Maybe (M.Supply Γ v a)
+  as-input Γ TLevel a = do
+    p ← S.input Γ TLevel
+    Just (M.ordinary p tt A.offer-level)
+  as-input Γ v a = do
+    o , h ← plain v
+    p ← S.input Γ v
+    Just (M.ordinary p o (A.ordinary-input p o h))
+
+  @0 continue-run : (v : Term α) → Maybe (Route Γ u) →
+    ((a : Type α) → Maybe (M.Supply Γ v a)) → Maybe (Route Γ (TApp u v))
+  continue-run v (Just (El s (TPi q x a b) , suc n , f)) arg = do
+    h ← arg a
+    Just (_ , n , M.consume f h)
+  continue-run _ _ _ = Nothing
+
+@0 route : (Γ : Context α) (u : Term α) → Maybe (Route Γ u)
+@0 level-check : (Γ : Context α) (v : Term α) → Maybe (A.LevelCheck Γ v)
+@0 supply : (Γ : Context α) (v : Term α) (a : Type α) → Maybe (M.Supply Γ v a)
+
+-- Descend into the argument only when it needs a computed level.
+route Γ (TApp u v) = prefer (continue-run v (route Γ u) (supply Γ v))
+  (from-binding Γ (TApp u v))
+route Γ (TLSuc l) = do
+  h ← level-check Γ l
+  Just (_ , 0 , M.successor h)
+route Γ (TLMax l k) = do
+  h ← level-check Γ l
+  j ← level-check Γ k
+  Just (_ , 0 , M.maximum′ h j)
+route Γ u = from-binding Γ u
+
+level-check Γ v = prefer (basic Γ v) (final-level v (route Γ v))
+
+supply Γ v (El (STyp TLZero) TLevel) = M.computed <$> level-check Γ v
+supply Γ v a@(El s (TPi q x d b)) = do
+  h , m ← argument Γ v a
+  Just (λ _ _ fl ρ eq → h fl ρ eq , m , (λ cw → (λ ()) , (λ l ())))
+supply Γ (TSort (STyp l)) a = do
+  h ← level-check Γ l
+  Just (M.supply-set h)
+supply Γ v a = as-input Γ v a
+
+private
   @0 simple-offer : (Γ : Context α) (v : Term α) (a : Type α) → Maybe (A.Offer Γ v a)
   simple-offer Γ v (El (STyp TLZero) TLevel) = do
     p ← level-check Γ v
