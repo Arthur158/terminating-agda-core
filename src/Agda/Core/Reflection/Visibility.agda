@@ -189,7 +189,12 @@ module Rebuild (prefix : Nat → Nat) where
       (λ b → R.lam (toRVis v) (R.abs (primStringFromList "x") b)) <$> unquoteWithVis uEnv vEnv (dom ∷ ctx) cod body
     unquoteWithVis _ _ _ vAtom (RLam _) =
       Left "MetaAgda.unquoteWithVis: lambda against non-function visibility type"
-    unquoteWithVis uEnv vEnv ctx _ (RPi q (REl _ dom) (REl _ cod)) = do
+    unquoteWithVis uEnv vEnv ctx (vPi v domVt codVt) (RPi q (REl _ dom) (REl _ cod)) = do
+      rDom ← unquoteWithVis uEnv vEnv ctx vAtom dom
+      rCod ← unquoteWithVis uEnv vEnv (domVt ∷ ctx) codVt cod
+      Right (R.pi (R.arg (R.arg-info (toRVis v) (R.modality R.relevant (unquoteQty q))) rDom)
+                  (R.abs (primStringFromList "_") rCod))
+    unquoteWithVis uEnv vEnv ctx vAtom (RPi q (REl _ dom) (REl _ cod)) = do
       rDom ← unquoteWithVis uEnv vEnv ctx vAtom dom
       rCod ← unquoteWithVis uEnv vEnv (vAtom ∷ ctx) vAtom cod
       Right (R.pi (R.arg (R.arg-info R.visible (R.modality R.relevant (unquoteQty q))) rDom)

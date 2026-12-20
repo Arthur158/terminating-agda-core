@@ -92,13 +92,13 @@ projectionInput t = t
 
 -- A discovered application has a known parameter prefix. Keep the
 -- remaining terms as indices even when some indices are variables.
+splitDataAcc : Nat → Nat → List RawTerm → List RawTerm → Either String RawTerm
+splitDataAcc d zero ps is = Right (RData d (reverse ps) is)
+splitDataAcc d (suc k) ps (a ∷ args) = splitDataAcc d k (a ∷ ps) args
+splitDataAcc _ (suc _) _ [] = Left "missing datatype parameter"
+
 splitData : Nat → Nat → List RawTerm → Either String RawTerm
-splitData d n = go n []
-  where
-    go : Nat → List RawTerm → List RawTerm → Either String RawTerm
-    go zero ps is = Right (RData d (reverse ps) is)
-    go (suc k) ps (a ∷ args) = go k (a ∷ ps) args
-    go (suc _) _ [] = Left "missing datatype parameter"
+splitData d n = splitDataAcc d n []
 
 module QuoteWith (parameterCount : Nat → Nat)
     (application : Nat → List RawTerm → Either String RawTerm) where
