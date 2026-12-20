@@ -16,7 +16,7 @@ open import Agda.Core.Metatheory.PolyIdentity using (id-type; poly-id; after-lev
 module Agda.Core.Metatheory.PolyResidualAudit
   {{@0 globals : Globals}} {{@0 sig : Signature}} where
 
-open import Agda.Core.Metatheory.PolyMovingComplete using (Moves)
+open import Agda.Core.Metatheory.PolyMovingComplete using (Moves; Follows)
 
 private
   @0 passes : ∀ {A : Set} → Maybe (Either TCError A) → Set
@@ -77,3 +77,56 @@ opaque
 
   @0 wrong : fails (infer budget CtxEmpty (TApp (TApp partial-id TLevel) TLevel))
   wrong = tt
+
+  @0 outer : Term mempty
+  outer = TApp poly-id full
+
+  @0 outer-ok : ok (runTCM (inferType CtxEmpty outer) budget)
+  outer-ok = tt
+
+  @0 outer-result : Inferred budget CtxEmpty outer
+  outer-result = obtain (infer budget CtxEmpty outer) tt
+
+  @0 outer-type : fst (fst outer-result) ≡ after-level full
+  outer-type = refl
+
+  @0 lifted : Term mempty
+  lifted = TLMax (TLSuc full) TLZero
+
+  @0 reused : Term mempty
+  reused = TApp (TApp (TApp poly-id lifted) (TSort (STyp full))) TLevel
+
+  @0 reused-result : Inferred budget CtxEmpty reused
+  reused-result = obtain (infer budget CtxEmpty reused) tt
+
+  @0 retained : fst (fst reused-result) ≡ El (STyp lifted) (TSort (STyp full))
+  retained = refl
+
+  @0 wrong-level : fails (infer budget CtxEmpty (TApp poly-id (TApp partial-id TLevel)))
+  wrong-level = tt
+
+  @0 no-fuel : fails (infer (MkTCEnv (sing sig) None) CtxEmpty outer)
+  no-fuel = tt
+
+  -- The residual route consumes two arguments without a new family
+  -- witness. The second use depends on conversion of the first call.
+  @0 two-left : Follows CtxEmpty partial-id (after-level k) 2
+  two-left = _ , refl
+
+  @0 consumed : Follows CtxEmpty full (El (STyp k) TLevel) 0
+  consumed = _ , refl
+
+  @0 nested : Term mempty
+  nested = TApp (TApp outer TLevel) TLZero
+
+  @0 nested-use : Inferred budget CtxEmpty (TApp poly-id nested)
+  nested-use = obtain (infer budget CtxEmpty (TApp poly-id nested)) tt
+
+  @0 nested-type : fst (fst nested-use) ≡ after-level nested
+  nested-type = refl
+
+  @0 bad-universe : Term mempty
+  bad-universe = TApp (TApp (TApp poly-id (TLSuc full)) TLevel) TLZero
+
+  @0 conversion-fails : fails (infer budget CtxEmpty (TApp poly-id bad-universe))
+  conversion-fails = tt
