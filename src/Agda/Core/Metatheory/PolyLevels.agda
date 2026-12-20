@@ -130,3 +130,34 @@ maximum′ ((_ , m) , h) ((_ , n) , k) =
 @0 let-level : ∀ {Γ : Context α} {x u a} {v : Term (α ▸ x)} →
   Binding Γ u a → Calculation (CtxLet Γ x u a) v → Calculation Γ (TLet x u v)
 let-level (h , m) ((k , n) , c) = (infer-let h k level-type , let-in′ lev m n) , check-let h c level-type
+
+open import Agda.Core.Metatheory.PolyMobility using (mobile-app; mobile-let)
+open import Agda.Core.Metatheory.PolyFamilies using (Poly)
+open import Agda.Core.Metatheory.DependentApplication using (application; check-exact)
+
+@0 Argument : Context α → Term α → Type α → Set
+Argument Γ v a = C.Checks Γ v a × Mobile Γ v a
+
+@0 bind-app : ∀ {Γ : Context α} {x q s a u v n} {b : Type (α ▸ x)} →
+  Binding Γ u (El s (TPi q x a b)) → Argument Γ v a →
+  Poly Γ (substTop (singScope Γ) v b) n → Binding Γ (TApp u v) (substTop (singScope Γ) v b)
+bind-app (f , m) (g , r) p = application f g (λ _ → original p) , mobile-app p m r
+
+@0 bind-let : ∀ {Γ : Context α} {x u a n} {v : Term (α ▸ x)} {b} →
+  Binding Γ u a → Binding (CtxLet Γ x u a) v b →
+  Poly Γ (substTop (singScope Γ) u b) n → Binding Γ (TLet x u v) (substTop (singScope Γ) u b)
+bind-let (f , m) (g , r) p = infer-let f g (original p) , mobile-let p m r
+
+@0 app-level : Binding Γ (TApp u v) levelType → Calculation Γ (TApp u v)
+app-level h = h , check-exact (fst h)
+
+-- Checking supplies a target from the outer context. After weakening
+-- it into the let, substitution restores the same target.
+@0 let-argument : ∀ {Γ : Context α} {x u a b n} {v : Term (α ▸ x)} →
+  Binding Γ u a → Argument (CtxLet Γ x u a) v (weakenType (subBindDrop subRefl) b) →
+  Poly Γ b n → Argument Γ (TLet x u v) b
+let-argument {Γ = Γ} {x} {u} {b = b} {n} {v} (h , m) (k , r) p =
+  let e = trans (substType-weaken-drop {x = x} (idSubst (singScope Γ)) u b)
+                (substType-id (singScope Γ) b)
+      w = transport (λ c → Poly Γ c n) (sym e) p
+  in check-let h k (original p) , transport (Mobile Γ (TLet x u v)) e (mobile-let w m r)
