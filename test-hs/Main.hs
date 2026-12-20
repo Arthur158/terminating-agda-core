@@ -148,6 +148,22 @@ sigTwoSwaps wrongField = MkRawSignature [copy] [nat, family] []
       (RFunctionDef (RLam (RLam (RCase 1 (RVar 0)
         [RBBranch 0 (RDataCon 1 0 [field])] (box 1)))))
 
+-- After two swaps and y := next f, the second comparison is
+-- f = next f. Repeating next f in both indices makes wrap reachable.
+sigSwapCycle :: Bool -> RawSignature
+sigSwapCycle reachable = MkRawSignature [split] [nat, family] []
+  where
+    natTy = REl s0 (RData 0 [] [])
+    nat = mkData "N" s0 [] []
+      [mkCon "base" [] [], mkCon "next" [natTy] []]
+    nextF = RDataCon 0 1 [RVar 0]
+    lastIndex = if reachable then nextF else RVar 0
+    family = mkData "D" s0 [] [natTy, natTy]
+      [mkCon "wrap" [natTy] [nextF, lastIndex]]
+    diagonal = REl s0 (RData 1 [] [RVar 0, RVar 0])
+    split = mkDef "split" (REl s0 (rPi natTy (REl s0 (rPi diagonal rawLevelTy))))
+      (RFunctionDef (RLam (RLam (RCase 1 (RVar 0) [RBAbsurd 0] rawLevelTy))))
+
 -- Solve g = y, delete y = y and solve f = next base. The last
 -- equation exposes a conflict only when the last index repeats f.
 sigDelayedConflict :: Bool -> RawSignature
@@ -346,6 +362,8 @@ allTests = introductionTests ++ neutralTests ++ [forgedNeutral] ++
   , expectRejectTier1 "negative T1: wrong field after two index cuts" (sigIndexChain True)
   , expectPassBoth "positive: dependent return after two swaps" (sigTwoSwaps False)
   , expectRejectTier1 "negative T1: wrong field after two swaps" (sigTwoSwaps True)
+  , expectPassBoth "positive: cycle exposed by two swaps" (sigSwapCycle False)
+  , expectRejectTier1 "negative T1: reachable diagonal after two swaps" (sigSwapCycle True)
   , expectPassBoth "positive: delayed conflict after variable pair" (sigDelayedConflict False)
   , expectRejectTier1 "negative T1: reachable branch after variable pair" (sigDelayedConflict True)
   , expectPassBoth "positive: 0-field eta Unit record + etaUnit" (sigEtaUnit True)

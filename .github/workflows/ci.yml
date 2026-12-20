@@ -106,6 +106,7 @@ jobs:
             agda -i src src/Agda/Core/Metatheory/IndexSolutionAudit.agda
             agda -i src src/Agda/Core/Metatheory/IndexChainAudit.agda
             agda -i src src/Agda/Core/Metatheory/IndexSwapAudit.agda
+            agda -i src src/Agda/Core/Metatheory/IndexCycleAudit.agda
             agda -i src src/Agda/Core/Metatheory/IndexConflictAudit.agda
             agda -i src src/Agda/Core/Metatheory/ListFoldAudit.agda
             agda -i src src/Agda/Core/Metatheory/FoldCompositionAudit.agda

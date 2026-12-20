@@ -11,6 +11,7 @@ open import Agda.Core.Metatheory.AuditSupport
 open import Agda.Core.Metatheory.CoreSubjectReduction using (ReducesTo-refl-Data; ReducesTo-refl-DataCon)
 
 import Agda.Core.Metatheory.IndexSolution as V
+import Agda.Core.Metatheory.IndexOutcome as I
 open import Agda.Core.Rules.Unification
 open import Agda.Core.Checkers.Unifier using (RSCons; RSNil; checkIsCtxVar; swapVarTerm; swapVarListGo; swapVars; swapHighest; swapTwoLast)
 open import Agda.Core.Metatheory.DependentCompleteness using (Above)
@@ -134,3 +135,31 @@ opaque
       (V.cut-left {y = "a"} {xp = inThere inHere} {iv = IsVarThereExt IsVarHere} {v₀ = s kept}
         (V.con {d = N} {c = next}) (⟨ sing sig ⟩ (fuel 3 ⟨ refl ⟩))
         ReducesTo-refl-DataCon ReducesTo-refl-Data refl refl refl V.done))
+
+  -- A nested constructor occurrence is sufficient for a stop.
+  @0 nested : I.Conflict (sing sig) older (equation original (s (s original)))
+  nested = V.refute {rs = sing sig}
+    (V.cycle-left {y = "a"} {xp = inHere} {iv = IsVarHere}
+      (⟨ sing sig ⟩ (fuel 3 ⟨ refl ⟩)) ReducesTo-refl-DataCon ReducesTo-refl-Data refl
+      (SubCycle next (BasicCycle next DirectInTermS) DirectInTermS))
+
+  -- Replay the same two swaps with a residual a = b. The cut a ↦ next b
+  -- exposes next b = b. The stop must include both swaps and the cut.
+  @0 delayed : TelescopicEq (mempty ▸ "a" ▸ "z" ▸ "b") ("i" ◂ "j" ◂ mempty)
+  delayed = TelEq ("i" ↦ first ◂ ("j" ↦ first ◂ TSNil))
+    ("i" ↦ s lastVar ◂ ("j" ↦ lastVar ◂ TSNil))
+    (ExtendTel QOmega "i" natTy (ExtendTel QOmega "j" natTy EmptyTel))
+
+  @0 delayed-stop : I.Conflict (sing sig) start delayed
+  delayed-stop = V.refute {rs = sing sig}
+    (V.swap-left {y = "a"} {xp = inThere (inThere inHere)} {iv = IsVarThereExt (IsVarThereExt IsVarHere)}
+      {Θ = moved} {ss = RSCons SPTop middle (SwapTop {ax' = natTy} refl)
+        (RSCons (SPBind SPTop) moved (SwapExt (SwapTop {ax' = natTy} refl)) RSNil)}
+      (V.con {d = N} {c = next}) (⟨ sing sig ⟩ (fuel 3 ⟨ refl ⟩))
+      ReducesTo-refl-DataCon ReducesTo-refl-Data refl refl refl refl
+      (V.cut-left {y = "a"} {xp = inThere inHere} {iv = IsVarThereExt IsVarHere} {v₀ = s kept}
+        (V.con {d = N} {c = next}) (⟨ sing sig ⟩ (fuel 3 ⟨ refl ⟩))
+        ReducesTo-refl-DataCon ReducesTo-refl-Data refl refl refl
+        (V.cycle-right {y = "b"} {xp = inThere inHere} {iv = IsVarThereExt IsVarHere}
+          ReducesTo-refl-DataCon (⟨ sing sig ⟩ (fuel 3 ⟨ refl ⟩)) ReducesTo-refl-Data refl
+          (BasicCycle next DirectInTermS))))
