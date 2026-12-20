@@ -88,6 +88,7 @@ See the [progress tracker](progress.md) for estimates by research area and chang
 | Public checking of arithmetic universes | **Proved** | [ArithmeticChecker](../src/Agda/Core/Metatheory/ArithmeticChecker.agda) | For expressions over zero, successor and maximum, checking `Set u` against `Set (suc v)` succeeds for sufficiently large fuel exactly when the two level expressions have equal values. Existence uses a valid context. |
 | Executable checker | **Raw soundness and eventual certified success on a fragment** | [TypedCheckerCompleteness](../src/Agda/Core/Metatheory/TypedCheckerCompleteness.agda) and [ConversionFragment](../src/Agda/Core/Metatheory/ConversionFragment.agda) | The public theorems use certified bidirectional derivations in valid contexts with covered formation and conversion sites. General conversion completeness remains open. |
 | Recursive checker certificates | **Partial** | [CheckerCoverage](../src/Agda/Core/Metatheory/CheckerCoverage.agda) and [CheckerTransfer](../src/Agda/Core/Metatheory/CheckerTransfer.agda) | Local coverage or a certified bidirectional reference derivation suffices for the corresponding successful calls. |
+| Constructors, projections and indexed cases | **Eventual success for the structural rules** | `DependentFragment.Args`, `Arms`, `Solve.both` | Each branch needs evidence of a matching or distinct reduced constructor. The empty branch list is covered. No general unification fallback theorem. |
 | Dependent fragment | **Soundness, synthesis uniqueness and eventual public success** | `DependentFragment.principal`, `sound`, `unique`, `compatible`, `Solve.inference`, `Solve.checking` | Public success requires formation of the result or requested type in the fragment. Conversion compatibility covers non-let heads. |
 | Successful inference across fuel budgets | **Exact type equality for all successful runs** | `InferencePrincipality.agreement`, `CrossFuelAgreement.explain` | Fixed globals, signature, context and term. Checking may construct a different proof. No guarantee of success. |
 | Public inference and checking in one environment | **Exact trace in both directions** | `CheckerAgreement.explain`, `reconstruct`, `public-conversion`, `TraceConversion.image` | Given inference success, checking is equivalent to target formation by the worker plus a trace. Direct endpoint conversion for non-let heads. Nested lets admit transport for safe inner casts. |
@@ -123,6 +124,16 @@ The [certificate](../src/Agda/Core/Metatheory/ErasureCertificate.agda) covers ev
 The former closed counterexample relied on treating a defined identity `idP : P → P` as stuck. This let raw conversion compare `idP (D yes)` with `idP (D no)` by proof irrelevance, even though neither argument inhabits `P`. Unfolding exposes the distinct indices. The rules now require evidence that a neutral variable has no let binding and a neutral global has no body. The checker and independent verifier enforce both conditions. [BranchAudit.agda](../src/Agda/Core/Metatheory/BranchAudit.agda) proves `wrong-index-impossible` for the checked example signature. Every typing of `wrap yes` retains an index reducing to `yes`, even across arbitrary conversion chains.
 
 ---
+
+### Constructor and elimination completeness
+
+[ConstructorCompleteness](../src/Agda/Core/Metatheory/ConstructorCompleteness.agda) combines checking bounds for dependent argument lists. The tail telescope is instantiated with the actual preceding argument. Datatype and record formation check their parameter spines. Datatype formation also checks indices. Constructor checks require a reduction of the expected type to the right family, checked parameters and fields, and conversion of the constructed result to the target.
+
+[EliminationCompleteness](../src/Agda/Core/Metatheory/EliminationCompleteness.agda) proves eventual inference for projections at the field type computed from the actual record and its parameters. The rule retains the restriction on projecting from Prop. Indexed case inference uses the exposed data type, the elimination restriction, sort comparison, formation of the motive in its extended context and checks for every branch.
+
+The structural `Arms` rules cover the path where the scrutinee reduces to a known constructor. For a matching branch, substitute the actual constructor fields into the body and check it at the instantiated motive. An absurd alternative needs evidence that its constructor differs. A neutral scrutinee that requires index unification remains outside this result. `Solve.both` combines synthesis, checking and formation to produce one sufficient threshold for the two public calls, whose budgets may differ.
+
+The [audit](../src/Agda/Core/Metatheory/EliminationCompletenessAudit.agda) checks a signature with a record storing a level and an indexed family with two constructors. Both constructors can inhabit index zero. The motive refers to the index and the selected body refers to the constructor field. Projection evaluates to level zero and the case evaluates to Set zero. Both examples have uniform success bounds. Marking the selected branch absurd fails inference at fuel 24, and determinism rules out a structural branch certificate independently of fuel.
 
 ### Eventual success for dependent terms
 
@@ -834,7 +845,10 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `ParallelReduction.agda` | 936 | Unconditional `parRed-weaken`, `parRed-subst`, Takahashi `completeDev`, `parRed-triangle`, `parRed-diamond`, **Church-Rosser `parRed*-confluence`**, `declConflict-subst`, `declTermConflict-not-joinable` |
 | `ConfluenceBridge.agda` | 341 | Unconditional Krivine-machine `step-closed-parRed*`, `reducesTo-closed-parRed*`, `evalC-parRed*`, `reducesTo-parRed*-confluence`, `evalC-parRed*-confluence` |
 | `DependentCompleteness.agda` | 181 | Thresholds for application, renamed lambda, dependent function types, annotations and lets. |
-| `DependentFragment.agda` | 131 | Structural synthesis and checking with soundness, uniqueness and eventual completeness. |
+| `ConstructorCompleteness.agda` | 117 | Dependent spine, family and constructor checking thresholds. |
+| `EliminationCompleteness.agda` | 192 | Projection and known-constructor indexed case thresholds. |
+| `EliminationCompletenessAudit.agda` | 152 | Checked signature, uniform public runs, evaluation and rejection control. |
+| `DependentFragment.agda` | 226 | Structural synthesis and checking with soundness, uniqueness and eventual completeness. |
 | `DependentCompletenessAudit.agda` | 118 | Uniform threshold for a dependent let with distinct binder names. |
 | `InferencePrincipality.agda` | 183 | All successful inference runs return principal derivations with a unique result type. |
 | `CrossFuelAgreement.agda` | 118 | Recover checking traces at the independently inferred type. |
