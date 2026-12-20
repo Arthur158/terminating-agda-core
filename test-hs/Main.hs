@@ -164,6 +164,18 @@ sigSwapCycle reachable = MkRawSignature [split] [nat, family] []
     split = mkDef "split" (REl s0 (rPi natTy (REl s0 (rPi diagonal rawLevelTy))))
       (RFunctionDef (RLam (RLam (RCase 1 (RVar 0) [RBAbsurd 0] rawLevelTy))))
 
+-- Both indices agree at x = 0. Only max 0 (suc x) agrees for all x.
+sigOpenLevels :: RawBranch -> RawSignature
+sigOpenLevels second = MkRawSignature [split] [family] []
+  where
+    sx = RLSuc (RVar 0)
+    family = mkData "D" s0 [rawLevelTy] [rawLevelTy]
+      [mkCon "same" [] [RLMax RLZero sx], mkCon "other" [] [RLSuc RLZero]]
+    atX = REl s0 (RData 0 [RVar 0] [sx])
+    split = mkDef "split" (REl s0 (rPi rawLevelTy (REl s0 (rPi atX rawLevelTy))))
+      (RFunctionDef (RLam (RLam (RCase 0 (RVar 0)
+        [RBBranch 0 RLZero, second] rawLevelTy))))
+
 -- max 0 0 compares equal to 0. The comparison suc 0 = 0 is stuck,
 -- so its ordinary branch must type check and cannot be marked absurd.
 sigLevelIndices :: RawBranch -> RawSignature
@@ -390,6 +402,9 @@ allTests = introductionTests ++ neutralTests ++ [forgedNeutral] ++
   , expectRejectTier1 "negative T1: wrong field after two swaps" (sigTwoSwaps True)
   , expectPassBoth "positive: cycle exposed by two swaps" (sigSwapCycle False)
   , expectRejectTier1 "negative T1: reachable diagonal after two swaps" (sigSwapCycle True)
+  , expectPassBoth "positive: open level conversion and fallback" (sigOpenLevels (RBBranch 1 RLZero))
+  , expectRejectTier1 "negative T1: open level fallback marked absurd" (sigOpenLevels (RBAbsurd 1))
+  , expectRejectTier1 "negative T1: wrong type at open level fallback" (sigOpenLevels (RBBranch 1 RLevel))
   , expectPassBoth "positive: convertible and stuck level indices" (sigLevelIndices (RBBranch 1 RLZero))
   , expectRejectTier1 "negative T1: stuck level index marked absurd" (sigLevelIndices (RBAbsurd 1))
   , expectRejectTier1 "negative T1: ill-typed body at stuck level index" (sigLevelIndices (RBBranch 1 RLevel))
