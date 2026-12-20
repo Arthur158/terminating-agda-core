@@ -120,8 +120,22 @@ module QuoteWith (parameterCount : Nat → Nat)
   reflectSort env (R.prop t)    = RSProp <$> reflectTerm env t
   reflectSort _   R.unknown     = Left "MetaAgda.reflectSort: unknown sort"
 
-  reflectArgs _   []               = Right []
-  reflectArgs env (R.arg _ a ∷ as) = _∷_ <$> reflectTerm env a <*> reflectArgs env as
+  checkVis : R.Visibility → Either String ⊤
+  checkVis R.visible   = Right tt
+  checkVis R.hidden    = Right tt
+  checkVis R.instance′ = Left "MetaAgda.reflectTerm: unsupported instance argument"
+
+  checkRel : R.Relevance → Either String ⊤
+  checkRel R.relevant   = Right tt
+  checkRel R.irrelevant = Left "MetaAgda.reflectTerm: unsupported irrelevant argument"
+
+  reflectArgs _   [] = Right []
+  reflectArgs env (R.arg (R.arg-info v (R.modality rel _)) a ∷ as) = do
+    _  ← checkVis v
+    _  ← checkRel rel
+    ra ← reflectTerm env a
+    ras ← reflectArgs env as
+    Right (ra ∷ ras)
 
   -- Constructor terms include a hidden erased prefix. Patterns do not.
   -- Consume exactly the declared prefix before translating visible fields.
@@ -166,9 +180,12 @@ module QuoteWith (parameterCount : Nat → Nat)
                       []             → Left "MetaAgda.reflectTerm: unapplied record projection"
                   Nothing →
                     Left ("MetaAgda.reflectTerm: unknown definition " ++ primStringToList (R.primShowQName f))
-  reflectTerm env (R.lam _ (R.abs _ body)) =
+  reflectTerm env (R.lam v (R.abs _ body)) = do
+    _ ← checkVis v
     RLam <$> reflectTerm env body
-  reflectTerm env (R.pi (R.arg (R.arg-info _ (R.modality _ q)) a) (R.abs _ b)) = do
+  reflectTerm env (R.pi (R.arg (R.arg-info v (R.modality rel q)) a) (R.abs _ b)) = do
+    _  ← checkVis v
+    _  ← checkRel rel
     ra ← reflectTerm env a
     rb ← reflectTerm env b
     Right (RPi (quoteQty q) (REl (RSTyp RLZero) ra) (REl (RSTyp RLZero) rb))

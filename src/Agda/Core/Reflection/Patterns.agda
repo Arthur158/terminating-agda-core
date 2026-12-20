@@ -3,10 +3,12 @@
 -- Split disjoint constructor patterns. Core retains the original
 -- scrutinees in scope and binds fresh fields at every branch.
 import Agda.Builtin.Reflection as R
+open import Agda.Builtin.Sigma using () renaming (snd to telArg)
 open import Agda.Core.Prelude
 open import Agda.Core.Name
 open import Agda.Core.Raw
 open import Agda.Core.Reflection
+open import Agda.Core.Reflection.Visibility
 
 module Agda.Core.Reflection.Patterns where
 
@@ -53,6 +55,18 @@ private
   Pats = List (R.Arg R.Pattern)
   Slots = List (Nat × R.Pattern)
 
+  mutual
+    checkPat : R.Pattern → Either String ⊤
+    checkPat (R.con _ args) = checkPats args
+    checkPat _              = Right tt
+
+    checkPats : Pats → Either String ⊤
+    checkPats [] = Right tt
+    checkPats (R.arg info p ∷ ps) = do
+      _ ← checkArgInfo info
+      _ ← checkPat p
+      checkPats ps
+
   patternSlots : Pats → Slots
   patternSlots [] = []
   patternSlots (R.arg _ p ∷ ps) = (len ps , p) ∷ patternSlots ps
@@ -76,6 +90,7 @@ private
   rows _ [] = Right (0 , [])
   rows n (R.clause tel ps t ∷ rest) = do
     if n == len ps then Right tt else Left "inconsistent clause arity"
+    _ ← checkPats ps
     (k , rs) ← rows n rest
     Right (costs ps + k , row (patternSlots ps) t ∷ rs)
   rows _ _ = Left "unsupported explicit absurd clause"
@@ -209,3 +224,21 @@ rebuild env inv (R.clause tel ps _ ∷ cs) t = do
   rest ← rebuild env inv cs t
   Right (R.clause tel ps u ∷ rest)
 rebuild _ _ _ _ = Left "unsupported native absurd clause"
+
+private
+  dropVis : Nat → VisType → VisType
+  dropVis zero vt = vt
+  dropVis (suc n) (vPi _ _ cod) = dropVis n cod
+  dropVis (suc _) vAtom = vAtom
+
+rebuildWithVis : QuoteEnv → UnquoteEnv → VisEnv → VisType → List R.Clause → RawTerm
+               → Either String (List R.Clause)
+rebuildWithVis _ _ _ _ [] _ = Right []
+rebuildWithVis env inv vEnv fnVis (R.clause tel ps _ ∷ cs) t = do
+  b ← strip (len ps) t
+  leaf ← follow env (suc (costs ps)) (reverse (map unArg ps)) b
+  ctx ← extractVisCtx (reverse (map telArg tel))
+  u ← unquoteWithVis inv vEnv ctx (dropVis (len ps) fnVis) leaf
+  rest ← rebuildWithVis env inv vEnv fnVis cs t
+  Right (R.clause tel ps u ∷ rest)
+rebuildWithVis _ _ _ _ _ _ = Left "unsupported native absurd clause"

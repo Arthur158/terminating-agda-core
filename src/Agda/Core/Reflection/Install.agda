@@ -7,6 +7,7 @@ open import Agda.Builtin.String using (primStringFromList)
 open import Agda.Core.Prelude
 open import Agda.Core.Raw
 open import Agda.Core.Reflection
+open import Agda.Core.Reflection.Visibility
 open import Agda.Core.Reflection.Checked
 open import Agda.Core.Reflection.Discover
 import Agda.Core.Reflection.Patterns as Pat
@@ -17,11 +18,11 @@ private
   abort : ∀ {A : Set} → String → R.TC A
   abort msg = R.typeError (R.strErr (primStringFromList msg) ∷ [])
 
-  clauses : QuoteEnv → UnquoteEnv → List R.Clause → RawTerm → Either String (List R.Clause)
-  clauses env inv cs t with Pat.hasSplit t
-  ... | True = Pat.rebuild env inv cs t
+  clauses : QuoteEnv → UnquoteEnv → VisEnv → VisType → List R.Clause → RawTerm → Either String (List R.Clause)
+  clauses env inv vEnv fnVis cs t with Pat.hasSplit t
+  ... | True = Pat.rebuildWithVis env inv vEnv fnVis cs t
   ... | False = do
-    u ← unquoteRawTerm inv t
+    u ← unquoteWithVis inv vEnv [] fnVis t
     Right (R.clause [] [] u ∷ [])
 
   emit : R.Name → R.Name → List R.Clause → R.TC ⊤
@@ -35,11 +36,14 @@ private
   ... | [] = abort "missing root name"
   ... | original ∷ rest =
     let inv = record (backward p) { ueDefs = reverse (fresh ∷ rest) }
-    in R.bindTC (R.getDefinition original) λ where
-      (R.function cs) → case clauses (forward p) inv cs t of λ where
+    in R.bindTC (R.getType original) λ ty →
+      case extractVisType ty of λ where
         (Left msg) → abort msg
-        (Right new) → emit original fresh new
-      _ → abort "expected a function"
+        (Right fnVis) → R.bindTC (R.getDefinition original) λ where
+          (R.function cs) → case clauses (forward p) inv (visibilities p) fnVis cs t of λ where
+            (Left msg) → abort msg
+            (Right new) → emit original fresh new
+          _ → abort "expected a function"
 
 install : (p : Program) → ∀ {fl pass} → Revision (dependencies p) fl pass (entry p) →
   R.Name → R.TC ⊤
@@ -64,17 +68,20 @@ private
         λ _ → declareGroup allNames os ns
   declareGroup _ _ _ = abort "expected one fresh name per function"
 
-  defineGroup : QuoteEnv → UnquoteEnv → List R.Name → List R.Name → List RawDefEntry → R.TC ⊤
-  defineGroup env inv [] [] [] = R.returnTC tt
-  defineGroup env inv (old ∷ os) (new ∷ ns) (d ∷ ds) =
+  defineGroup : QuoteEnv → UnquoteEnv → VisEnv → List R.Name → List R.Name → List RawDefEntry → R.TC ⊤
+  defineGroup _ _ _ [] [] [] = R.returnTC tt
+  defineGroup env inv vEnv (old ∷ os) (new ∷ ns) (d ∷ ds) =
     case rawDefBody d of λ where
       RAxiomDef → abort (report axiom)
-      (RFunctionDef t) → R.bindTC (R.getDefinition old) λ where
-        (R.function cs) → case clauses env inv cs t of λ where
+      (RFunctionDef t) → R.bindTC (R.getType old) λ ty →
+        case extractVisType ty of λ where
           (Left msg) → abort msg
-          (Right body) → R.bindTC (R.defineFun new body) λ _ → defineGroup env inv os ns ds
-        _ → abort "expected a function"
-  defineGroup _ _ _ _ _ = abort "inconsistent function slots"
+          (Right fnVis) → R.bindTC (R.getDefinition old) λ where
+            (R.function cs) → case clauses env inv vEnv fnVis cs t of λ where
+              (Left msg) → abort msg
+              (Right body) → R.bindTC (R.defineFun new body) λ _ → defineGroup env inv vEnv os ns ds
+            _ → abort "expected a function"
+  defineGroup _ _ _ _ _ _ = abort "inconsistent function slots"
 
 -- Declare the whole block first. Redirect all calls, including back edges.
 installAll : (p : Program) → ∀ {fl f} → Batch p fl f → List R.Name → R.TC ⊤
@@ -82,5 +89,5 @@ installAll p {f = f} _ fresh = R.bindTC R.getContext λ where
   [] → let old = ueDefs (backward p)
            inv = record (backward p) { ueDefs = fresh }
        in R.bindTC (declareGroup old old fresh) λ _ →
-         defineGroup (forward p) inv old fresh (rawDefs (transform f (whole p)))
+         defineGroup (forward p) inv (visibilities p) old fresh (rawDefs (transform f (whole p)))
   _ → abort "installAll requires a closed declaration context"
