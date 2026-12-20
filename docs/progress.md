@@ -19,7 +19,7 @@ Baseline on 2026-12-19 at `73511b7` on `proofs/termination-spines`. The [theorem
 | Strong normalization | 10% | Finite evaluations and structural fragments are available. Prove every allowed reduction sequence of a well-typed term terminates in the intended calculus. |
 | Canonicity and consistency | 15% | Canonical-form lemmas cover selected heads. Establish general closed canonicity and exclude closed inhabitants of the empty type under explicit signature assumptions. |
 | Verified erasure and compilation | 75% | Conservative translation covers all accepted signatures through Core-Haskell. Generalize correctness of the optimizing path. |
-| Reflection and MetaAgda | 80% | Practical workflows include indexed families, nested patterns, explicit small types, group installation, local conversion and proof extraction. General translation fidelity, broader syntax and cross-signature equivalence remain open. |
+| Reflection and MetaAgda | 81% | Verified pipelines check each intermediate signature. Practical workflows include indexed families, nested patterns, explicit small types, group installation, local conversion and proof extraction. General translation fidelity, broader syntax and cross-signature equivalence remain open. |
 
 ## Research priorities
 
@@ -90,3 +90,5 @@ Count a general theorem only with usable premises. A fragment earns partial cred
 - 2026-12-20 · 6b65d9b, abe31b2 · Reflection and MetaAgda 80% → 80% (+0). [Batch composition audit](../src/Agda/Core/Reflection/BatchCompositionAudit.agda) checks both orders of same-slot and disjoint edits, local comparisons and rejected references. This adds regression coverage. General pipeline laws remain open. Other areas unchanged.
 
 - 2026-12-20 · 1bba353, 236c70f, b003056 · Verified type checker 67% → 69% (+2 points), typing foundations 66% → 67% (+1 point). [Dependent fragment](metatheory-status.md#eventual-success-for-dependent-terms) proves eventual public success with formation evidence, soundness, unique synthesis and non-let compatibility. Conversion 68% → 68% (+0). Full fuel monotonicity and coverage of arbitrary declarative typing remain open. Other areas unchanged.
+
+- 2026-12-20 · b9e6670, 0613f03, a770b72, c5bcddd · Reflection and MetaAgda 80% → 81% (+1 point, estimated). [Verified pipelines](reflection-pipelines.md) certify all intermediate signatures, report the first failing pass and recover a fused batch. The audit covers installation and a bad intermediate edit hidden by a final overwrite. Cross-signature semantic preservation remains open. Other areas unchanged.

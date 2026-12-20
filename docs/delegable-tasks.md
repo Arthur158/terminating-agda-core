@@ -117,3 +117,25 @@ Add only the following files under `src/Agda/Core/Reflection/` and one guide at 
 - Include a pipeline that introduces an out-of-scope reference and overwrites it with a valid body at the same slot. Prove that final-only `recheckAll` succeeds and the pipeline rejects at the earlier step.
 - Use the derived `Batch` with `Group.compareAll` and `installAll` on a successful example. Prove an observable result for the installed root. Document the API, failure indexing, the cost of checking each prefix, and the limits of source-environment comparison. Do not claim general semantic preservation.
 - From the worktree root, run `scripts/agda-limited -i src src/Agda/Core/Reflection/CheckedPipelineAudit.agda` with both new library modules imported. Run `git diff --check abe31b2 HEAD`. Report commit IDs, theorem signatures, test results and outstanding limitations. No holes, postulates, unsafe pragmas, shared file edits, pushes or changes to the kernel. If a foundation issue arises, report the smallest reproducer and stop before changing shared code.
+
+## R03 · Verified incremental reflection pipelines
+
+Start from the commit containing this brief on `proofs/termination-spines`, in a separate branch and worktree. Read [R02's guide](reflection-pipelines.md) and [CheckedPipeline](../src/Agda/Core/Reflection/CheckedPipeline.agda). Work only in the four new files named below. Use Agda and the existing dependencies. Leave R02, the kernel, CI and shared trackers untouched.
+
+### 1. Reuse an accepted prefix
+
+In `src/Agda/Core/Reflection/PipelineReuse.agda`, implement splitting and joining certificates at arbitrary pass boundaries. For a certificate on `fs ++ gs`, recover a certificate for `fs` and one for `gs` starting at `runPipeline fs s`. Prove the converse by construction. Include empty prefixes and suffixes. Use the same fuel throughout.
+
+Implement `resume` accepting a `CheckedPipeline s fl fs` and fresh suffix `gs`. Return either a `PipelineFailure` or a certificate for `fs ++ gs`. Reuse the prefix certificate and check only new stages. Preserve global zero-based pass indices and exact diagnostics. Expose a way to replace a suffix by splitting a previous certificate and resuming from the shared prefix. Do not compare pass functions for equality.
+
+### 2. Prove agreement with full checking
+
+In `src/Agda/Core/Reflection/PipelineReuseCorrectness.agda`, define an observable outcome that keeps every failure field and forgets only the proof payload of success. For every well-indexed prefix certificate, prove observable equality of `resume` and `checkPipeline s fl (fs ++ gs)`. Derive the required success of earlier verifier calls from the stored evidence, including `Accepted.success`. Do not assume the full run succeeded. Derive first-failure bounds, earlier acceptance and the exact failing verifier equation. Show success gives a usable fused `Batch`.
+
+Prove a cost statement about actual verification requests. Use an instrumented evaluator or a trace linked by proof to the implementation. For a suffix of length m, establish m fresh checks on success and j + 1 on failure at suffix index j. The empty suffix must incur zero checks. Distinguish verifier call counts from execution time and the cost of recomputing raw signatures.
+
+### 3. Exercise the implementation
+
+In `src/Agda/Core/Reflection/PipelineReuseAudit.agda`, include an empty suffix, empty prefix, a successful split and rejoin, two different suffixes sharing a prefix, a replacement suffix that repairs an earlier failure, and failures at both the first and a later new pass with nonzero prefix length. Verify original diagnostics, global indices and counts. Demonstrate rejection when a later edit would mask an intermediate error. Use a resumed certificate with `toBatch`, `Group.compareAll` and `installAll`, and prove a result about the installed root.
+
+Document usage, the guarantee and remaining costs in `docs/reflection-pipeline-reuse.md`. Make separate local commits for the implementation, proofs and audits. Run `scripts/agda-limited -i src src/Agda/Core/Reflection/PipelineReuseAudit.agda` importing both new library modules, and `git diff --check c5bcddd HEAD`. Report commit IDs, signatures, test results and limitations. No postulates, holes, unsafe pragmas, pushes or changes outside these files. If a foundational issue arises, stop and give a minimal reproducer.
