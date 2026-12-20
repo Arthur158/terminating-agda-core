@@ -73,39 +73,49 @@ private
     let n , c = C.join t d (h fl ρ et) (k fl ρ ed)
     in refl , C.attach (TyLMax t d) level-type n c
 
-  @0 infer-let : ∀ {Γ : Context α} {x u a} {v : Term (α ▸ x)} →
-    Exact Γ u a → Exact (CtxLet Γ x u a) v levelType → Exact Γ (TLet x u v) levelType
-  infer-let h k None ρ ()
-  infer-let {Γ = Γ} {x} {u} {a} {v} h k (More {{fl}}) ρ eq
-    with runTCM (inferTypeF {{fl = fl}} Γ u) ρ in et
-  ... | Left _ = case eq of λ ()
-  ... | Right (b , t) with h fl ρ et
-  ...   | refl , ht with runTCM (checkTypeF {{fl = fl}} Γ (unType b) (sortType (typeSort b))) ρ
-  ...     | Left _ = case eq of λ ()
-  ...     | Right _ with runTCM (inferTypeF {{fl = fl}} (CtxLet Γ x u b) v) ρ in ed
-  ...       | Left _ = case eq of λ ()
-  ...       | Right (c , d) with k fl ρ ed
-  ...         | refl , hd with runTCM (checkTypeF {{fl = fl}} (CtxLet Γ x u b) TLevel (sortType levelSort)) ρ
-  ...           | Left _ = case eq of λ ()
-  ...           | Right _ with eq
-  ...             | refl = let n , r = C.join t d ht hd in refl , C.attach (TyLet t d) level-type n r
+open import Agda.Core.Metatheory.CoreSyntaxAlgebra using (substType-id)
+open import Agda.Core.Metatheory.CoreSubjectReduction using (substType-weaken-drop)
 
-  @0 check-let : ∀ {Γ : Context α} {x u a} {v : Term (α ▸ x)} →
-    Exact Γ u a → C.Checks (CtxLet Γ x u a) v levelType → C.Checks Γ (TLet x u v) levelType
-  check-let h k None ρ ()
-  check-let {Γ = Γ} {x} {u} {a} {v} h k (More {{fl}}) ρ eq
-    with runTCM (inferTypeF {{fl = fl}} Γ u) ρ in et
-  ... | Left _ = case eq of λ ()
-  ... | Right (b , t) with h fl ρ et
-  ...   | refl , ht with runTCM (checkTypeF {{fl = fl}} Γ (unType b) (sortType (typeSort b))) ρ
-  ...     | Left _ = case eq of λ ()
-  ...     | Right _ with runTCM (checkTypeF {{fl = fl}} (CtxLet Γ x u b) v levelType) ρ in ed
-  ...       | Left _ = case eq of λ ()
-  ...       | Right d =
-    let n , r = C.join t d ht (k fl ρ ed)
-        c = C.attach (TyLet t d) level-type n r
-    in map-ok (runTCM (convertType Γ levelType levelType) ρ) (TyConv (TyLet t d)) eq λ cv _ e →
-      transport Certified e (cast {t = TyLet t d} cv level-type c)
+-- Inference needs formation of the result after it leaves the binder.
+@0 infer-let : ∀ {Γ : Context α} {x u a} {v : Term (α ▸ x)} →
+  ∀ {b} → Exact Γ u a → Exact (CtxLet Γ x u a) v b →
+  I.Formed Γ (substTop (singScope Γ) u b) →
+  Exact Γ (TLet x u v) (substTop (singScope Γ) u b)
+infer-let h k w None ρ ()
+infer-let {Γ = Γ} {x} {u} {a} {v} h k w (More {{fl}}) ρ eq
+  with runTCM (inferTypeF {{fl = fl}} Γ u) ρ in et
+... | Left _ = case eq of λ ()
+... | Right (b , t) with h fl ρ et
+...   | refl , ht with runTCM (checkTypeF {{fl = fl}} Γ (unType b) (sortType (typeSort b))) ρ
+...     | Left _ = case eq of λ ()
+...     | Right _ with runTCM (inferTypeF {{fl = fl}} (CtxLet Γ x u b) v) ρ in ed
+...       | Left _ = case eq of λ ()
+...       | Right (c , d) with k fl ρ ed
+...         | refl , hd with runTCM (checkTypeF {{fl = fl}} (CtxLet Γ x u b) (unType c) (sortType (typeSort c))) ρ
+...           | Left _ = case eq of λ ()
+...           | Right _ with eq
+...             | refl = let n , r = C.join t d ht hd in refl , C.attach (TyLet t d) w n r
+
+-- Checking pushes the target underneath the binder before conversion.
+@0 check-let : ∀ {Γ : Context α} {x u a} {v : Term (α ▸ x)} →
+  ∀ {b} → Exact Γ u a → C.Checks (CtxLet Γ x u a) v (weakenType (subBindDrop subRefl) b) →
+  I.Formed Γ b → C.Checks Γ (TLet x u v) b
+check-let h k w None ρ ()
+check-let {Γ = Γ} {x} {u} {a} {v} {target} h k w (More {{fl}}) ρ eq
+  with runTCM (inferTypeF {{fl = fl}} Γ u) ρ in et
+... | Left _ = case eq of λ ()
+... | Right (b , t) with h fl ρ et
+...   | refl , ht with runTCM (checkTypeF {{fl = fl}} Γ (unType b) (sortType (typeSort b))) ρ
+...     | Left _ = case eq of λ ()
+...     | Right _ with runTCM (checkTypeF {{fl = fl}} (CtxLet Γ x u b) v (weakenType (subBindDrop subRefl) target)) ρ in ed
+...       | Left _ = case eq of λ ()
+...       | Right d =
+  let n , r = C.join t d ht (k fl ρ ed)
+      e = trans (substType-weaken-drop {x = x} (idSubst (singScope Γ)) u target)
+                (substType-id (singScope Γ) target)
+      c = C.attach (TyLet t d) (transport (I.Formed Γ) (sym e) w) n r
+  in map-ok (runTCM (convertType Γ (substTop (singScope Γ) u (weakenType (subBindDrop {y = x} subRefl) target)) target) ρ) (TyConv (TyLet t d)) eq λ cv _ e →
+    transport Certified e (cast {t = TyLet t d} cv w c)
 
 @0 zero′ : Calculation Γ TLZero
 zero′ = ordinary (base , λ _ → I.zero-level) (λ _ _ _ → refl)
@@ -119,4 +129,4 @@ maximum′ ((_ , m) , h) ((_ , n) , k) =
 
 @0 let-level : ∀ {Γ : Context α} {x u a} {v : Term (α ▸ x)} →
   Binding Γ u a → Calculation (CtxLet Γ x u a) v → Calculation Γ (TLet x u v)
-let-level (h , m) ((k , n) , c) = (infer-let h k , let-in′ lev m n) , check-let h c
+let-level (h , m) ((k , n) , c) = (infer-let h k level-type , let-in′ lev m n) , check-let h c level-type
