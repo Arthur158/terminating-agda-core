@@ -21,21 +21,7 @@ private variable
   @0 u v : Term α
   @0 a b : Type α
 
-@0 same-name : (x : NameIn α) → decNamesIn x x ≡ (True ⟨ refl ⟩)
-same-name x with decNamesIn x x
-... | True ⟨ refl ⟩ = refl
-... | False ⟨ bad ⟩ = case bad refl of λ ()
-
-@0 var-result : (Γ : Context α) (x : NameIn α) (m : Maybe (Term α))
-  (e : lookupLet Γ (proj₂ x) ≡ m) → m ≡ Nothing → ∀ env →
-  Σ[ d ∈ (Γ ⊢ TVar x ~ TVar x ∶ lookupVar Γ x) ]
-    runTCM (neutralLookup Γ x m e) env ≡ Right (lookupVar Γ x , d)
-var-result Γ x .Nothing e refl env = CNVar e , refl
-
-@0 neutral-var : (Γ : Context α) (x : NameIn α) → lookupLet Γ (proj₂ x) ≡ Nothing
-  → ∀ fl env → Σ[ d ∈ (Γ ⊢ TVar x ~ TVar x ∶ lookupVar Γ x) ]
-    runTCM (convertNeutral {{fl = More {{fl}}}} Γ (TVar x) (TVar x)) env ≡ Right (lookupVar Γ x , d)
-neutral-var Γ x e fl env rewrite same-name x = var-result Γ x _ refl e env
+open import Agda.Core.Metatheory.LevelComparison public using (same-name; var-result; neutral-var)
 
 @0 same-arg : (Γ : Context α) (u v : Term α) (s : Sort α) (t : Term α)
   → (e : u ≡ v) → synEqTerm u v ≡ Just (Erased e) → ∀ fl env
