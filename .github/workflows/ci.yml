@@ -94,6 +94,7 @@ jobs:
             agda -i src src/Agda/Core/Metatheory/BinaryTerminationAudit.agda
             agda -i src src/Agda/Core/Metatheory/SpineTerminationAudit.agda
             agda -i src src/Agda/Core/Metatheory/MixedTerminationAudit.agda
+            agda -i src src/Agda/Core/Metatheory/OpenResultAudit.agda
             agda -i src src/Agda/Core/Metatheory/InlineCaseAudit.agda
             agda -i src src/Agda/Core/Metatheory/NestedCallAudit.agda
             agda -i src src/Agda/Core/Metatheory/LetCallAudit.agda
