@@ -418,6 +418,16 @@ For a computed scrutinee, `Selected.computed` uses an evaluation witness, a type
 
 The graph and its accessibility come from ordinary acceptance. The step, matrix simulation and input evidence are supplied explicitly. General synthesis of these proofs for other accepted definitions remains open.
 
+### Typed tree replay
+
+[TypedTreeReplay](../src/Agda/Core/Metatheory/TypedTreeReplay.agda) indexes typing evidence by the finite evaluation tree used by the termination proof. At each node it records the source typing, the typing of the evaluated constructor, and its own parameters and field derivation. Inversion follows any final conversions to the constructor introduction. Recursing over the field derivation preserves the dependent telescope tail instantiated by the preceding field.
+
+For constructor evaluations with annotation steps, `derive` obtains this evidence from the tree, its shape proof and root typing. For more general evaluations, `Replay.tree` invokes the partial preservation validator on the supplied traces. This can fail. The finite shape alone cannot establish typing.
+
+[RecursiveInputAudit](../src/Agda/Core/Metatheory/RecursiveInputAudit.agda) derives the spine length and Items witness for last. Only tails contribute to this length. The height of an element can exceed the length of the list. The bounded proof-producing check accepts an annotated list and a let-bound element. It rejects zero annotated as a list, even though the shape recognizer succeeds. The production checker is unchanged.
+
+`all-literals` constructs the indexed result for every natural seed and list of naturals without a search bound. `certified-result` identifies the value in that certificate with the encoded output of an independent Agda function. Its proof evaluates the stored body and uses determinism. The local recursive step and its graph simulation remain specific to last.
+
 ### Ordinary acceptance and result certification
 
 The [premise map](termination-acceptance.md) separates graph facts from value assumptions. A successful head check gives the edge needed by a semantic call plan once arguments are realized. Raw acceptance now yields local runs on selected traversal paths, including both recursive sites of walk. Closed let replay recovers one class of missed definitions. The acceptance audit rules out unrestricted constructor-tree output and unrestricted evaluation with axioms.
@@ -761,6 +771,8 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `OpenResultAudit.agda` | 144 | Recursive list traversal, nested calls and arity controls |
 | `RecursivePreservation.agda` | 57 | Call preservation induction and binary application replay |
 | `RecursivePreservationAudit.agda` | 254 | Graph induction for last, exact selection and nested finite results |
+| `TypedTreeReplay.agda` | 99 | Typed field recovery and replay of finite constructor trees |
+| `RecursiveInputAudit.agda` | 183 | Input synthesis for last and agreement with a reference function |
 | `ConstructorCalls.agda` | 54 | Preservation under substitution for unary constructor bodies |
 | `OpenIndexedCalls.agda` | 63 | Preparation, index validation and typed specialization |
 | `IntrinsicCases.agda` | 184 | Branch computation, dependent field substitution and motive conversion |
