@@ -84,6 +84,7 @@ See the [progress tracker](progress.md) for estimates by research area and chang
 | Validity of raw typing | **Refuted** | [ConversionValidityAudit.agda](../src/Agda/Core/Metatheory/ConversionValidityAudit.agda) | Even a persistent, covered derivation in the empty context can fail formation. This refutes the conversion field of `ValidityHyp` independently. |
 | Substitution of regular judgments | **Proved with stability evidence** | [RegularSubstitution.agda](../src/Agda/Core/Metatheory/RegularSubstitution.agda) | Both typing and formation must survive substitution. |
 | Open-context type-constructor injectivity | Proved | [ConversionConfluence.agda](../src/Agda/Core/Metatheory/ConversionConfluence.agda) | Transport through dependent case motives remains conditional. |
+| Open level conversion | **Complete for free variables, zero, successor and maximum** | [OpenLevels](../src/Agda/Core/Metatheory/OpenLevels.agda) | A failed inequality has a separating valuation. Variables must have no local definition. |
 | Finite level conversion | **Sound and complete for numeric levels** | [NumericLevels](../src/Agda/Core/Metatheory/NumericLevels.agda) and [NumericUniverses](../src/Agda/Core/Metatheory/NumericUniverses.agda) | Both endpoints must reduce recursively to zero, successors and maxima. No extra assumption about preservation of their numeric values is needed. |
 | Public checking of arithmetic universes | **Proved** | [ArithmeticChecker](../src/Agda/Core/Metatheory/ArithmeticChecker.agda) | For expressions over zero, successor and maximum, checking `Set u` against `Set (suc v)` succeeds for sufficiently large fuel exactly when the two level expressions have equal values. Existence uses a valid context. |
 | Executable checker | **Raw soundness and eventual certified success on a fragment** | [TypedCheckerCompleteness](../src/Agda/Core/Metatheory/TypedCheckerCompleteness.agda) and [ConversionFragment](../src/Agda/Core/Metatheory/ConversionFragment.agda) | The public theorems use certified bidirectional derivations in valid contexts with covered formation and conversion sites. General conversion completeness remains open. |
@@ -133,7 +134,7 @@ Suppose a scrutinee reduces to a variable. No constructor has been selected, so 
 * `unindexed` checks the body at the branch return type in the context extended by the fields.
 * `index-match` requires nonempty indices and a constructor comparison tree that reaches the empty telescope. The proof establishes that the computed substitution is the identity. Consequently the original body and return type suffice.
 * `index-clash` justifies an absurd branch when unequal constructors of the same datatype appear or a context variable occurs strictly inside a constructor tree on the opposite side. Both stops can follow solutions and reordering.
-* `index-stuck` checks an ordinary body in its original field context when the unifier reliably returns `UnifyStuck`. The structural rule covers unequal numeric levels after any supported prefix. The separate `reject-stuck` theorem proves eventual rejection of an absurd annotation in this situation.
+* `index-stuck` checks an ordinary body in its original field context when the unifier reliably returns `UnifyStuck`. The structural rule covers unequal numeric levels and refuted open level comparisons after any supported prefix. The separate `reject-stuck` theorem proves eventual rejection of an absurd annotation in this situation.
 * `index-refine` checks the substituted body at the substituted return type in the final context computed by a successful plan.
 
 [IndexOutcome](../src/Agda/Core/Metatheory/IndexOutcome.agda) defines the trees independently of checker success. At each internal node the two terms reduce to the same constructor and the equation type reduces to its datatype at an `STyp` sort. Cancellation prepends the field equations and substitutes the reconstructed constructor into the remaining dependent telescope. A bound for the node combines the three reduction bounds with the child bound and adds one recursive step. For every sufficiently large environment and worker budget, the production unifier returns a solved trace with unchanged context and identity substitution, or an absurd trace, as specified by the tree. Proof witnesses can vary with the budgets.
@@ -168,7 +169,7 @@ The [level audit](../src/Agda/Core/Metatheory/IndexLevelAudit.agda) splits a var
 
 The [delayed fallback audit](../src/Agda/Core/Metatheory/IndexStuckAudit.agda) splits `v : D y 0` against `wrap f : D (next f) (suc 0)`. The first equation moves `f` across two binders and eliminates `y`. The second gets stuck. The proof checks a body that returns `y`. Both the extracted checker and independent validator accept it. Replacing the return value by `v` or marking the branch absurd causes rejection.
 
-Open cases include fallback to the second variable, general conversion-based deletion, symbolic level mismatches and other neutral scrutinees. A low-fuel run that falls back after a stuck result gives no guarantee that a larger budget follows that path.
+Open cases include fallback to the second variable, general conversion-based deletion, computed symbolic levels and other neutral scrutinees. A low-fuel run that falls back after a stuck result gives no guarantee that a larger budget follows that path.
 
 ### Constructor and elimination completeness
 
@@ -306,7 +307,15 @@ Use `Complete.check-stored` or `Complete.infer-stored` with a valid context, a c
 
 [NumericUniverses](../src/Agda/Core/Metatheory/NumericUniverses.agda) derives comparison coverage from declarative equality for finite Set, Prop and SSet universes. [ArithmeticChecker](../src/Agda/Core/Metatheory/ArithmeticChecker.agda) supplies the typing and coverage evidence directly for expressions built from zero, successor and maximum. It proves eventual certified checking and inference of levels, and both directions of the Set checking result above. [ArithmeticAudit](../src/Agda/Core/Metatheory/ArithmeticAudit.agda) exercises a nested maximum, rejects a lower universe, and excludes conversion of Set to Prop even at matching numeric heights.
 
-[SymbolicLevels](../src/Agda/Core/Metatheory/SymbolicLevels.agda) proves soundness for zero, successor and maximum over stuck neutrals, including free variables. It derives `EvalRespecting` for every valuation of the variables. Other neutral atoms evaluate to zero under the existing interpretation. Positive self-offsets and successor cycles are impossible for this grammar. The proof covers sort predicativity for these finite levels and the three infinite sort families. The public checker rejects `Set ℓ : Set ℓ` at every fuel for these symbolic levels. A regression distinguishes `max ℓ 0` from zero by assigning ℓ the value one. Completeness for open levels and normalization of arbitrary level computations remain open.
+[SymbolicLevels](../src/Agda/Core/Metatheory/SymbolicLevels.agda) proves soundness for zero, successor and maximum over stuck neutrals, including free variables. It derives `EvalRespecting` for every valuation of the variables. Other neutral atoms evaluate to zero under the existing interpretation. Positive self-offsets and successor cycles are impossible for this grammar. The proof covers sort predicativity for these finite levels and the three infinite sort families. The public checker rejects `Set ℓ : Set ℓ` at every fuel for these symbolic levels. A regression distinguishes `max ℓ 0` from zero by assigning ℓ the value one. Normalization of arbitrary level computations remains open.
+
+### Open levels and universe checking
+
+[OpenLevels](../src/Agda/Core/Metatheory/OpenLevels.agda) decides whether `u + k ≤ v` holds for every assignment of natural numbers to free level variables. Split maxima on the left and accumulate successors in `k`. A variable needs a matching path on the right with enough successors. If the search fails, assign that variable one more than the value of the right side at all zeros and assign zero to the others. A failed constant bound needs only zeros. Successful paths yield eventual checker success. This argument excludes variables with let definitions and does not model arbitrary neutral applications as independent variables.
+
+[OpenLevelChecker](../src/Agda/Core/Metatheory/OpenLevelChecker.agda) requires a valid context and free variables declared at `Level`. It certifies inference for level expressions. For `Set u : Set (suc v)`, pointwise equality yields certified success at every sufficiently large budget. A separating valuation rules out success at every budget. The audit compares `suc (max x y)` with `max (suc x) (suc y)`. Dropping the second successor fails at `x = 0, y = 1`.
+
+[OpenIndexLevels](../src/Agda/Core/Metatheory/OpenIndexLevels.agda) classifies a single equation when both heads route to conversion. A separating assignment forces stable fallback. It cannot justify an absurd branch since other assignments may still solve the equation. Bare variable heads can trigger substitution and are outside this classification.
 
 ### Raw level cycles
 
@@ -898,7 +907,7 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `IndexCycle.agda` | 87 | Completeness of constructor cycle search and characterization of failure. |
 | `IndexCycleAudit.agda` | 114 | Public checker proof for a cycle after reordering dependent binders. |
 | `IndexLevels.agda` | 53 | Numeric level deletion in a dependent telescope. |
-| `IndexFallback.agda` | 141 | Conversion dispatch and stable numeric mismatch with arbitrary residual equations. |
+| `IndexFallback.agda` | 156 | Conversion dispatch and stable refuted level comparisons with arbitrary residual equations. |
 | `IndexStuckAudit.agda` | 120 | Public checker proof using the original binder after a delayed mismatch. |
 | `IndexClassification.agda` | 71 | Exact eventual classification for a single numeric level equation. |
 | `IndexLevelAudit.agda` | 85 | Public checker proof with both convertible and stuck level indices. |
@@ -926,8 +935,14 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `TypedCheckerCompleteness.agda` | 190 | Valid contexts, formed conversion chains and certified public results |
 | `ConversionReduction.agda` | 55 | Stability under increased fuel and fallback success |
 | `NeutralReduction.agda` | 56 | Stuck neutral spines under open contexts |
-| `ConversionArguments.agda` | 194 | Neutral applications and dependent parameter and index comparisons |
-| `LevelComparison.agda` | 169 | Eventual success for level inequalities and sort paths |
+| `ConversionArguments.agda` | 180 | Neutral applications and dependent parameter and index comparisons |
+| `OpenLevels.agda` | 181 | Comparison paths or separating valuations |
+| `OpenUniverses.agda` | 85 | Completeness for finite sorts within each universe family |
+| `OpenIndexLevels.agda` | 105 | Single open level equations on the conversion path |
+| `OpenLevelAudit.agda` | 96 | Ordinary branches and absurd rejection |
+| `OpenLevelChecker.agda` | 127 | Certified level inference and public Set comparison |
+| `OpenUniverseAudit.agda` | 63 | Two-variable positive and negative checks |
+| `LevelComparison.agda` | 210 | Eventual success for level inequalities and sort paths |
 | `NumericLevels.agda` | 260 | Numeric soundness, completeness and absence of successor cycles |
 | `NumericUniverses.agda` | 91 | Comparison of finite universes from declarative equality |
 | `ArithmeticChecker.agda` | 140 | Public checker theorems from arithmetic syntax |
