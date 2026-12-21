@@ -2,6 +2,10 @@
 
 The useful test for an abstraction is what a new proof author must supply. This guide lists the existing clients and the parts a new client still has to prove. All source links refer to modules under `src/Agda/Core/Metatheory`.
 
+## Recovering computed level comparisons
+
+Use [ComputedLevelCut.complete](../src/Agda/Core/Metatheory/ComputedLevelCut.agda) for a level inequality and `complete-sort` for a sort comparison. Supply endpoint grammar witnesses. Use `embed` for existing open levels and `via` for a reduction to a stable head with a covered result. Use `trans-level` or `trans-sort` to compose comparisons. For substitution use `substitute` with a proof that the substitution respects local definitions. The public `UniverseJoin.checks` uses this inspector automatically and needs no grammar witnesses.
+
 ## Comparing different universe annotations
 
 Use [UniverseJoin.checks](../src/Agda/Core/Metatheory/UniverseJoin.agda) for two public checks. Use `embed` to reuse an exact-sort result and `stable` to extract a substitution-stable cast. Both search procedures share `DerivationJoin.Search`.
