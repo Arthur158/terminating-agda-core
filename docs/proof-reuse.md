@@ -45,7 +45,7 @@ Use [LocalSearch](../src/Agda/Core/Metatheory/LocalSearch.agda) when you have a 
 
 For a unified branch the body can depend on the target scope. The solver first asks the unifier for a solution, then checks the square, then searches the body under its factor. For an absurd branch it requires a conflict proof. Search tries the trace returned by the unifier. It does not enumerate alternative traces. Failure is inconclusive, including when fuel runs out or the converter cannot establish the target cast.
 
-See `indexed` and `inferred` in [LocalSubstitutionAudit](../src/Agda/Core/Metatheory/LocalSubstitutionAudit.agda) for a whole case with another case in a refined branch. The `compatible` and `absurd-target` examples consume the computed evidence directly.
+See `indexed` and `inferred` in [LocalSubstitutionAudit](../src/Agda/Core/Metatheory/LocalSubstitutionAudit.agda) for a whole case with another case in a refined branch. The `computed-compatible` example checks search success. The `compatible` example uses the general deletion proof and `absurd-target` consumes computed conflict evidence.
 
 ## Checking casts and case images
 
@@ -66,9 +66,21 @@ For an image with an existing typing derivation `t`, use `SubstitutionSearch.fro
 * `W.local t replay` asks for the local substitution obligations only along renamings induced by context weakenings. In particular you can replay a solution in a larger context without proving stability under arbitrary substitutions.
 * `W.entries cs k` recovers the image at a variable in a typed substitution. `W.push cw h` moves an existing certificate to a larger context.
 
-[WeakeningImagesAudit](../src/Agda/Core/Metatheory/WeakeningImagesAudit.agda) solves the newest constructor field with `USolutionL`. The lemma `W.solved-top` computes its value for a scope-polymorphic solution. The proof registers a local `Build (W.Stable CtxEmpty B0.safe-case bool)` so `instantiate` reuses it for ordinary and let variables. `beneath-result` uses the same witness to move the case under a lambda.
+[WeakeningImagesAudit](../src/Agda/Core/Metatheory/WeakeningImagesAudit.agda) solves the newest constructor field with `USolutionL`. The call `F.replay F.lhs ff ctxSubst-empty refl` constructs the whole square. The proof registers a local `Build (W.Stable CtxEmpty B0.safe-case bool)` so `instantiate` reuses it for ordinary and let variables. `beneath-result` uses the same witness to move the case under a lambda.
 
 For contraction, call `L.beta-stable h body auto` or `L.zeta-stable h body auto`. To run search on the body use `LS.apply-typed` with the environment from `W.extend` or `W.define-as`. Raw `LS.apply-images` still uses the conservative directness decision. It cannot infer an arbitrary replay proof from syntax.
+
+## Replaying a newest-variable solution
+
+Use [FreshSolution](../src/Agda/Core/Metatheory/FreshSolution.agda) when the equation has the form x = u or u = x, x is the newest ordinary binder and u is scoped in the preceding context. The equation type must be outside Prop. The term u may depend on older variables.
+
+* `F.solve` constructs the declarative trace. `Run.exact` proves that its substitution leaves the older variables intact and maps x to u.
+* `F.replay` supplies the square for a goal already expressed using the source solution. Pass the orientation, u, the typed ambient substitution and the non-Prop proof.
+* `F.Field.substitute` accepts a typed ambient substitution and handles literal substitution of the source equation under x. `F.Field.weakening` specializes it to a context weakening. The factor reduces to the ambient substitution, so dependent body proofs can use it without rewriting.
+* `F.discharge` covers the separate situation where the mapping sends x to the substituted u. The remaining equation is reflexive. See `filled` in LocalSubstitutionAudit.
+* `F.from-run` builds a square from any solved trace with a known substitution, a typed factor and a composition equality. It keeps the factor visible even when the proof of the equality is opaque.
+
+In WeakeningImagesAudit, `Open` solves y = x in the context y, x. After inserting z between them, `skips-z` verifies that the target solution for x is still y. `specialize` also substitutes a constant for y. These proofs do not establish typing of an arbitrary proposed solution or replay of multi-equation traces.
 
 ## Building substitution evidence
 

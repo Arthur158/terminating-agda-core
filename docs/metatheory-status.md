@@ -565,6 +565,8 @@ For a fixed pair of unification traces, [BranchFactor.Compare](../src/Agda/Core/
 
 [WeakeningImages](../src/Agda/Core/Metatheory/WeakeningImages.agda) captures the exact obligation for adding an ordinary variable to a typed substitution. Given a typed prefix, `extend` suffices to add a stable image and `newest` recovers stability from any such extension. For a let, `define-as` requires the definition equation as well. The [audit](../src/Agda/Core/Metatheory/WeakeningImagesAudit.agda) supplies local evidence for the indexed case across arbitrary weakenings. The same source derivation fails directness. The syntax-only search still decides directness and a separate proof supplies the broader stability witness.
 
+[FreshSolution.Field](../src/Agda/Core/Metatheory/FreshSolution.agda) constructs a source trace and replays its equation after lifting any typed substitution through the newest variable. The single non-Prop equation may put that variable on either side. Its solution may mention the entire older context. The target trace returns exactly the substituted solution and leaves the ambient substitution as the typed factor. Weakening follows by specialization. A separate deletion lemma handles a substitution that already supplies the solution. This result certifies declarative traces for this family. It does not assert that the executable unifier chooses them or solve arbitrary sequences of equations.
+
 ### Substitution with local evidence
 
 Given a derivation `h : Γ ⊢ u ∶ a`, [TyTerm-local](../src/Agda/Core/Metatheory/LocalSubstitution.agda) takes a typed substitution `CtxSubst σ Γ Δ` and evidence `NeedsTerm σ Δ h`. It produces `Δ ⊢ substTerm σ u ∶ substType σ a`. Mutual induction covers terms, argument lists, individual branches and branch lists. It lifts σ under binders, into the motive and through field telescopes. No global conversion or open unification assumption occurs in the statement. This is a raw typing theorem. The older unrestricted claim remains blocked.
@@ -1462,15 +1464,16 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `IntrinsicApplicationAudit.agda` | 84 | Dependent application and cast boundaries |
 | `LocalSearch.agda` | 68 | Proof search for casts, refined branches and conflicts |
 | `LocalSubstitution.agda` | 416 | Typed substitution through casts and dependent branches |
+| `FreshSolution.agda` | 200 | Replay a newest-variable equation across typed substitutions |
 | `WeakeningImages.agda` | 129 | Stable substitution images and preservation of let equations |
-| `WeakeningImagesAudit.agda` | 80 | Indexed substitution and contraction under a binder |
+| `WeakeningImagesAudit.agda` | 105 | Indexed substitution and contraction under a binder |
 | `LocalContraction.agda` | 71 | Open beta and zeta with local evidence |
 | `LocalEvidence.agda` | 50 | Structural evidence synthesis and persistent typing |
 | `ProofAutomation.agda` | 84 | Build typed environments and dependent fields by instance search |
 | `SubstitutionImages.agda` | 56 | Direct images, equality transport and typed substitutions |
 | `DirectInspection.agda` | 77 | Decide directness of terms, fields and branch derivations |
 | `SubstitutionSearch.agda` | 48 | Check images in arbitrary target contexts |
-| `LocalSubstitutionAudit.agda` | 358 | Positive and negative substitution tests across all branch rules |
+| `LocalSubstitutionAudit.agda` | 366 | Positive and negative substitution tests across all branch rules |
 | `StructuralSubstitution.agda` | 191 | Mutual derivation of stability for terms and arguments |
 | `IntrinsicSpineAudit.agda` | 172 | Indexed constructor, record and malformed hidden parameter |
 | `IntrinsicLetAudit.agda` | 136 | Retained and inlined aliases, incompatible same-universe replacement and open annotation |
