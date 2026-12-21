@@ -28,6 +28,12 @@ For a known source reduction, call [NeutralImages.preserve](../src/Agda/Core/Met
 
 For comparisons under these substitutions, `ReverseDomain.Rename.Check` inspects existing evidence and `ReverseDomain.Rename.Push` transports supported derivations. Pass the pair of equation and free-variable proofs. To reverse a type comparison use `Rename.portable` and `Rename.use`. The ordinary `backward` entry point already selects this path for codomains. Use the original `portable` when future images may compute.
 
+## Reversing a neutral application
+
+Use `ReverseDomain.backward` for type comparisons. If a later proof needs the inferred result, call `Target.rebuild` with the equation and free-variable witnesses before wrapping the result in `CTNeu`. The first component of the result contains the new type. See [NeutralReplayAudit](../src/Agda/Core/Metatheory/NeutralReplayAudit.agda) for a test that would catch accidental reuse of the old index.
+
+`Target.argument` reuses reflexivity, completed reductions, supported level comparisons at Level and recursively reconstructed neutrals. For type-sensitive rules such as proof irrelevance it requests conversion at the actual target domain. An exposed product or record costs no fresh reduction fuel.
+
 ## Contracting an application through casts
 
 Use [CastBeta.At](../src/Agda/Core/Metatheory/CastBeta.agda) with the ambient context, lambda body and actual argument. Pass `LocalSearch.solver` and the complete application derivation to `contract`. A successful result already includes outer casts. For an argument with a separate weakening proof, use `beta` with the function derivation, a reduction to a product and the stable argument. See [the open example](../src/Agda/Core/Metatheory/CastBetaAudit.agda).

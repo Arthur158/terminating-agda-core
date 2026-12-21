@@ -609,7 +609,7 @@ Changing the context by substitution can still turn a neutral function into a la
 
 [CastBeta.At.contract](../src/Agda/Core/Metatheory/CastBeta.agda) consumes a typing derivation for an application with a syntactic lambda as its operator. On success it constructs a typing derivation for the substituted body at the original application type, including outer casts. The context can be open. It traverses casts on the function, retaining a proof of reduction to a product and a function that consumes the actual argument typing. At each product comparison the argument travels backwards through the domain. The contracted body travels forwards through the instantiated codomain.
 
-[ReverseDomain](../src/Agda/Core/Metatheory/ReverseDomain.agda) reverses recorded reductions, sort comparisons, reflexivity, Level and matching primitive heads. For a dependent product it reverses the domain and builds a reusable reverse comparison of the codomain. Other heads can use syntactic equality. A failed replay falls back to a fresh reverse comparison. Local substitution still needs successful body and codomain checks. The automatic wrapper checks direct weakening evidence for the argument. The lower-level `beta` accepts a supplied weakening-stability proof and an observed function head.
+[ReverseDomain](../src/Agda/Core/Metatheory/ReverseDomain.agda) reverses recorded reductions, sort comparisons, reflexivity, Level and matching primitive heads. For a dependent product it reverses the domain and builds a reusable reverse comparison of the codomain. Other heads can use syntactic equality. If structural replay fails, the solver tries rebuilding neutral comparisons at the target types before requesting a fresh reverse comparison. Local substitution still needs successful body and codomain checks. The automatic wrapper checks direct weakening evidence for the argument. The lower-level `beta` accepts a supplied weakening-stability proof and an observed function head.
 
 [CastBetaAudit](../src/Agda/Core/Metatheory/CastBetaAudit.agda) contracts the polymorphic identity applied to a free type B, preserving an annotated B → B through a computed product, a domain cast and binder renaming. Recorded evidence suffices at zero checker fuel. Nested domains, a product inside a codomain and a higher-order beta step now succeed at zero as well. The bare-variable comparison succeeds by replay at zero, even though a direct converter call fails at the same budget. This is conditional preservation for beta reduction. It leaves general conversion symmetry and arbitrary reduction steps open.
 
@@ -626,6 +626,14 @@ A forward product comparison checks the codomains under the left binder. A rever
 The proof simulates the source run and establishes that its last machine state stays stuck. In particular a pending elimination cannot fire on a variable image. Reading the state back gives the substituted answer. The theorem requires a completed source run and makes no normalization claim.
 
 The two instances of `EquationConversion.Transport` share the rules for levels, sorts, types, heads, terms and spines. `ReverseDomain.Rename` uses the stronger environment only where a product comparison changes binders. [CastBetaAudit](../src/Agda/Core/Metatheory/CastBetaAudit.agda) verifies both the original example and one with changed binder names and domains. [NeutralImagesAudit](../src/Agda/Core/Metatheory/NeutralImagesAudit.agda) checks a local closure with a pending argument, a dependent universe comparison, and exclusion of the substitution sending a free function to the identity lambda.
+
+### Rebuilding neutral comparisons after rebinding
+
+[ReverseDomain.Target](../src/Agda/Core/Metatheory/ReverseDomain.agda) reconstructs the inferred type as it reverses a neutral comparison. If the new prefix has type `(x : D) → E`, comparing `f v` with `f u` requires a comparison of `v` with `u` at `D` and returns `E[v/x]`. Both the prefix type and the argument used for instantiation can change. A projection similarly requires a matching record head and computes its result from the new receiver and parameters.
+
+[NeutralReplayAudit](../src/Agda/Core/Metatheory/NeutralReplayAudit.agda) checks a family sending each level ℓ to a type in Set ℓ. Reversing the applications to zero and max(zero, zero) gives the latter universe index. After rebinding the family to a function from levels to levels the result is Level. Rebinding it to a level makes the application fail. Reversal under a renamed binder succeeds at zero converter fuel where direct conversion fails.
+
+This is a partial procedure producing evidence on success. Case eliminations still need the fallback. General symmetry and algorithmic completeness remain open.
 
 ### Operational conversion under substitution
 
@@ -1501,7 +1509,8 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `ConversionHeads.agda` | 105 | Reduction of either endpoint and unconditional head preservation |
 | `NeutralImages.agda` | 122 | Completed reductions under substitutions preserving free variables and local equations |
 | `NeutralImagesAudit.agda` | 58 | Pending application, negative lambda image and dependent universe replay |
-| `ReverseDomain.agda` | 198 | Reverse domain comparisons by replay or a checked fallback |
+| `NeutralReplayAudit.agda` | 75 | Reversed dependent index, changed function and rejected non-function |
+| `ReverseDomain.agda` | 294 | Reverse domain comparisons by replay or a checked fallback |
 | `CastBeta.agda` | 107 | Open beta contraction through function casts |
 | `CastBetaAudit.agda` | 202 | Polymorphic identity under casts and a nested function domain |
 | `TypedCastHeads.agda` | 65 | Head transport and dependent function inversion through typed casts |
