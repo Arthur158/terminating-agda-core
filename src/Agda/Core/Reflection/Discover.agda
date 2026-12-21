@@ -33,6 +33,15 @@ whole p = extendWith (dependencies p) (entry p)
 label : R.Name → String
 label n = primStringToList (R.primShowQName n)
 
+-- Pure table-numbering helpers used by `build` (exposed for `DiscoverySoundness`).
+number : Nat → List R.Name → List (R.Name × Nat)
+number _ [] = []
+number i (n ∷ ns) = (n , i) ∷ number (suc i) ns
+
+conSlots : Nat → List (List R.Name) → List (R.Name × (Nat × Nat))
+conSlots _ [] = []
+conSlots i (cs ∷ rest) = map (λ p → fst p , (i , snd p)) (number 0 cs) ++ conSlots (suc i) rest
+
 private
   record Fun : Set where
     constructor fn
@@ -172,14 +181,6 @@ private
         _ → stop n "expected an unparameterized record in Set"
       R.axiom → stop n "cannot discover a body for a postulate"
       _ → stop n "expected a function or an ordinary datatype"
-
-  number : Nat → List R.Name → List (R.Name × Nat)
-  number _ [] = []
-  number i (n ∷ ns) = (n , i) ∷ number (suc i) ns
-
-  conSlots : Nat → List (List R.Name) → List (R.Name × (Nat × Nat))
-  conSlots _ [] = []
-  conSlots i (cs ∷ rest) = map (λ p → fst p , (i , snd p)) (number 0 cs) ++ conSlots (suc i) rest
 
   eachDecl : ∀ {A B : Set} → (A → Either String B) → List A → Either String (List B)
   eachDecl f [] = Right []

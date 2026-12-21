@@ -140,6 +140,6 @@ The regression uses `vcons : ∀ {n} → A → Vec A n → Vec A (step n)` with 
 
 ## 5. Remaining Limitations & Next Steps
 
-- **Non-`Set₀` sorts in `RPi`**: requires integrating R05's universe-aware sort inference into `Reflection.agda` and `Discover.agda`.
-- **`RCase`, `RProj`, `RLet`, `RAnn`**: not yet included in `SupportedTerm` for `unquoteWithVis-roundtrip`.
-- **Automatic proof of `checkProgramMetadata (discover ...)`**: currently discharged per concrete `Program` by `refl`; proving `Discover.build` always satisfies `EnvAligned × VisAligned` symbolically is a natural follow-up for R07.
+- **Non-`Set₀` sorts in `RPi`**: **resolved in R08** (`UniverseQuotation.agda` + `UnifiedFidelity.agda`); the historical `rpi-sort-loss-counterexample` is preserved for context-free `Quotation.reflectTerm`, while `quoteTermInScope` and `unified-roundtrip` preserve true universe sorts.
+- **`RCase`, `RProj`, `RLet`, `RAnn`**: not yet included in `SupportedTerm` / `UnifiedTerm` for round-trip fidelity (though `unquoteForInstall-agrees-with-Rebuild` in R08 covers all `RawTerm`s).
+- **Discovery metadata**. [R08](reflection-discovery-soundness.md) proves name-table alignment and primitive exclusion under `DiscoveryNamesValid`. Call `certifyProgram` to validate a concrete program. A proof for every successful discovery remains open.

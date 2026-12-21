@@ -79,4 +79,4 @@ All theorems below are general, universally quantified, and proved without postu
 - **Universe-polymorphic records**: `Discover` continues to restrict discovered records to unparameterized records in `Set₀`.
 - **Strict sorts (`SSet` / `SSetω`)**: not yet enabled in `UniverseRaw.checkRawSort` or `Visibility.unquoteWithVis`.
 - **Datatype result sorts depending on indices**: `extractDataSort` explicitly rejects datatypes whose result sort mentions an index variable.
-- **Next directions**: combining R06 (`MetadataConsistency` + generalized `RData`/`RPi` fidelity) with R07's `UniverseRaw` to prove full symbolic soundness of `Discover.build`, followed by universe-polymorphic records and reflection-based verified tactics (R09).
+- **Discovery soundness**. [R08](reflection-discovery-soundness.md) adds conditional name-table proofs, explicit program certification and scoped quotation. A proof that every discovered program passes certification remains open.
