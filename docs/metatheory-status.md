@@ -665,6 +665,16 @@ The application rule uses the type before the function cast to reconstruct the p
 
 [NeutralReplayAudit](../src/Agda/Core/Metatheory/NeutralReplayAudit.agda) uses forward checking at fuel 32. One hidden function needs two units, with failure at zero and one. A chain with costs two and three succeeds from three onward and fails at two. These checks do not imply global minimality. The theorem still requires a supported comparison and successful certificate preparation. It does not cover arbitrary casts between different product domains.
 
+### Deciding replay certificates across casts
+
+[ReplayInference.Budget.decide](../src/Agda/Core/Metatheory/ReplayInference.agda) decides the proposition `ReplaySuccess.Budget.Guaranteed` for a fixed forward comparison and fuel bound. Positive evidence gives a reverse derivation at every budget above the bound, including the bound itself. Negative evidence excludes every certificate of this form at that bound. The general converter may still succeed.
+
+The search reconstructs the type before an internal cast by looking up the actual head in the destination context. At each application it exposes the product, checks the argument evidence at that domain and substitutes the new left argument in the original codomain. A cast can change both the domain and the dependent index assigned by typing. The proof of `At.infer-ok` recovers the exact index of any existing certificate, allowing the induction to continue through the next application. Consequently `At.unique` proves that all certificates for this spine in this environment at this bound agree on the result type. This is a local uniqueness theorem for replay.
+
+[TypedReplay.plan-ok](../src/Agda/Core/Metatheory/TypedReplay.agda) gives completeness at the threshold selected from the typing derivation. The direct typing method still runs first. If it fails, search checks the actual domain and result independently. [NeutralReplayAudit.cast-reversal](../src/Agda/Core/Metatheory/NeutralReplayAudit.agda) changes a Level domain to an annotated Level, renames the binder, and changes the result universe from ℓ to max(ℓ, 0). It proves that direct inspection fails, that replay cannot infer the cast index, and that reversal succeeds at every budget. The hidden product example separately excludes a zero-budget certificate.
+
+This covers casts whenever the reconstructed spine satisfies the structural rules. It does not derive general typed symmetry or completeness of conversion. Computed domains may require further reduction. Projections and cases still lack structural certificates.
+
 ### Operational conversion under substitution
 
 [EquationConversion](../src/Agda/Core/Metatheory/EquationConversion.agda) transports supported level, sort, type, type head, term and spine comparisons. The substitution must respect local definitions by inlining them or retaining their equations. This requirement survives lifting under an ordinary binder. The conversion proof alone needs no image typing. For general equation-preserving substitutions, each reduction must reach a substitution-stable weak head. With free-variable preservation the head restriction drops. Neutral comparison rules still require identical endpoints in both versions. This proves transport of derivations. Whether the conversion algorithm rediscovers them remains open.
@@ -1540,9 +1550,10 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `NeutralImages.agda` | 122 | Completed reductions under substitutions preserving free variables and local equations |
 | `NeutralImagesAudit.agda` | 58 | Pending application, negative lambda image and dependent universe replay |
 | `CaseReplayAudit.agda` | 123 | Indexed case reversal under changed binders, field reductions and rejected scrutinees |
-| `NeutralReplayAudit.agda` | 191 | Reversed dependent index, changed function and rejected non-function |
-| `TypedReplay.agda` | 342 | Derive replay compatibility from endpoint typing and recognize supported checker derivations |
+| `NeutralReplayAudit.agda` | 243 | Reversed dependent index, changed function and rejected non-function |
+| `TypedReplay.agda` | 340 | Derive replay compatibility from endpoint typing and recognize supported checker derivations |
 | `ReplayExposure.agda` | 72 | Trim unused reduction fuel and prove product exposure at larger budgets |
+| `ReplayInference.agda` | 246 | Decide bounded replay certificates and prove uniqueness of the inferred spine index |
 | `ReplaySuccess.agda` | 248 | Structural sufficient conditions for reverse conversion at every fuel budget |
 | `ReverseDomain.agda` | 372 | Reverse domain comparisons by replay or a checked fallback |
 | `CastBeta.agda` | 107 | Open beta contraction through function casts |

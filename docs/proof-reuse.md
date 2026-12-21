@@ -46,7 +46,13 @@ The [all-budgets example](../src/Agda/Core/Metatheory/NeutralReplayAudit.agda) u
 
 When the checker reduced an application prefix to expose a function, use [TypedReplay.plan](../src/Agda/Core/Metatheory/TypedReplay.agda) on the comparison and right typing derivation. Prove `Found (plan p d)` once. Then `replay-above p d` takes that evidence, the environment and a proof that its fuel covers `threshold d`. For a known budget use `TypedReplay.Budget.prepare` directly. The zero-bound specialization remains available as `prepare`.
 
-An unsuccessful plan is inconclusive. The underlying solver may still succeed via another route. The budget counts abstract reduction observations and does not measure Agda type-checking time.
+An unsuccessful plan excludes structural certificates at that threshold by `TypedReplay.plan-ok`. The underlying solver may still succeed via another route. The budget counts abstract reduction observations and does not measure Agda type-checking time.
+
+## Checking a replay certificate independently of typing
+
+For a fixed budget `i`, use [ReplayInference.Budget.decide](../src/Agda/Core/Metatheory/ReplayInference.agda) with `i` and the forward comparison. The positive branch provides the certificate. The negative branch refutes its existence at that bound. For open terms instantiate `Budget.At` with the equation and free-variable witnesses. Use `infer` for the index, `infer-ok` to identify a specific result and `unique` to equate two candidate indices.
+
+When the endpoint has been cast, `TypedReplay.from-typing` isolates the direct proof. The public `prepare` and `plan` also try inference. Avoid using the final typing index as the inferred index of a neutral application.
 
 ## Reusing comparisons across telescopes
 
