@@ -43,13 +43,23 @@ Use [LocalSearch](../src/Agda/Core/Metatheory/LocalSearch.agda) when you have a 
 
 [LocalSubstitution](../src/Agda/Core/Metatheory/LocalSubstitution.agda) describes each rule once. A goal exposes its proof type through `Evidence` and its search procedure through `attempt`. Keep using `NeedsTerm` and `NeedsBranch` for manual proofs. To extend conversion search, provide a new `Solver.cast` and reuse the other two fields. No new traversal is required.
 
-For a unified branch the body can depend on the target scope. The solver first asks the unifier for a solution, then checks the square, then searches the body under its factor. For an absurd branch it requires a conflict proof. Search tries the trace returned by the unifier. It does not enumerate alternative traces. Failure is inconclusive, including when fuel runs out or a cast needs a reduction argument.
+For a unified branch the body can depend on the target scope. The solver first asks the unifier for a solution, then checks the square, then searches the body under its factor. For an absurd branch it requires a conflict proof. Search tries the trace returned by the unifier. It does not enumerate alternative traces. Failure is inconclusive, including when fuel runs out or the converter cannot establish the target cast.
 
 See `indexed` and `inferred` in [LocalSubstitutionAudit](../src/Agda/Core/Metatheory/LocalSubstitutionAudit.agda) for a whole case with another case in a refined branch. The `compatible` and `absurd-target` examples consume the computed evidence directly.
 
+## Checking casts and case images
+
+`LocalSearch` tries to transport the source conversion structurally. If inspection fails, it calls `convertType` on the two substituted types in the target context. The `rechecked` constructor of `Cast` records the successful run. No target proof is assumed. The manual `same`, `meet` and `resume` routes remain available.
+
+In `LocalSubstitutionAudit.converted`, the source type variable A becomes Level. An annotation on one side prevents syntactic equality. The source reduction ends at a variable, which the structural inspector cannot certify as stable. The target converter reduces the annotation and supplies the conversion proof. The zero-fuel test checks that an unsuccessful run cannot supply this evidence.
+
+For an image with an existing typing derivation `t`, use `SubstitutionSearch.from-typing t`. It decides `DirectTy t` without consuming checker fuel. Use `SubstitutionSearch.inspect Δ u a` when only the syntax is available. The checker needs an annotation on a bare constructor used as a case scrutinee. See `known-case` and `case-image` for both paths.
+
+[DirectInspection](../src/Agda/Core/Metatheory/DirectInspection.agda) provides `decideDirectTy` and the corresponding decisions for fields, branches and branch lists. A negative decision rules out directness for that particular proof. In particular, a case with a unification branch can still be transported by LocalSearch given local evidence, even though its derivation cannot itself be used as a direct image.
+
 ## Building substitution evidence
 
-For fixed traces, use `OpenCase.build auto` when the obligations reduce in Agda. For computed inputs, `OpenCase.discover` attempts both obligations in TCM and `OpenCase.synthesize` returns the square on success. A failure can reflect insufficient fuel, incomplete syntactic comparison or a limitation of the typing inspector. In particular, the inspector rejects case images. Use LocalSearch for automatic trace selection and conflict detection.
+For fixed traces, use `OpenCase.build auto` when the obligations reduce in Agda. For computed inputs, `OpenCase.discover` attempts both obligations in TCM and `OpenCase.synthesize` returns the square on success. A failure can reflect insufficient fuel, incomplete syntactic comparison or a limitation of the typing inspector. Images can contain ordinary cases and branches justified by scrutinee reduction. Use LocalSearch for automatic trace selection and conflict detection.
 
 [SubstitutionImages](../src/Agda/Core/Metatheory/SubstitutionImages.agda) packages typing and directness together as `Image`. Use `align p q i` to rewrite the term and type together. Use `extend` or `define` to add one image to an abstract environment. For a concrete environment, `realize` builds the whole substitution from `Fits`. [SubstitutionSearch](../src/Agda/Core/Metatheory/SubstitutionSearch.agda) uses the same theorem after checking each image in the target context.
 

@@ -561,13 +561,13 @@ See the [proof reuse guide](proof-reuse.md) for what to supply when adding a sub
 
 For a fixed pair of unification traces, [BranchFactor.Compare](../src/Agda/Core/Metatheory/BranchFactor.agda) computes the only possible exact factor in any target scope. Its `complete` theorem obtains the reconstruction and typing obligations from any typed factor satisfying the same equation. Its `build` theorem produces a square from those obligations. The open test in LocalSubstitutionAudit retains a free variable while the trace changes from a solution to a deletion. With both traces given, `synthesize` now attempts exact reconstruction and image checking. It can fail on valid inputs. For automatic selection, LocalSearch invokes the existing unifier on the target equations.
 
-[SubstitutionImages](../src/Agda/Core/Metatheory/SubstitutionImages.agda) proves `Fits Δ Γ σ → CtxSubst σ Γ Δ` for arbitrary contexts. Each image needs a direct derivation at its instantiated type. Let images must agree with their instantiated definitions. [SubstitutionSearch](../src/Agda/Core/Metatheory/SubstitutionSearch.agda) checks these conditions conservatively. [ProofAutomation](../src/Agda/Core/Metatheory/ProofAutomation.agda) builds evidence in Agda proofs, including for dependent field telescopes. See the [usage examples](proof-reuse.md#building-substitution-evidence).
+[SubstitutionImages](../src/Agda/Core/Metatheory/SubstitutionImages.agda) proves `Fits Δ Γ σ → CtxSubst σ Γ Δ` for arbitrary contexts. Each image needs a direct derivation at its instantiated type. Let images must agree with their instantiated definitions. [SubstitutionSearch](../src/Agda/Core/Metatheory/SubstitutionSearch.agda) checks these conditions conservatively. [DirectInspection](../src/Agda/Core/Metatheory/DirectInspection.agda) decides the exact directness predicate for each supplied derivation. Ordinary and reduction-based cases can now serve as images. Branches using unification or a conflict trace still lack directness. [ProofAutomation](../src/Agda/Core/Metatheory/ProofAutomation.agda) builds evidence in Agda proofs, including for dependent field telescopes. See the [usage examples](proof-reuse.md#building-substitution-evidence).
 
 ### Substitution with local evidence
 
 Given a derivation `h : Γ ⊢ u ∶ a`, [TyTerm-local](../src/Agda/Core/Metatheory/LocalSubstitution.agda) takes a typed substitution `CtxSubst σ Γ Δ` and evidence `NeedsTerm σ Δ h`. It produces `Δ ⊢ substTerm σ u ∶ substType σ a`. Mutual induction covers terms, argument lists, individual branches and branch lists. It lifts σ under binders, into the motive and through field telescopes. No global conversion or open unification assumption occurs in the statement. This is a raw typing theorem. The older unrestricted claim remains blocked.
 
-* For a cast, transport a supported comparison, show that the substituted types coincide, or use a supported sort comparison and a common reduct. A structural chain with one terminating substituted endpoint also suffices.
+* For a cast, transport a supported comparison, show that the substituted types coincide, or use a supported sort comparison and a common reduct. A structural chain with one terminating substituted endpoint also suffices. The `rechecked` alternative records that the existing converter returned a proof for the substituted types in the target context. This only establishes conversion for that instance.
 * Ordinary and reduction-based branches recurse on their bodies. Reduction-based absurdity reuses the scrutinee reduction. An open conflict needs a conflict trace for the target equations.
 * For a unified branch, let δ extend σ through the fields, τ solve the original equations, and υ solve the new ones. A typed substitution ρ between refined contexts must satisfy `composeSubst τ ρ ≡ composeSubst δ υ`. This equality transports the body and its dependent return type together. Recursion handles the original refined derivation at ρ. The equality is sufficient and can be stronger than typed equality of individual terms.
 
@@ -1458,14 +1458,15 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `EquationConversion.agda` | 250 | Operational conversion under let equations |
 | `IntrinsicApplication.agda` | 96 | Formation of dependent application results |
 | `IntrinsicApplicationAudit.agda` | 84 | Dependent application and cast boundaries |
-| `LocalSearch.agda` | 64 | Proof search for casts, refined branches and conflicts |
-| `LocalSubstitution.agda` | 410 | Typed substitution through casts and dependent branches |
+| `LocalSearch.agda` | 68 | Proof search for casts, refined branches and conflicts |
+| `LocalSubstitution.agda` | 416 | Typed substitution through casts and dependent branches |
 | `LocalContraction.agda` | 51 | Open beta and zeta with local evidence |
 | `LocalEvidence.agda` | 50 | Structural evidence synthesis and persistent typing |
 | `ProofAutomation.agda` | 78 | Build typed environments and dependent fields by instance search |
 | `SubstitutionImages.agda` | 52 | Direct images, equality transport and typed substitutions |
-| `SubstitutionSearch.agda` | 41 | Check images in arbitrary target contexts |
-| `LocalSubstitutionAudit.agda` | 303 | Positive and negative substitution tests across all branch rules |
+| `DirectInspection.agda` | 77 | Decide directness of terms, fields and branch derivations |
+| `SubstitutionSearch.agda` | 48 | Check images in arbitrary target contexts |
+| `LocalSubstitutionAudit.agda` | 358 | Positive and negative substitution tests across all branch rules |
 | `StructuralSubstitution.agda` | 191 | Mutual derivation of stability for terms and arguments |
 | `IntrinsicSpineAudit.agda` | 172 | Indexed constructor, record and malformed hidden parameter |
 | `IntrinsicLetAudit.agda` | 136 | Retained and inlined aliases, incompatible same-universe replacement and open annotation |
