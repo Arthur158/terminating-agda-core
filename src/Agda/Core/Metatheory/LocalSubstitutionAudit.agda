@@ -24,7 +24,9 @@ import Agda.Core.Metatheory.BranchAudit as B0
 open import Agda.Core.Metatheory.ProofAutomation
 import Agda.Core.Metatheory.SubstitutionImages as S
 import Agda.Core.Metatheory.SubstitutionSearch as Search
-open import Agda.Core.Metatheory.AuditSupport using (ok; fuel)
+open import Agda.Core.Metatheory.AuditSupport using (ok; fuel; extract)
+open import Agda.Core.Checkers.Unifier using (checkIsCtxVar)
+import Agda.Core.Metatheory.LocalSearch as LS
 open import Agda.Core.TCM.TCM using (runTCM; MkTCEnv)
 open import Agda.Core.Metatheory.CoreTypingMetatheory using (ctxWk-extend)
 import Agda.Core.Metatheory.PersistentTyping as P
@@ -39,6 +41,7 @@ private
 opaque
   unfolding ScopeThings RScope SC.Scoped.ScopeCheckThings sig B no yes ff tt' bool
     D only ix nil scr telescopeDrop shrinkFromCut shrinkContext idShrinkSubst
+    TF.Open.check-solved TF.Open.Solved UR.shrink UR.swap Search.search S.Fits checkIsCtxVar
     substExtScopeKeep test good reduced extScope subExtScope subToSubst
 
   @0 old-excludes-case : SubstDirectTy good → ⊥
@@ -75,6 +78,11 @@ opaque
     TVar (⟨ "y" ⟩ inThere inHere) ∶ El levelSort (TVar (⟨ "A" ⟩ inHere))
   local = TyConv TyTVar (alias-conversion inHere refl tt)
 
+  @0 checked-alias : ok (runTCM
+    (LS.apply-images outer ((SNil ▹ "y" ↦ TVar (⟨ "y" ⟩ inHere)) ▹ "A" ↦ TLevel) local)
+    (MkTCEnv (sing sig) (fuel 24)))
+  checked-alias = tt
+
   @0 open-zeta : outer ⊢ TVar (⟨ "y" ⟩ inHere) ∶ levelType
   open-zeta = L.zeta TyLevel local auto auto
 
@@ -99,8 +107,12 @@ opaque
     (UStepsCons (USolutionR inHere IsVarHere ff refl refl) UStepsNil) good
 
   @0 compatible : NeedsBranch (SNil ▹ "x" ↦ ff) CtxEmpty branch
-  compatible = square (mempty {{iMonoidScope}}) CtxEmpty (UStepsCons (UDeletion CRefl) UStepsNil)
-    SNil ctxSubst-empty refl , auto
+  compatible = extract (runTCM (LS.solve (planBranch (SNil ▹ "x" ↦ ff) CtxEmpty branch))
+    (MkTCEnv (sing sig) (fuel 24))) tt
+
+  @0 conflict-in-live : ok (runTCM (LS.solve (planBranch (SNil ▹ "x" ↦ tt') CtxEmpty branch))
+    (MkTCEnv (sing sig) (fuel 24))) → ⊥
+  conflict-in-live ()
 
   @0 transported : TyBranch {x = "y"} CtxEmpty (sigData sig D)
     nil (ix ff) scr bool {c = only}
@@ -121,7 +133,13 @@ opaque
     nil (ix tt') scr bool {c = only}
     (BAbsurd (sing only) (sing (dataFieldScope {d = D} only)))
   absurd-target = TyBranch-local (L.bind-var {u = ff} (TyDataCon TyNil) tt) absurd-source
-    (UStop UStepsNil (UConflictCon B no yes refl (λ ())))
+    (extract (runTCM (LS.solve (planBranch (SNil ▹ "x" ↦ ff) CtxEmpty absurd-source))
+      (MkTCEnv (sing sig) (fuel 24))) tt)
+
+  @0 stuck-is-not-conflict : ok (runTCM
+    (LS.solve (planBranch (SNil ▹ "x" ↦ ff) CtxEmpty absurd-source))
+    (MkTCEnv (sing sig) (fuel 0))) → ⊥
+  stuck-is-not-conflict ()
 
   @0 reusable : P.Valid (CtxExtend CtxEmpty "x" bool) (P.has (select xvar) bool)
   reusable = persistent source (λ _ → auto)
@@ -175,6 +193,17 @@ opaque
 
   @0 retains-variable : OpenCase.candidate ≡ idSubst (singScope ambient)
   retains-variable = refl
+
+  @0 selected-open : ok (runTCM
+    (Solver.refine LS.solver B0.right-solution mapping ambient fixed)
+    (MkTCEnv (sing sig) (fuel 24)))
+  selected-open = tt
+
+  -- A successful unifier run alone cannot justify a surviving image.
+  @0 selected-mistyped : ok (runTCM
+    (Solver.refine LS.solver B0.right-solution ((SNil ▹ "y" ↦ TLZero) ▹ "x" ↦ ff) ambient fixed)
+    (MkTCEnv (sing sig) (fuel 24))) → ⊥
+  selected-mistyped ()
 
   @0 automatic-open : ok (runTCM OpenCase.synthesize (MkTCEnv (sing sig) (fuel 24)))
   automatic-open = tt
@@ -241,3 +270,34 @@ opaque
     (ExtendTel QOmega "A" (sortType levelSort)
       (ExtendTel QOmega "v" (El levelSort (TVar (⟨ "A" ⟩ inHere))) EmptyTel))
   dependent-fields = auto
+
+-- A whole term, including a branch whose body is another case.
+-- The target trace and the proof for its refined body are both computed.
+opaque
+  unfolding ScopeThings RScope SC.Scoped.ScopeCheckThings sig B D no yes ff tt' bool
+    B0.wrap B0.box B0.safe-case B0.branches B0.unified B0.field-var only ix nil test good
+    telescopeDrop shrinkFromCut shrinkContext idShrinkSubst checkIsCtxVar
+    substExtScopeKeep extScope subExtScope subToSubst TF.Open.check-solved TF.Open.Solved
+    UR.shrink UR.swap S.Fits Search.search nested nested-typing select arrow
+
+  @0 indexed : CtxEmpty ⊢ B0.safe-case ∶ bool
+  indexed = TyCase {d = D} {pars = nil} {ixs = ix ff} refl
+    (TyData TyNil TyNil)
+    (TyBsCons (TyBAbsurdRed only B0.wrap ReducesTo-refl-DataCon (λ ()))
+      (TyBsCons (B0.unified ff) TyBsNil))
+    (TyDataCon (TyCons (TyDataCon TyNil) TyNil))
+
+  @0 inferred : CtxEmpty ⊢ B0.safe-case ∶ bool
+  inferred = extract (runTCM (LS.apply-images CtxEmpty SNil indexed)
+    (MkTCEnv (sing sig) (fuel 24))) tt
+
+  @0 under-binders : ok (runTCM
+    (LS.apply-images CtxEmpty (SNil ▹ "x" ↦ tt') nested-typing)
+    (MkTCEnv (sing sig) (fuel 24)))
+  under-binders = tt
+
+  @0 solved-is-not-conflict : ok (runTCM
+    (Solver.conflict LS.solver CtxEmpty
+      (TelEq (TSCons ff TSNil) (TSCons ff TSNil) (ExtendTel QOmega "i" bool EmptyTel)))
+    (MkTCEnv (sing sig) (fuel 24))) → ⊥
+  solved-is-not-conflict ()
