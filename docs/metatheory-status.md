@@ -665,6 +665,14 @@ The application rule uses the type before the function cast to reconstruct the p
 
 [NeutralReplayAudit](../src/Agda/Core/Metatheory/NeutralReplayAudit.agda) uses forward checking at fuel 32. One hidden function needs two units, with failure at zero and one. A chain with costs two and three succeeds from three onward and fails at two. These checks do not imply global minimality. The theorem still requires a supported comparison and successful certificate preparation. It does not cover arbitrary casts between different product domains.
 
+### Typed agreement from recorded reductions
+
+[TraceJoin](../src/Agda/Core/Metatheory/TraceJoin.agda) reads the reductions in a converter proof. When consecutive reductions occur on one side, idempotence identifies the two results. When only one side reduces, the other side must already be a stable weak head normal form to use the common reduct rule. Exact syntactic agreement can also close a comparison. The proof transports these joins through substitutions respecting let equations. The trace route needs just the innermost comparison, since the weakening of a checked target cancels with let substitution.
+
+[DerivationJoin](../src/Agda/Core/Metatheory/DerivationJoin.agda) also works without inference. Each scan descends through casts and lets independently, accumulating substitutions. It returns an earlier type and evidence relating that type to the endpoint. If the two earlier types agree syntactically, reversing the first join and composing with the second yields a join between the endpoints. Their formation proofs come from the public checks. No type uniqueness or general transitivity of raw conversion is assumed.
+
+[TraceJoinAudit](../src/Agda/Core/Metatheory/TraceJoinAudit.agda) verifies both directions of substitution-stable conversion with three fuel settings, compares a nested let against zero, and handles a bare identity lambda that cannot be inferred. A convertible target with a different universe annotation falls outside the exact-sort criterion. Failure is inconclusive. The theorem relates types and says nothing about equality of the terms.
+
 ### Deciding replay certificates across casts
 
 [ReplayInference.Budget.decide](../src/Agda/Core/Metatheory/ReplayInference.agda) decides the proposition `ReplaySuccess.Budget.Guaranteed` for a fixed forward comparison and fuel bound. Positive evidence gives a reverse derivation at every budget above the bound, including the bound itself. Negative evidence excludes every certificate of this form at that bound. The general converter may still succeed.
@@ -1335,6 +1343,9 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `CrossFuelAudit.agda` | 62 | Different budgets and a fuel exhaustion control. |
 | `CheckerAgreement.agda` | 207 | Exact trace characterization and non-let certificate transfer. |
 | `EquationInspection.agda` | 96 | Partial recognition of conversion proofs that respect equations. |
+| `TraceJoin.agda` | 127 | Extract stable joins directly from checker traces. |
+| `DerivationJoin.agda` | 75 | Compare types across independent casts and lets. |
+| `TraceJoinAudit.agda` | 70 | Check unequal budgets, nested lets, bare lambdas and sort rejection. |
 | `TraceConversion.agda` | 68 | Transport through nested lets using the innermost conversion. |
 | `CheckerAgreementAudit.agda` | 90 | Dependent lets, universe arithmetic and an unstable neutral. |
 | `StablePrincipality.agda` | 162 | Open synthesis, intrinsic stripping and stable endpoint agreement. |
