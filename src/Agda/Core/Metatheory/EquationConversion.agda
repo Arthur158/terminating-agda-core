@@ -9,7 +9,7 @@ open import Agda.Core.Metatheory.CoreSyntaxAlgebra
 open import Agda.Core.Metatheory.CoreSubjectReduction
   using (ConvHeadSafe)
 open import Agda.Core.Metatheory.CoreSubjectReduction
-  using (ctxWk-drop-extend; inBindCase-there; substTerm-weaken-lift; substSort-preserves-prop;
+  using (ctxWk-drop-extend; inBindCase-there; substTerm-weaken-lift; substTerm-weaken-drop-cons; substSort-preserves-prop;
     subst-instDataParTel; subst-instDataIxTel; subst-instRecParTel; subst-instConIndTel;
     subst-instRecConArgTel; substTel-substTop; subst-etaProjTermS)
 open import Agda.Core.Metatheory.CoreTypingMetatheory using (wkLet)
@@ -37,28 +37,34 @@ private
 
 opaque
   unfolding ScopeThings
-  -- The fresh variable is not a definition. All older equations are
-  -- shifted together on the two sides of the lifted substitution.
-  @0 lift : ∀ {@0 x} {σ : α ⇒ β} {Γ Δ} (a : Type α) → Equations σ Γ Δ →
-    Equations (liftBindSubst {x = x} {y = x} σ) (Γ , x ∶ a) (Δ , x ∶ substType σ a)
-  lift {x = x} {σ} {Γ} {Δ} a (equations h) = equations law
+  -- An ordinary binder adds no let equation. The equation law therefore
+  -- permits the target binder to change both name and domain.
+  @0 rebind : ∀ {@0 x y} {σ : α ⇒ β} {Γ Δ} (a : Type α) (b : Type β) →
+    Equations σ Γ Δ →
+    Equations (liftBindSubst {x = x} {y = y} σ) (Γ , x ∶ a) (Δ , y ∶ b)
+  rebind {x = x} {y} {σ} {Γ} {Δ} a b (equations h) = equations law
     where
-    @0 law : Law (liftBindSubst {x = x} {y = x} σ) (Γ , x ∶ a) (Δ , x ∶ substType σ a)
+    @0 law : Law (liftBindSubst {x = x} {y = y} σ) (Γ , x ∶ a) (Δ , y ∶ b)
     law (Zero ⟨ IsZero refl ⟩) _ ()
     law {w} (Suc n ⟨ IsSuc k ⟩) body eq =
-      let p = subBindDrop {y = x} subRefl
+      let p = subBindDrop {y = y} subRefl
           l = trans (sym (inBindCase-there (n ⟨ k ⟩)
             (λ q → weakenTerm (subBindDrop subRefl) <$> lookupLet Γ q) (λ _ → Nothing))) eq
           (v , lv , ev) = invert-map {f = weakenTerm (subBindDrop {y = x} subRefl)} {m = lookupLet Γ (n ⟨ k ⟩)} l
           et = trans (lookupSubst-cons-there-c {y = x} (weakenSubst p σ)
-            (TVar (⟨ x ⟩ inHere)) w (n ⟨ k ⟩)) (lookupSubst-weaken-c p σ w (n ⟨ k ⟩))
-          eb = trans (sym (substTerm-weaken-lift {x = x} σ v))
-            (cong (substTerm (liftBindSubst {x = x} {y = x} σ)) ev)
+            (TVar (⟨ y ⟩ inHere)) w (n ⟨ k ⟩)) (lookupSubst-weaken-c p σ w (n ⟨ k ⟩))
+          drop = substTerm-weaken-drop-cons {y = x} (weakenSubst p σ) (TVar (⟨ y ⟩ inHere)) v
+          eb = trans (trans (weakenTerm-subst p σ v) (sym drop))
+            (cong (substTerm (liftBindSubst {x = x} {y = y} σ)) ev)
       in case h (n ⟨ k ⟩) v lv of λ where
         (Left r) → Left (trans et (trans (cong (weakenTerm p) r) eb))
         (Right (j , r , q)) → Right (coerce p j , trans et (cong (weakenTerm p) r) ,
-          trans (wkLet (ctxWk-drop-extend {x = x} Δ (substType σ a)) j)
+          trans (wkLet (ctxWk-drop-extend {x = y} Δ b) j)
             (trans (cong (fmap (weakenTerm p)) q) (cong Just eb)))
+
+@0 lift : ∀ {@0 x} {σ : α ⇒ β} {Γ Δ} (a : Type α) → Equations σ Γ Δ →
+  Equations (liftBindSubst {x = x} {y = x} σ) (Γ , x ∶ a) (Δ , x ∶ substType σ a)
+lift {σ = σ} a = rebind a (substType σ a)
 
 @0 reduce-image : ∀ {σ : α ⇒ β} {Γ Δ u v} → Equations σ Γ Δ → ReducesTo Γ u v → IsStableWHNF v →
   ReducesTo Δ (substTerm σ u) (substTerm σ v)
