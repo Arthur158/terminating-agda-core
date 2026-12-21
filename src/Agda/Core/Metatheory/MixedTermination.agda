@@ -288,6 +288,23 @@ module Group {{@0 sig : Signature}} (fs : List (NameIn defScope)) where
       forward (EvCDefNone eq) with trans (sym eq) def
       ... | ()
 
+  -- Each interpreter supplies a body proof and chooses what a
+  -- successful invocation means. The call graph alone drives recursion.
+  module Induction (g : List CallEdge)
+    (@0 Entry : NameIn defScope → Set)
+    (@0 Post : NameIn defScope → List (Term mempty) → Set) where
+
+    @0 Step : Set
+    Step = ∀ f → Entry f → ∀ ts (as : Inputs f Zero (arity f) ts) →
+      (∀ h → Entry h → ∀ us (bs : Inputs h Zero (arity h) us) →
+         R.G.Related g (f , vector as) (h , vector bs) → Post h us) → Post f ts
+
+    @0 run : Step → ∀ f → Entry f → ∀ ts (as : Inputs f Zero (arity f) ts) →
+      Access (R.G.Related g) (f , vector as) → Post f ts
+    run step f entry ts as (enter rec) =
+      step f entry ts as (λ h other us bs edge →
+        run step h other us bs (rec (h , vector bs) edge))
+
   module Table (g : List CallEdge) where
     @0 Stored : NameIn defScope → Set
     Stored f = Σ[ b ∈ Term mempty ] (getBody sig f ≡ Just b) ×
@@ -308,15 +325,20 @@ module Group {{@0 sig : Signature}} (fs : List (NameIn defScope)) where
       ps ← collect rest
       Just (λ where .h first → p ; k (later i) → ps k i)
 
-    @0 execute : Entries fs → ∀ f → Stored f → ∀ ts (as : Inputs f Zero (arity f) ts) →
-      Access (R.G.Related g) (f , vector as) → FI.Data (apps (TDef f) ts)
-    execute table f (b , def , p) ts as (enter rec) =
+    module Calls = Induction g Stored (λ f ts → FI.Data (apps (TDef f) ts))
+
+    @0 step : Entries fs → Calls.Step
+    step table f (b , def , p) ts as descend =
       let v = vector as
           out = In.Step.apply g f (arity f) v
-            (λ h i us bs edge → execute table h (table h i) us bs (rec (h , vector bs) edge))
+            (λ h i us bs edge → descend h (table h i) us bs edge)
             SNil (H.empty v) D.empty p as (column v)
       in FI.rewind (under ts (unfold-def def))
            (transport (λ t → FI.Data (apps t ts)) (substTerm-SNil-id b) out)
+
+    @0 execute : Entries fs → ∀ f → Stored f → ∀ ts (as : Inputs f Zero (arity f) ts) →
+      Access (R.G.Related g) (f , vector as) → FI.Data (apps (TDef f) ts)
+    execute table = Calls.run (step table)
 
   module Checked (fl : Fuel) (s : SC.Scoped.WfFullSignature rs sig)
       (@0 ok : SC.Scoped.checkRawSignature rs fl ≡ Right (sig , s)) where

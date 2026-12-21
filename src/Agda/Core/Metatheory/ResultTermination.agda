@@ -276,16 +276,20 @@ module Whole {{@0 sig : Signature}} (fl : Fuel) (s : SC.Scoped.WfFullSignature r
     ps ← collect rest
     Just (λ where .h M.first → p ; k (M.later i) → ps k i)
 
-  @0 execute : (∀ h → Stored h) → ∀ f ts (as : Inputs f Zero (arity f) ts) →
-    Access (R.G.Related graph) (f , vector as) → Output f ts
-  execute table f ts as (enter rec) with table f
-  ... | b , def , p =
+  module @0 Calls = B.Induction graph Stored Output
+
+  @0 step : (∀ h → Stored h) → Calls.Step
+  step table f (b , def , p) ts as descend =
     let v = vector as
         out = In.apply f v
-          (λ h us bs edge → execute table h us bs (rec (h , vector bs) edge))
+          (λ h us bs edge → descend h (table h) us bs edge)
           SNil (H.empty v) D.empty p as (column v)
     in D.rewind (under ts (B.unfold-def def))
          (transport (λ t → D.Value (family f) (apps t ts)) (substTerm-SNil-id b) out)
+
+  @0 execute : (∀ h → Stored h) → ∀ f ts (as : Inputs f Zero (arity f) ts) →
+    Access (R.G.Related graph) (f , vector as) → Output f ts
+  execute table f = Calls.run (step table) f (table f)
 
   @0 Total : Set
   Total = ∀ f ts → Inputs f Zero (arity f) ts → Output f ts
