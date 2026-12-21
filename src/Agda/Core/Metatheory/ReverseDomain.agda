@@ -209,6 +209,14 @@ module Target where
   root Δ (TVar x) = neutralLookup Δ x (lookupLet Δ (proj₂ x)) refl
   root Δ _ = tcError "replay expected a variable"
 
+  @0 across : ∀ {σ : α ⇒ β} {Γ Δ} {@0 x y} (d : Type α) (b : Type β) →
+    Env rigid σ Γ Δ → Env rigid
+      (composeSubst (liftBindSubst {x = x} {y = y} (idSubst (singScope Γ)))
+        (liftBindSubst {x = y} {y = y} σ)) (Γ , x ∶ d) (Δ , y ∶ b)
+  across {σ = σ} {Γ} {Δ} {x} {y} d b h = chain rigid
+    (lift rigid {x = x} {y = y} {σ = idSubst (singScope Γ)} {Γ} {Γ} d d (identity rigid Γ))
+    (lift rigid {x = y} {y = y} d b h)
+
   @0 types : ∀ {σ : α ⇒ β} {Γ Δ a b} → Env rigid σ Γ Δ → Γ ⊢ a ≅ᵀ b →
     TCM (Δ ⊢ substType σ b ≅ᵀ substType σ a)
   @0 terms : ∀ {σ : α ⇒ β} {Γ Δ u v} → Env rigid σ Γ Δ → Γ ⊢ u ≅ᵀᵐ v →
@@ -276,6 +284,8 @@ module Target where
       (substTerm (substExtScopeKeep s σ) v) (substTerm (substExtScopeKeep r σ) u) arg) tail)
 
   argument h CRefl b = return CRefl
+  argument h (CPropIrrel _) (El (SProp _) _) = return (CPropIrrel refl)
+  argument h (CPropIrrel _) (El (SPropInf _) _) = return (CPropIrrel refl)
   argument h (CRedL r p) b = CRedR (reduce rigid h r tt) <$> argument h p b
   argument h (CRedR r p) b = CRedL (reduce rigid h r tt) <$> argument h p b
   argument h (CNeu n) b = do
@@ -311,12 +321,10 @@ module Target where
   ... | refl = do
     let l = liftBindSubst {x = x} {y = y} (idSubst r)
         τ = liftBindSubst {x = y} {y = y} σ
-        first = lift rigid {x = x} {y = y} {σ = idSubst r} {Γ} {Γ} d d (identity rigid Γ)
-        next = lift rigid {x = y} {y = y} d b h
         left = trans (sym (substType-comp l τ (renameTopType r e′)))
           (cong (substType τ) (cancel {x = x} r e′))
         right = trans (sym (substType-comp l τ e)) (renameTop-substitution {x = y} σ r t e)
-    v ← types (chain rigid first next) cod
+    v ← types (across {x = x} {y = y} d b h) cod
     return (transport (λ a → _ ⊢ a ≅ᵀ _) left (transport (λ b → _ ⊢ _ ≅ᵀ b) right v))
 
   @0 reverse-type : Γ ⊢ a ≅ᵀ b → TCM (Γ ⊢ b ≅ᵀ a)
