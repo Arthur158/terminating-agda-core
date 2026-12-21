@@ -7,6 +7,7 @@ open import Agda.Core.Rules.Conversion
 open import Agda.Core.Rules.Typing
 open import Agda.Core.Checkers.TypeCheck using (checkType)
 import Agda.Core.Metatheory.TypedReplay as T
+import Agda.Core.Metatheory.ReplayInference as Search
 open import Agda.Core.TCM.TCM using (runTCM; MkTCEnv; TCEnv; TCM; tcFuel)
 open import Agda.Core.Metatheory.AuditSupport using (fuel; extract; ok)
 open import Agda.Core.Metatheory.CoreSubjectReduction using (ReducesTo-refl-Pi)
@@ -70,6 +71,9 @@ opaque
   forward = extract (runTCM (convertType CtxEmpty (productAt "F" TLZero)
     (productAt "G" z)) (MkTCEnv (sing sig) (fuel 32))) tt
 
+  @0 inferred-under-binder : S.Found (Search.Budget.prepare (fuel 0) forward)
+  inferred-under-binder = tt
+
   @0 all-budgets : (ρ : TCEnv) →
     Σ[ q ∈ (CtxEmpty ⊢ productAt "G" z ≅ᵀ productAt "F" TLZero) ]
       runTCM (R.backward forward) ρ ≡ Right q
@@ -98,6 +102,44 @@ opaque
   @0 applied : Term (mempty ▸ "F") → Type (mempty ▸ "F")
   applied l = El (STyp l) (app "F" l)
 
+  -- The function cast changes the domain, binder and dependent result.
+  -- Its final application has a different syntactic index from the one
+  -- obtained by replay from the original variable declaration.
+  @0 marked : ∀ {@0 α} → Type α
+  marked = El levelSort (TAnn TLevel (sortType levelSort))
+
+  @0 shifted : ∀ {@0 α} → Type (α ▸ "k")
+  shifted = sortType (STyp (TLMax (TVar (⟨ "k" ⟩ inHere)) TLZero))
+
+  @0 cast-type : Type (mempty ▸ "F")
+  cast-type = El (SInf 0) (TPi QOmega "k" marked shifted)
+
+  @0 cast-formed : Γ ⊢ unType cast-type ∶ sortType (SInf 0)
+  cast-formed = extract (runTCM (checkType Γ (unType cast-type) (sortType (SInf 0)))
+    (MkTCEnv (sing sig) (fuel 32))) tt
+
+  @0 cast-function : Γ ⊢ TVar (⟨ "F" ⟩ inHere) ∶ cast-type
+  cast-function = TyConv TyTVar (extract (runTCM (convertType Γ
+    (lookupVar Γ (⟨ "F" ⟩ inHere)) cast-type) (MkTCEnv (sing sig) (fuel 32))) tt)
+
+  @0 cast-argument : Γ ⊢ z ∶ marked
+  cast-argument = extract (runTCM (checkType Γ z marked) (MkTCEnv (sing sig) (fuel 32))) tt
+
+  @0 cast-result : Γ ⊢ unType (applied z) ∶ sortType (STyp (TLMax z TLZero))
+  cast-result = TyApp {x = "k"} {c = shifted} {q = QOmega} {b = marked}
+    cast-function cast-argument
+
+  @0 raw-forward : Γ ⊢ applied TLZero ≅ᵀ applied z
+  raw-forward = extract (runTCM (convertType Γ (applied TLZero) (applied z))
+    (MkTCEnv (sing sig) (fuel 32))) tt
+
+  @0 needs-inference : S.Found (T.from-typing raw-forward cast-result) → ⊥
+  needs-inference ()
+
+  @0 cast-reversal : (ρ : TCEnv) →
+    Σ[ q ∈ (Γ ⊢ applied z ≅ᵀ applied TLZero) ] runTCM (R.backward raw-forward) ρ ≡ Right q
+  cast-reversal ρ = S.backward-ok ρ raw-forward (from-just (T.prepare raw-forward cast-result) tt)
+
   @0 computed : Θ ⊢ applied TLZero ≅ᵀ applied z
   computed = extract (runTCM (convertType Θ (applied TLZero) (applied z))
     (MkTCEnv (sing sig) (fuel 32))) tt
@@ -106,11 +148,21 @@ opaque
   target = extract (runTCM (checkType Θ (app "F" z) (sortType (STyp z)))
     (MkTCEnv (sing sig) (fuel 32))) tt
 
+  module @0 Original = Search.Budget.At (fuel 0) (equations (R.unit-law Γ)) (N.unit Γ)
+
+  -- The type assigned by the cast cannot be the inferred replay index.
+  @0 wrong-index : Original.A.Fits spine (sortType (STyp (TLMax z TLZero))) → ⊥
+  wrong-index h with Original.infer-ok spine _ h
+  ... | _ , ()
+
   @0 needs-fuel : ok (runTCM (R.backward computed) env) → ⊥
   needs-fuel ()
 
   @0 no-free-certificate : S.Found (T.prepare computed target) → ⊥
   no-free-certificate ()
+
+  @0 no-certificate : S.Guaranteed computed → ⊥
+  no-certificate h = no-free-certificate (T.prepare-ok computed target h)
 
   @0 cutoff : T.threshold target ≡ fuel 2
   cutoff = refl
