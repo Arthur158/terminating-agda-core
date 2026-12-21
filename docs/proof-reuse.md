@@ -2,6 +2,12 @@
 
 The useful test for an abstraction is what a new proof author must supply. This guide lists the existing clients and the parts a new client still has to prove. All source links refer to modules under `src/Agda/Core/Metatheory`.
 
+## When substitution restarts evaluation
+
+Use [ReductionReplay.extract](../src/Agda/Core/Metatheory/ReductionReplay.agda) with the source reduction. A successful result transfers any run of the substituted answer. `At.replay` also handles stable results and tries a comparison for retained environments. Consume the result with `heads` or `terms`.
+
+For a fixed substitution and evidence that it preserves let equations, use [LevelReplay.At.transport-sort](../src/Agda/Core/Metatheory/LevelReplay.agda) on the original sort derivation. Use `inspect-local` followed by `At.levels` for individual inequalities. Local results may require another replay after further substitution. Use `UniverseJoin` when you need a single certificate for all future images.
+
 ## Recovering computed level comparisons
 
 Use [ComputedLevelCut.complete](../src/Agda/Core/Metatheory/ComputedLevelCut.agda) for a level inequality and `complete-sort` for a sort comparison. Supply endpoint grammar witnesses. Use `embed` for existing open levels and `via` for a reduction to a stable head with a covered result. Use `trans-level` or `trans-sort` to compose comparisons. For substitution use `substitute` with a proof that the substitution respects local definitions. The public `UniverseJoin.checks` uses this inspector automatically and needs no grammar witnesses.

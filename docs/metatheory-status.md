@@ -665,13 +665,23 @@ The application rule uses the type before the function cast to reconstruct the p
 
 [NeutralReplayAudit](../src/Agda/Core/Metatheory/NeutralReplayAudit.agda) uses forward checking at fuel 32. One hidden function needs two units, with failure at zero and one. A chain with costs two and three succeeds from three onward and fails at two. These checks do not imply global minimality. The theorem still requires a supported comparison and successful certificate preparation. It does not cover arbitrary casts between different product domains.
 
+### Replaying reductions after substitution
+
+[ReductionReplay.extract](../src/Agda/Core/Metatheory/ReductionReplay.agda) reads a completed machine run. When its final environment is empty, the pending stack determines a continuation. For every substitution respecting local equations, any completed evaluation of the substituted answer transfers to the substituted source. This includes answers where a variable becomes a lambda and pending applications start running again. The proof makes no termination assumption about arbitrary terms.
+
+The procedure first uses stable or syntactically unchanged results. The continuation route needs fuel only for the substituted answer. `At.replay-ok` gives success at all sufficiently large budgets given extraction and a terminating answer. For retained bindings the fallback evaluates both images and compares the resulting heads. This fallback is conservative.
+
+[LevelReplay](../src/Agda/Core/Metatheory/LevelReplay.agda) uses a common result as a zero-offset inequality on either side of an arbitrary offset. Cut elimination uses determinism even for neutral results. The resulting evidence applies in the destination context. A further substitution may require replay. For a recognized local certificate, `Budget.necessary` and `sufficient` characterize success by the individual reduction calls. The sort versions are `invert-sort` and `build`. Recognition can decline distinct neutral spines before this theorem applies.
+
+[LevelReplayAudit](../src/Agda/Core/Metatheory/LevelReplayAudit.agda) substitutes the identity function for f under successor and maximum. The original comparison involves (f annotated with its function type) applied to zero. The persistent inspector declines it. The local procedure succeeds at fuel four, when direct reduction of the substituted annotated application still exhausts its budget. A separate example uses a let-bound argument and the retained-binding fallback. These are machine fuel results, independent of wall-clock speed.
+
 ### Computed universe levels
 
 [LevelCut.align](../src/Agda/Core/Metatheory/LevelCut.agda) now handles two modes with the same induction. Plain evidence uses only structural rules. Computed evidence can also reduce either endpoint to a stable weak head normal form. If both premises reduce the middle term, determinism equates their results. If one side already sees zero, successor or maximum, that constructor reduces to itself. Substitution of computed evidence requires preservation of local let equations. The original structural theorem still accepts arbitrary substitutions.
 
 [ComputedLevelCut.complete-sort](../src/Agda/Core/Metatheory/ComputedLevelCut.agda) proves that the automatic inspector succeeds on every existing sort conversion between covered endpoints. The grammar admits free variables, zero, successor and maximum, with reductions to stable heads at any depth. The analogous level theorem accepts every offset. Both return evidence and an equation identifying the inspector result. This proves completeness of certificate recovery on this grammar. It assumes the comparison derivation and makes no claim that the converter finds one.
 
-[UniverseJoinAudit.changed-head](../src/Agda/Core/Metatheory/UniverseJoinAudit.agda) checks zero at two types whose annotations compare zero with a maximum containing an annotated zero. The annotation must reduce inside the maximum. The proof composes through that target and produces a substitution-stable cast. An annotation reducing to a neutral application that can resume after substitution is declined.
+[UniverseJoinAudit.changed-head](../src/Agda/Core/Metatheory/UniverseJoinAudit.agda) checks zero at two types whose annotations compare zero with a maximum containing an annotated zero. The annotation must reduce inside the maximum. The proof composes through that target and produces a substitution-stable cast. The persistent inspector declines an annotation reducing to a neutral application. The local replay procedure above handles this example after substitution.
 
 ### Composition of open universe comparisons
 
@@ -1360,7 +1370,10 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `CheckerAgreement.agda` | 207 | Exact trace characterization and non-let certificate transfer. |
 | `EquationInspection.agda` | 96 | Partial recognition of conversion proofs that respect equations. |
 | `ComputedLevelCut.agda` | 150 | Prove inspector completeness and composition for levels with stable reductions |
-| `LevelCut.agda` | 268 | Compose structural universe inequalities with arbitrary offsets. |
+| `ReductionReplay.agda` | 113 | Recover continuations from reductions and replay the substituted answer. |
+| `LevelReplay.agda` | 134 | Replay local level comparisons at arbitrary offsets and characterize success. |
+| `LevelReplayAudit.agda` | 69 | Exercise resumed evaluation, retained local bindings and fuel limits. |
+| `LevelCut.agda` | 289 | Compose structural universe inequalities with arbitrary offsets. |
 | `OpenLevelCut.agda` | 66 | Recover structural evidence for every open level comparison. |
 | `UniverseJoin.agda` | 71 | Compare typed endpoints across convertible universe annotations. |
 | `UniverseJoinAudit.agda` | 96 | Exercise composition, substitution and independent checks at distinct levels. |
