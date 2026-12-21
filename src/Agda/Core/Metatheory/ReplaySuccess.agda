@@ -78,6 +78,7 @@ module At {@0 α β : Scope Name} {σ : α ⇒ β} {Γ : Context α} {Δ : Conte
       (Fits n (El s (TPi q x d c)) × (Accepts p d × substTop (singScope Δ) (substTerm σ w) c ≡ b))
   Fits _ _ = ⊥
 
+  Accepts (CTyRed _ p) b = Accepts p b
   Accepts CRefl _ = ⊤
   Accepts (CRedL _ p) b = Accepts p b
   Accepts (CRedR _ p) b = Accepts p b
@@ -117,6 +118,8 @@ module At {@0 α β : Scope Name} {σ : α ⇒ β} {Γ : Context α} {Δ : Conte
     success (CNProj _ _ _) _ ()
     success (CNCase _ _ _ _ _ _ _ _ _ _ _) _ ()
 
+    arg-ok (CTyRed _ p) b h with arg-ok p b h
+    ... | q , e rewrite e = q , refl
     arg-ok CRefl b _ = CRefl , refl
     arg-ok (CPropIrrel _) (El (SProp _) _) _ = CPropIrrel refl , refl
     arg-ok (CPropIrrel _) (El (SPropInf _) _) _ = CPropIrrel refl , refl

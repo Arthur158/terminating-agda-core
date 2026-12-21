@@ -283,6 +283,12 @@ module Target where
     return (CBranchesCons (CBBranch c (sing c) s r
       (substTerm (substExtScopeKeep s σ) v) (substTerm (substExtScopeKeep r σ) u) arg) tail)
 
+  -- The source type reduction need not apply to the target domain.
+  -- Reinterpret the inner proof at that domain before checking afresh.
+  argument {σ = σ} {Δ = Δ} {u} {v} h (CTyRed _ p) b =
+    tryTCM (argument h p b) (do
+      I {{fl}} ← tcmFuel
+      convertTermCheck Δ (substTerm σ v) (substTerm σ u) b)
   argument h CRefl b = return CRefl
   argument h (CPropIrrel _) (El (SProp _) _) = return (CPropIrrel refl)
   argument h (CPropIrrel _) (El (SPropInf _) _) = return (CPropIrrel refl)
