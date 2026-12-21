@@ -29,6 +29,7 @@ See the [progress tracker](progress.md) for estimates by research area and chang
 | Conversion weakening (all 9 judgments) | **Proved (unconditional)** | [`CoreTypingMetatheory.agda`](../src/Agda/Core/Metatheory/CoreTypingMetatheory.agda) | None |
 | Universe-level arithmetic & `SLeq` | **Proved (unconditional)** | [`CoreTypingMetatheory.agda`](../src/Agda/Core/Metatheory/CoreTypingMetatheory.agda) | None |
 | Canonical forms (`TLam`, `TDataCon`, `TRecCon`, `TLit`) | **Proved (unconditional)** | [`CoreSubjectReduction.agda`](../src/Agda/Core/Metatheory/CoreSubjectReduction.agda) | None |
+| [Substitution with local evidence](#substitution-with-local-evidence) | **Proved conditionally** | [LocalSubstitution](../src/Agda/Core/Metatheory/LocalSubstitution.agda) | All term and branch rules. Casts, solved branches and conflicts have obligations for the chosen substitution. |
 | Full typing substitution (all 25/25 `TyTerm` constructors, **including `TyCase`**) | **Vacuous under current hypotheses** | [`ConversionSubst.agda`](../src/Agda/Core/Metatheory/ConversionSubst.agda) (`TyTerm-subst-full`) | `CoreMetaHyp` (conversion substitution & open unification substitution) |
 | Krivine-machine soundness of big-step `EvalC` (`EvalC u v → ReducesTo CtxEmpty u v`) | **Proved (unconditional)** | [`ConversionSubst.agda`](../src/Agda/Core/Metatheory/ConversionSubst.agda) (`evalC-reduces`, `evalC-ksteps`) | None (discharges `ConvInvHyp.ci-evalC-reduces`!) |
 | Unrestricted closed subject reduction for declarative typing | **Open** | [BranchAudit.agda](../src/Agda/Core/Metatheory/BranchAudit.agda) | The former derivation is blocked by `wrong-index-impossible`. |
@@ -553,6 +554,18 @@ The sort of a dependent function can discard one of its component levels. For ex
 [PiSortAudit](../src/Agda/Core/Metatheory/PiSortAudit.agda) excludes an invalid domain under an infinite codomain and an invalid codomain under an infinite domain. Neither expression has a raw typing at any type. Public checking and inference reject both at every fuel budget. The audit also accepts a reducible level with a well-typed unused binding and a codomain whose level refers to the bound variable.
 
 The extracted `TyPi` proof format changed. Regenerate extracted sources and any stored certificates. Both Haskell verification paths replay all four premises. Universe reflection checks the two sorts when constructing `tokPi` and translates those witnesses into the two level proofs.
+
+### Substitution with local evidence
+
+Given a derivation `h : Γ ⊢ u ∶ a`, [TyTerm-local](../src/Agda/Core/Metatheory/LocalSubstitution.agda) takes a typed substitution `CtxSubst σ Γ Δ` and evidence `NeedsTerm σ Δ h`. It produces `Δ ⊢ substTerm σ u ∶ substType σ a`. Mutual induction covers terms, argument lists, individual branches and branch lists. It lifts σ under binders, into the motive and through field telescopes. No global conversion or open unification assumption occurs in the statement. This is a raw typing theorem. The older unrestricted claim remains blocked.
+
+* For a cast, transport a supported comparison, show that the substituted types coincide, or use a supported sort comparison and a common reduct. A structural chain with one terminating substituted endpoint also suffices.
+* Ordinary and reduction-based branches recurse on their bodies. Reduction-based absurdity reuses the scrutinee reduction. An open conflict needs a conflict trace for the target equations.
+* For a unified branch, let δ extend σ through the fields, τ solve the original equations, and υ solve the new ones. A typed substitution ρ between refined contexts must satisfy `composeSubst τ ρ ≡ composeSubst δ υ`. This equality transports the body and its dependent return type together. Recursion handles the original refined derivation at ρ. The equality is sufficient and can be stronger than typed equality of individual terms.
+
+[LocalEvidence](../src/Agda/Core/Metatheory/LocalEvidence.agda) builds units, pairs, reflexive equalities and structurally supported casts by Agda instance search. For transparent derivations, `persistent h (λ _ → auto)` can establish validity under all typed substitutions. Search can get stuck on opaque terms or residual obligations. Target traces and factors remain explicit. [LocalContraction](../src/Agda/Core/Metatheory/LocalContraction.agda) gives open beta and zeta substitution for direct arguments and bodies with the corresponding local evidence.
+
+[LocalSubstitutionAudit](../src/Agda/Core/Metatheory/LocalSubstitutionAudit.agda) exercises all five branch rules. In the example from BranchAudit, the original trace solves x = no. Substituting no changes the target trace to deletion. Substituting yes cannot satisfy the obligations, by the existing impossibility theorem. The audit also proves persistence for a case nested inside a lambda and let, and for a cast through a local type alias. These results leave unrestricted subject reduction and automatic certification of arbitrary worker runs open.
 
 ### Structural substitution
 
@@ -1434,6 +1447,10 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `EquationConversion.agda` | 250 | Operational conversion under let equations |
 | `IntrinsicApplication.agda` | 96 | Formation of dependent application results |
 | `IntrinsicApplicationAudit.agda` | 84 | Dependent application and cast boundaries |
+| `LocalSubstitution.agda` | 339 | Typed substitution through casts and dependent branches |
+| `LocalContraction.agda` | 60 | Open beta and zeta with local evidence |
+| `LocalEvidence.agda` | 50 | Structural evidence synthesis and persistent typing |
+| `LocalSubstitutionAudit.agda` | 140 | Positive and negative substitution tests across all branch rules |
 | `StructuralSubstitution.agda` | 191 | Mutual derivation of stability for terms and arguments |
 | `IntrinsicSpineAudit.agda` | 172 | Indexed constructor, record and malformed hidden parameter |
 | `IntrinsicLetAudit.agda` | 136 | Retained and inlined aliases, incompatible same-universe replacement and open annotation |
