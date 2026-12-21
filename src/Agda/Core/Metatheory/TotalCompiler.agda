@@ -5,7 +5,8 @@ open import Agda.Core.Raw
 open import Agda.Core.GlobalScope using (Globals)
 open import Agda.Core.Syntax
 open import Agda.Core.Syntax.Erased
-open import Agda.Core.Syntax.RuntimeIR using (lowerToR; lowerSig)
+open import Agda.Core.Syntax.RuntimeIR using (lowerToR; lowerSig; RENil; RDef)
+open import Agda.Core.Metatheory.RuntimeIRCorrectness using (EvalRObs; lowerToR-preserves-obs)
 open import Agda.Core.Syntax.CoreHaskell using (HSig; HExpr; HGlobal; nameInIdx; lowerToH; lowerSigToH)
 open import Agda.Core.Reduce
 open import Agda.Core.Checkers.OptimizeErased
@@ -13,7 +14,7 @@ open import Agda.Core.Checkers.ScopeCheck as SC
 open import Agda.Core.Metatheory.ErasureCertificate
 open import Agda.Core.Metatheory.CoreHaskellCorrectness
   using ( EvalHObs; lowerObs; eTerm-to-core-haskell-preserves-obs )
-open import Agda.Core.Metatheory.ObservableCorrectness using (ObsVal; EvalCObs; maskObsVal)
+open import Agda.Core.Metatheory.ObservableCorrectness using (ObsVal; EvalCObs; EvalEObs; maskObsVal)
 open import Agda.Core.Metatheory.OptimizePassesCorrectness using (defMaskOf)
 import Agda.Core.Metatheory.IntrinsicReduction as SR
 open import Agda.Core.Rules.Typing using (TyDef)
@@ -59,22 +60,48 @@ module Checked (fl : Fuel) (sig : Signature) (wf : WfFullSignature sig)
   ...       | _ ∷ _ = full
   ...       | [] = optimized t er (structural cert) q mask
 
+  -- Optimization chooses an erased program before any backend runs.
+  @0 erased : ∀ {f} → Plan f → ESignature
+  erased full = Base.table
+  erased (optimized t _ _ _ _) g =
+    lookupOptList (optimizeErasedSignature sig fl t) (value (proj₂ g))
+
   @0 target : ∀ {f} → Plan f → HSig
-  target full = lowerSigToH singDefScope (lowerSig Base.table)
-  target (optimized t _ _ _ _) =
-    lowerSigToH singDefScope (lowerSig (λ g →
-      lookupOptList (optimizeErasedSignature sig fl t) (value (proj₂ g))))
+  target p = lowerSigToH singDefScope (lowerSig (erased p))
 
   @0 layout : ∀ {f} → Plan f → ObsVal → ObsVal
   layout full ov = ov
   layout (optimized t _ _ _ _) ov =
     let ms = prodFinalFieldMasks sig fl t in maskObsVal (fst ms) (snd ms) ov
 
+  @0 front : ∀ {f} (p : Plan f) {ov} → EvalCObs (TDef f) ov →
+    EvalEObs (erased p) (EDef f) (layout p ov)
+  front full = Base.preserves
+  front {f} (optimized t er h q mask) = certified-optimization fl {etab = t} f h q mask
+
+  -- A new backend only proves preservation from erased observations.
+  -- Plan selection, certificates and field layouts stay on this side.
+  module Backend {Program Observation : Set}
+    (@0 lower : ESignature → Program)
+    (@0 encode : ObsVal → Observation)
+    (@0 observes : Program → NameIn defScope → Observation → Set)
+    (@0 preserve : ∀ {tab f ov} → EvalEObs tab (EDef f) ov →
+      observes (lower tab) f (encode ov)) where
+
+    @0 sound : ∀ {f} (p : Plan f) {ov} → EvalCObs (TDef f) ov →
+      observes (lower (erased p)) f (encode (layout p ov))
+    sound p h = preserve (front p h)
+
+  module Runtime = Backend lowerSig id
+    (λ out f → EvalRObs out RENil (RDef f)) lowerToR-preserves-obs
+
+  module Haskell = Backend (λ tab → lowerSigToH singDefScope (lowerSig tab))
+    lowerObs (λ out f → EvalHObs out [] (HGlobal (nameInIdx f)))
+    (eTerm-to-core-haskell-preserves-obs singDefScope)
+
   @0 sound : ∀ {f} (p : Plan f) {ov} → EvalCObs (TDef f) ov
     → EvalHObs (target p) [] (HGlobal (nameInIdx f)) (lowerObs (layout p ov))
-  sound full obs = eTerm-to-core-haskell-preserves-obs singDefScope (Base.preserves obs)
-  sound {f} (optimized t er h q mask) obs =
-    production-from-wf-to-core-haskell fl ok er f h q mask obs
+  sound = Haskell.sound
 
   @0 compile : NameIn defScope → HSig
   compile f = target (choose f)
