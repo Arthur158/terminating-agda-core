@@ -30,9 +30,26 @@ For fixed source and target traces, instantiate [BranchFactor.Compare](../src/Ag
 
 [LocalSubstitutionAudit](../src/Agda/Core/Metatheory/LocalSubstitutionAudit.agda) keeps a free variable while the trace changes from solving to deletion. It also retains the incompatible index test. The audit checks rejection of a wrong index with a well-typed image and a correct index with an ill-typed surviving image.
 
+## Finding a target trace
+
+Use [LocalSearch](../src/Agda/Core/Metatheory/LocalSearch.agda) when you have a typing derivation and the substitution changes the index equations. All four calls below run in TCM.
+
+| Given | Call | Returns on success |
+| --- | --- | --- |
+| Source derivation `d` and concrete substitution | `LS.apply-images Δ σ d` | Typing of the substituted term at the substituted type |
+| Source derivation and typed substitution `cs` | `LS.apply-typed cs d` | The same typing, without checking the initial images again |
+| One branch derivation `b` | `LS.solve (planBranch σ Δ b)` | Evidence accepted by `TyBranch-local` |
+| A source trace and target equations | `Solver.refine LS.solver source δ Θ eqs` | A commuting square including the target trace and typed factor |
+
+[LocalSubstitution](../src/Agda/Core/Metatheory/LocalSubstitution.agda) describes each rule once. A goal exposes its proof type through `Evidence` and its search procedure through `attempt`. Keep using `NeedsTerm` and `NeedsBranch` for manual proofs. To extend conversion search, provide a new `Solver.cast` and reuse the other two fields. No new traversal is required.
+
+For a unified branch the body can depend on the target scope. The solver first asks the unifier for a solution, then checks the square, then searches the body under its factor. For an absurd branch it requires a conflict proof. Search tries the trace returned by the unifier. It does not enumerate alternative traces. Failure is inconclusive, including when fuel runs out or a cast needs a reduction argument.
+
+See `indexed` and `inferred` in [LocalSubstitutionAudit](../src/Agda/Core/Metatheory/LocalSubstitutionAudit.agda) for a whole case with another case in a refined branch. The `compatible` and `absurd-target` examples consume the computed evidence directly.
+
 ## Building substitution evidence
 
-For fixed traces, use `OpenCase.build auto` when the obligations reduce in Agda. For computed inputs, `OpenCase.discover` attempts both obligations in TCM and `OpenCase.synthesize` returns the square on success. A failure can reflect insufficient fuel, incomplete syntactic comparison or a limitation of the typing inspector. In particular, the inspector rejects case images. You still choose the target trace and prove any required conflict.
+For fixed traces, use `OpenCase.build auto` when the obligations reduce in Agda. For computed inputs, `OpenCase.discover` attempts both obligations in TCM and `OpenCase.synthesize` returns the square on success. A failure can reflect insufficient fuel, incomplete syntactic comparison or a limitation of the typing inspector. In particular, the inspector rejects case images. Use LocalSearch for automatic trace selection and conflict detection.
 
 [SubstitutionImages](../src/Agda/Core/Metatheory/SubstitutionImages.agda) packages typing and directness together as `Image`. Use `align p q i` to rewrite the term and type together. Use `extend` or `define` to add one image to an abstract environment. For a concrete environment, `realize` builds the whole substitution from `Fits`. [SubstitutionSearch](../src/Agda/Core/Metatheory/SubstitutionSearch.agda) uses the same theorem after checking each image in the target context.
 
