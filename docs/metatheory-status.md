@@ -665,6 +665,14 @@ The application rule uses the type before the function cast to reconstruct the p
 
 [NeutralReplayAudit](../src/Agda/Core/Metatheory/NeutralReplayAudit.agda) uses forward checking at fuel 32. One hidden function needs two units, with failure at zero and one. A chain with costs two and three succeeds from three onward and fails at two. These checks do not imply global minimality. The theorem still requires a supported comparison and successful certificate preparation. It does not cover arbitrary casts between different product domains.
 
+### Composition of open universe comparisons
+
+[LevelCut.compose-bound](../src/Agda/Core/Metatheory/LevelCut.agda) eliminates the intermediate level in two structural comparisons. Given u + i ≤ v and v + j ≤ w it constructs evidence for u + (i + j) ≤ w. The proof follows the two derivations, selects the matching branch at a maximum and accounts for successor offsets. Its output translates to the existing level judgment. Structural proofs survive arbitrary substitutions, including substitutions that replace variables by computed terms.
+
+[OpenLevelCut.recover](../src/Agda/Core/Metatheory/OpenLevelCut.agda) covers every derivation whose endpoints belong to the open grammar of free variables, zero, successor and maximum. Reduction determinism removes reduction wrappers and neutral comparisons reduce to variable identity. This gives transitivity for the original level judgment on this grammar. The corresponding sort theorem covers Type, Prop, SSet and the infinite sorts. Substitution preserves a recovered comparison even when the new endpoints leave the grammar.
+
+[UniverseJoin](../src/Agda/Core/Metatheory/UniverseJoin.agda) pairs two structural inequalities with a stable join of the underlying type terms and formation of both endpoints. Symmetry and transitivity yield casts in the original rules. [UniverseJoinAudit](../src/Agda/Core/Metatheory/UniverseJoinAudit.agda) recovers the changed universe target declined by the exact-sort test below. It also checks a nested let against a different term and composes through the changed target. The automatic inspector is conservative. Its success is sufficient and the open grammar theorem is independent of its syntax tests.
+
 ### Typed agreement from recorded reductions
 
 [TraceJoin](../src/Agda/Core/Metatheory/TraceJoin.agda) reads the reductions in a converter proof. When consecutive reductions occur on one side, idempotence identifies the two results. When only one side reduces, the other side must already be a stable weak head normal form to use the common reduct rule. Exact syntactic agreement can also close a comparison. The proof transports these joins through substitutions respecting let equations. The trace route needs just the innermost comparison, since the weakening of a checked target cancels with let substitution.
@@ -1343,8 +1351,12 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `CrossFuelAudit.agda` | 62 | Different budgets and a fuel exhaustion control. |
 | `CheckerAgreement.agda` | 207 | Exact trace characterization and non-let certificate transfer. |
 | `EquationInspection.agda` | 96 | Partial recognition of conversion proofs that respect equations. |
+| `LevelCut.agda` | 168 | Compose structural universe inequalities with arbitrary offsets. |
+| `OpenLevelCut.agda` | 66 | Recover structural evidence for every open level comparison. |
+| `UniverseJoin.agda` | 71 | Compare typed endpoints across convertible universe annotations. |
+| `UniverseJoinAudit.agda` | 58 | Exercise composition, substitution and independent checks at distinct levels. |
 | `TraceJoin.agda` | 127 | Extract stable joins directly from checker traces. |
-| `DerivationJoin.agda` | 75 | Compare types across independent casts and lets. |
+| `DerivationJoin.agda` | 93 | Compare types across independent casts and lets. |
 | `TraceJoinAudit.agda` | 70 | Check unequal budgets, nested lets, bare lambdas and sort rejection. |
 | `TraceConversion.agda` | 68 | Transport through nested lets using the innermost conversion. |
 | `CheckerAgreementAudit.agda` | 90 | Dependent lets, universe arithmetic and an unstable neutral. |

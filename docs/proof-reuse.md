@@ -2,6 +2,12 @@
 
 The useful test for an abstraction is what a new proof author must supply. This guide lists the existing clients and the parts a new client still has to prove. All source links refer to modules under `src/Agda/Core/Metatheory`.
 
+## Comparing different universe annotations
+
+Use [UniverseJoin.checks](../src/Agda/Core/Metatheory/UniverseJoin.agda) for two public checks. Use `embed` to reuse an exact-sort result and `stable` to extract a substitution-stable cast. Both search procedures share `DerivationJoin.Search`.
+
+For open level expressions with explicit grammar witnesses use [OpenLevelCut.recover-sort](../src/Agda/Core/Metatheory/OpenLevelCut.agda) directly. It accepts every conversion derivation on these endpoints. Compose structural bounds with `LevelCut.compose-bound` and substitute before calling `emit` to avoid reconstructing grammar membership after substitution.
+
 ## Recovering typed equality from checks
 
 Use [DerivationJoin.checks](../src/Agda/Core/Metatheory/DerivationJoin.agda) for two public checks in the same context. The terms may differ. For raw typing derivations supply formation of both endpoint types to `compare-types`. With a shared inference run, [TraceJoin.check-check](../src/Agda/Core/Metatheory/TraceJoin.agda) skips the outer let casts and uses the inferred type as the common endpoint. Neither procedure runs a fresh reduction search. On success use `StableConversion.symmetric`, `transitive` and `stable`. On failure keep the original conversion evidence.
