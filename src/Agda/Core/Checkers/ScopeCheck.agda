@@ -75,31 +75,31 @@ opaque
   {-# COMPILE AGDA2HS lookupListR #-}
 
   -- Runtime bounds-checked conversion from Nat to NameIn α (no Nat pattern match, agda2hs-clean!)
+  scopeCheckNatInGo : {@0 β : Scope Name} → Nat → Nat → Singleton β → Either String (NameIn β)
+  scopeCheckNatInGo _      _   ([] ⟨ refl ⟩)             = Left "index out of scope"
+  scopeCheckNatInGo target cur ((Erased x ∷ s) ⟨ refl ⟩) =
+    if cur == target
+      then Right (⟨ x ⟩ (Zero ⟨ IsZero refl ⟩))
+      else either Left (λ where (⟨ y ⟩ (k ⟨ p ⟩)) → Right (⟨ y ⟩ (Suc k ⟨ IsSuc p ⟩)))
+             (scopeCheckNatInGo target (cur + 1) (s ⟨ refl ⟩))
+  {-# COMPILE AGDA2HS scopeCheckNatInGo #-}
+
   scopeCheckNatIn : Nat → Singleton α → Either String (NameIn α)
-  scopeCheckNatIn target r = go 0 r
-    where
-      go : {@0 β : Scope Name} → Nat → Singleton β → Either String (NameIn β)
-      go _   ([] ⟨ refl ⟩)             = Left "index out of scope"
-      go cur ((Erased x ∷ s) ⟨ refl ⟩) =
-        if cur == target
-          then Right (⟨ x ⟩ (Zero ⟨ IsZero refl ⟩))
-          else (case go (cur + 1) (s ⟨ refl ⟩) of λ where
-            (Left e)                  → Left e
-            (Right (⟨ y ⟩ (k ⟨ p ⟩))) → Right (⟨ y ⟩ (Suc k ⟨ IsSuc p ⟩)))
+  scopeCheckNatIn target r = scopeCheckNatInGo target 0 r
   {-# COMPILE AGDA2HS scopeCheckNatIn #-}
 
   -- Runtime bounds-checked conversion from Nat to NameInR rβ
+  scopeCheckNatInRGo : {@0 rγ : RScope Name} → Nat → Nat → Singleton rγ → Either String (NameInR rγ)
+  scopeCheckNatInRGo _      _   ([] ⟨ refl ⟩)             = Left "reverse-scope index out of bounds"
+  scopeCheckNatInRGo target cur ((Erased x ∷ s) ⟨ refl ⟩) =
+    if cur == target
+      then Right (⟨ x ⟩ (Zero ⟨ IsZeroR refl ⟩))
+      else either Left (λ where (⟨ y ⟩ (k ⟨ p ⟩)) → Right (⟨ y ⟩ (Suc k ⟨ IsSucR p ⟩)))
+             (scopeCheckNatInRGo target (cur + 1) (s ⟨ refl ⟩))
+  {-# COMPILE AGDA2HS scopeCheckNatInRGo #-}
+
   scopeCheckNatInR : Nat → Singleton rβ → Either String (NameInR rβ)
-  scopeCheckNatInR target r = go 0 r
-    where
-      go : {@0 rγ : RScope Name} → Nat → Singleton rγ → Either String (NameInR rγ)
-      go _   ([] ⟨ refl ⟩)             = Left "reverse-scope index out of bounds"
-      go cur ((Erased x ∷ s) ⟨ refl ⟩) =
-        if cur == target
-          then Right (⟨ x ⟩ (Zero ⟨ IsZeroR refl ⟩))
-          else (case go (cur + 1) (s ⟨ refl ⟩) of λ where
-            (Left e)                  → Left e
-            (Right (⟨ y ⟩ (k ⟨ p ⟩))) → Right (⟨ y ⟩ (Suc k ⟨ IsSucR p ⟩)))
+  scopeCheckNatInR target r = scopeCheckNatInRGo target 0 r
   {-# COMPILE AGDA2HS scopeCheckNatInR #-}
 
   -- Runtime Singleton for AllNameCon d = rScopeToRScopeNameInR (dataConstructors d)
@@ -457,13 +457,16 @@ module Scoped (rs : RawSignature) where
     {-# COMPILE AGDA2HS scopeCheckTel #-}
 
   -- Scope-check individual entries of `rs`
+  scopeCheckDefBody : RawSigDef → Either String SigDefinition
+  scopeCheckDefBody (RFunctionDef body) = FunctionDef <$> scopeCheckTerm (sing mempty) body
+  scopeCheckDefBody RAxiomDef           = Right AxiomDef
+  {-# COMPILE AGDA2HS scopeCheckDefBody #-}
+
   scopeCheckDefEntry : (f : NameIn defScope) → Either String (Type mempty × SigDefinition)
   scopeCheckDefEntry f = do
     let entry = lookupList (rawDefs rs) f
-    ty ← scopeCheckType (sing mempty) (rawDefType entry)
-    defn ← case rawDefBody entry of λ where
-      (RFunctionDef body) → FunctionDef <$> scopeCheckTerm (sing mempty) body
-      RAxiomDef           → Right AxiomDef
+    ty   ← scopeCheckType (sing mempty) (rawDefType entry)
+    defn ← scopeCheckDefBody (rawDefBody entry)
     return (ty , defn)
   {-# COMPILE AGDA2HS scopeCheckDefEntry #-}
 
@@ -941,7 +944,7 @@ module Scoped (rs : RawSignature) where
   opaque
     unfolding ScopeThings RScope cut cutSplit mapRScope rScopeToRScopeNameInR
               listToScope listToRScope singListScope singListRScope
-              lookupList lookupListR scopeCheckNatIn scopeCheckNatInR singRScopeNameInR
+              lookupList lookupListR scopeCheckNatInGo scopeCheckNatIn scopeCheckNatInRGo scopeCheckNatInR singRScopeNameInR
               mapRList rScopeRun allConRun
               scopeCheckSort scopeCheckTerm scopeCheckType scopeCheckTermS scopeCheckBranches scopeCheckTel
               allDataConList

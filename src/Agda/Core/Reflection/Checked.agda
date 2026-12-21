@@ -43,10 +43,15 @@ record Revision (base : RawSignature) (fl : Fuel) (pass : RawTerm → RawTerm)
 result : ∀ {base fl pass entry} → Revision base fl pass entry → RawDefEntry
 result {pass = pass} {entry} _ = rewriteBody pass entry
 
+verifyFrom : (rs : RawSignature) (fl : Fuel)
+           → (res : Either String (Σ[ s ∈ Signature {{SC.buildGlobals rs}} ] SC.Scoped.WfFullSignature rs s))
+           → @0 (checkCore rs fl ≡ res)
+           → Either String (Accepted rs fl)
+verifyFrom _ _ (Left err) _ = Left err
+verifyFrom _ _ (Right (sig , wf)) eq = Right (accepted sig wf eq)
+
 verify : (rs : RawSignature) (fl : Fuel) → Either String (Accepted rs fl)
-verify rs fl with checkCore rs fl in eq
-... | Left err = Left err
-... | Right (sig , wf) = Right (accepted sig wf eq)
+verify rs fl = verifyFrom rs fl (checkCore rs fl) refl
 
 recheck : (base : RawSignature) (fl : Fuel) (pass : RawTerm → RawTerm) (entry : RawDefEntry) →
   Either Failure (Revision base fl pass entry)

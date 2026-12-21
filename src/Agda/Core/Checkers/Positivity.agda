@@ -297,26 +297,35 @@ checkSPTypeWhnf pr r ctx v =
   SPNoOcc <$> checkNoOccWhnf pr r ctx v
 {-# COMPILE AGDA2HS checkSPTypeWhnf #-}
 
+checkSPTypeCheckFast : {{fl : Fuel}} → (pr : PosRanks) → (r : Nat) → (Γ : Context α) → (u : Term α)
+                     → Maybe (NoOcc pr r Γ u) → TCM (SPType pr r Γ u)
+checkSPTypeCheckFast _ _ _ _ (Just p) = return (SPNoOcc p)
+checkSPTypeCheckFast pr r ctx u Nothing = do
+  u' ⟨ ru ⟩ ← reduceTo ctx u
+  SPRed ru <$> checkSPTypeWhnf pr r ctx u'
+{-# COMPILE AGDA2HS checkSPTypeCheckFast #-}
+
 checkSPTypeCheck {{None}} _ _ _ _ =
   tcError "not enough fuel to check strict positivity"
 checkSPTypeCheck {{More {{fl}}}} pr r ctx u =
-  case checkNoOccFast pr r ctx u of λ where
-    (Just p) → return (SPNoOcc p)
-    Nothing  → do
-      u' ⟨ ru ⟩ ← reduceTo ctx u
-      SPRed ru <$> checkSPTypeWhnf pr r ctx u'
+  checkSPTypeCheckFast {{fl = fl}} pr r ctx u (checkNoOccFast pr r ctx u)
 {-# COMPILE AGDA2HS checkSPTypeCheck #-}
+
+checkWfDefRankBody : (pr : PosRanks) → (f : NameIn defScope)
+                   → (mb : Maybe (Term mempty)) → @0 (getBody sig f ≡ mb)
+                   → TCM (WfDefRank pr f)
+checkWfDefRankBody _  _ Nothing     eq = return (wdrAxiom' Nothing eq refl)
+checkWfDefRankBody pr f (Just body) eq =
+  ifDec (((termRankBounded pr (defRank pr f) body) == True) ⟨ isEquality (termRankBounded pr (defRank pr f) body) True ⟩)
+    (λ where {{ok}} → return (wdrFun' (Just body) eq body refl ok))
+    (tcError "positivity rank check failed: function definition exceeds its assigned rank")
+{-# COMPILE AGDA2HS checkWfDefRankBody #-}
 
 checkWfDefRank : (pr : PosRanks) → (f : NameIn defScope) → TCM (WfDefRank pr f)
 checkWfDefRank pr f = do
   rsig ← tcmSignature
-  let mb = singCong (λ s → getBody s f) rsig
-  case mb of λ where
-    (Nothing ⟨ eq ⟩) → return (wdrAxiom' Nothing eq refl)
-    (Just body ⟨ eq ⟩) →
-      ifDec (((termRankBounded pr (defRank pr f) body) == True) ⟨ isEquality (termRankBounded pr (defRank pr f) body) True ⟩)
-        (λ where {{ok}} → return (wdrFun' (Just body) eq body refl ok))
-        (tcError "positivity rank check failed: function definition exceeds its assigned rank")
+  let (mb ⟨ eq ⟩) = singCong (λ s → getBody s f) rsig
+  checkWfDefRankBody pr f mb eq
 {-# COMPILE AGDA2HS checkWfDefRank #-}
 
 checkSPType : (pr : PosRanks) → (r : Nat) → (Γ : Context α) → (u : Term α) → TCM (SPType pr r Γ u)
