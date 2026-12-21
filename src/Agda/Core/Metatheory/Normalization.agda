@@ -24,6 +24,8 @@ open import Agda.Core.Metatheory.ErasedCorrectness using (⊥-elim)
 open import Agda.Core.Metatheory.ErasureCorrectness
   using ( EvalC; EvCLam; EvCLit; EvCAppBeta; EvCLet; EvCAnn )
 
+import Agda.Core.Metatheory.SemanticFunction as F
+
 module Agda.Core.Metatheory.Normalization
   {{@0 globals : Globals}}
   {{@0 sig     : Signature}}
@@ -98,16 +100,13 @@ data STyTerm : ∀ {@0 α} → SCtx α → Term α → STy → Set where
 @0 Red : STy → Term mempty → Set
 Red SEmpty       _ = ⊥
 Red (SPrim pt)   t = Σ[ l ∈ Literal ] (EvalC t (TLit l) × (litType l ≡ pt))
-Red (SArr _ A B) t =
-  Σ0[ x ∈ Name ] Σ[ body ∈ Term (mempty ▸ x) ]
-    ( EvalC t (TLam x body)
-    × (∀ {u : Term mempty} → Red A u → Red B (substTerm (SNil ▹ x ↦ u) body)) )
+Red (SArr _ A B) t = F.Pi.Holds (Red A) (λ _ → Red B) t
 
 -- | Every reducible term in `Red A t` is weakly normalizing (`EvalC t v`)!
 @0 Red-halts : ∀ {A : STy} {t : Term mempty} → Red A t → Σ[ v ∈ Term mempty ] EvalC t v
 Red-halts {SEmpty}     r                  = ⊥-elim r
 Red-halts {SPrim _}    (l , (ev , _))     = TLit l , ev
-Red-halts {SArr _ _ _} (⟨ x ⟩ (b , (ev , _))) = TLam x b , ev
+Red-halts {SArr _ A B} = F.Pi.halts (Red A) (λ _ → Red B)
 
 -- | Backward closure of `Red A` under `EvalC`-preserving steps (`TLet`, `TAnn`, etc.):
 @0 Red-expand : ∀ {A : STy} {t₁ t₂ : Term mempty}
@@ -116,7 +115,7 @@ Red-halts {SArr _ _ _} (⟨ x ⟩ (b , (ev , _))) = TLam x b , ev
               → Red A t₁
 Red-expand {SEmpty}     _ r                        = r
 Red-expand {SPrim _}    f (l , (ev , eq))          = l , (f ev , eq)
-Red-expand {SArr _ _ _} f (⟨ x ⟩ (b , (ev , h)))   = ⟨ x ⟩ (b , (f ev , h))
+Red-expand {SArr _ A B} = F.Pi.expand (Red A) (λ _ → Red B)
 
 -- | Semantic closing substitutions `RedSubst σ Γ`:
 --   every variable `x : A` in `Γ` is mapped by `σ` to a reducible closed term `Red A (σ x)`.
@@ -185,10 +184,9 @@ opaque
       (EvCLam , λ {u} ru →
         transport (Red _) (sym (substTop-liftBind σ u body))
                   (fundamental-norm d (RSCons ru rs))))
-  fundamental-norm (STApp df da) rs with fundamental-norm df rs
-  ... | ⟨ _ ⟩ (_ , (evf , hf)) =
-    let ra = fundamental-norm da rs
-    in Red-expand (EvCAppBeta evf) (hf ra)
+  fundamental-norm (STApp {A = A} {B} df da) rs =
+    F.Pi.apply (Red A) (λ _ → Red B) (Red-expand {A = B})
+      (fundamental-norm df rs) (fundamental-norm da rs)
   fundamental-norm {σ = σ} (STLet {x = x} {u = u} {v = v} du dv) rs =
     let ru = fundamental-norm du rs
         rv = transport (Red _) (sym (substTop-liftBind σ (substTerm σ u) v))

@@ -16,6 +16,8 @@ open import Agda.Core.Metatheory.ConversionSubst using (evalC-reduces)
 open import Agda.Core.Metatheory.LevelDepth
 open import Agda.Core.Metatheory.TypedPredicativity using (no-self)
 
+import Agda.Core.Metatheory.SemanticFunction as F
+
 module Agda.Core.Metatheory.LevelTermination
   {{@0 globals : Globals}} {{@0 sig : Signature}} where
 
@@ -94,12 +96,11 @@ Expression selected u = LocalTerm selected nil u lvl
 
 @0 Red : Kind → Term mempty → Set
 Red lvl u = Result u
-Red (arrow A B) u = Σ0[ x ∈ Name ] Σ[ b ∈ Term (mempty ▸ x) ]
-  EvalC u (TLam x b) × (∀ {v} → Red A v → Red B (substTerm (SNil ▹ x ↦ v) b))
+Red (arrow A B) u = F.Pi.Holds (Red A) (λ _ → Red B) u
 
 @0 lift-result : ∀ {A} → (∀ {w} → EvalC u w → EvalC v w) → Red A u → Red A v
 lift-result {A = lvl} = propagate
-lift-result {A = arrow _ _} step (⟨ x ⟩ (b , e , h)) = ⟨ x ⟩ (b , step e , h)
+lift-result {A = arrow A B} = F.Pi.expand (Red A) (λ _ → Red B)
 
 @0 Env : Local α → Subst α mempty → Set
 Env Γ θ = ∀ {i A} → Lookup Γ i A → Red A (lookupSubst θ (proj₁ i) (proj₂ i))
@@ -124,8 +125,9 @@ module Interpret (selected : NameIn defScope → Set) (P : NameIn defScope → S
   fundamental {θ = θ} (lam {x = x} {b = b} d) p ρ =
     ⟨ x ⟩ (substTerm (liftBindSubst {x = x} θ) b , EvCLam , λ {v} r →
       transport (Red _) (sym (substTop-liftBind θ v b)) (fundamental d p (extend {θ = θ} ρ r)))
-  fundamental (app a b) (p , q) ρ with fundamental a p ρ
-  ... | ⟨ _ ⟩ (_ , e , h) = lift-result (EvCAppBeta e) (h (fundamental b q ρ))
+  fundamental (app {A = A} {B} a b) (p , q) ρ =
+    F.Pi.apply (Red A) (λ _ → Red B) (lift-result {A = B})
+      (fundamental a p ρ) (fundamental b q ρ)
   fundamental {θ = θ} (let-in {a = a} {b} l r) (p , q) ρ =
     lift-result EvCLet (transport (Red _) (sym (substTop-liftBind θ (substTerm θ a) b))
       (fundamental r q (extend {θ = θ} ρ (fundamental l p ρ))))
