@@ -70,85 +70,6 @@ lift {σ = σ} a = rebind a (substType σ a)
   ReducesTo Δ (substTerm σ u) (substTerm σ v)
 reduce-image {σ = σ} {Γ} {Δ} (equations h) = ReducesTo-law {σ = σ} {Γ} {Δ} h
 
-@0 LevelsOK : ∀ {i} → Γ ⊢ u +[ i ]≤ˡ v → Set
-LevelsOK LLRefl = ⊤
-LevelsOK LLZero = ⊤
-LevelsOK (LLSucL p) = LevelsOK p
-LevelsOK (LLSucR p) = LevelsOK p
-LevelsOK (LLSucBoth p) = LevelsOK p
-LevelsOK (LLMaxL p q) = LevelsOK p × LevelsOK q
-LevelsOK (LLMaxR1 p) = LevelsOK p
-LevelsOK (LLMaxR2 p) = LevelsOK p
-LevelsOK (LLRedL {u' = w} _ p) = IsStableWHNF w × LevelsOK p
-LevelsOK (LLRedR {v' = w} _ p) = IsStableWHNF w × LevelsOK p
-LevelsOK {u = u} {v} (LLNeu _) = u ≡ v
-
-@0 levels : ∀ {σ : α ⇒ β} {Γ Δ u v i} → Equations σ Γ Δ → (d : Γ ⊢ u +[ i ]≤ˡ v) → LevelsOK d →
-  Δ ⊢ substTerm σ u +[ i ]≤ˡ substTerm σ v
-levels e LLRefl _ = LLRefl
-levels e LLZero _ = LLZero
-levels e (LLSucL p) h = LLSucL (levels e p h)
-levels e (LLSucR p) h = LLSucR (levels e p h)
-levels e (LLSucBoth p) h = LLSucBoth (levels e p h)
-levels e (LLMaxL p q) (h , k) = LLMaxL (levels e p h) (levels e q k)
-levels e (LLMaxR1 p) h = LLMaxR1 (levels e p h)
-levels e (LLMaxR2 p) h = LLMaxR2 (levels e p h)
-levels e (LLRedL r p) (h , k) = LLRedL (reduce-image e r h) (levels e p k)
-levels e (LLRedR r p) (h , k) = LLRedR (reduce-image e r h) (levels e p k)
-levels e (LLNeu _) refl = LLRefl
-
-@0 SortsOK : Γ ⊢ s ≅ˢ t → Set
-SortsOK (CSortTyp p q) = LevelsOK p × LevelsOK q
-SortsOK (CSortProp p q) = LevelsOK p × LevelsOK q
-SortsOK (CSortSSet p q) = LevelsOK p × LevelsOK q
-SortsOK _ = ⊤
-
-@0 sorts : ∀ {σ : α ⇒ β} {Γ Δ s t} → Equations σ Γ Δ → (d : Γ ⊢ s ≅ˢ t) → SortsOK d →
-  Δ ⊢ substSort σ s ≅ˢ substSort σ t
-sorts e CSortRefl _ = CSortRefl
-sorts e (CSortTyp p q) (h , k) = CSortTyp (levels e p h) (levels e q k)
-sorts e (CSortProp p q) (h , k) = CSortProp (levels e p h) (levels e q k)
-sorts e (CSortSSet p q) (h , k) = CSortSSet (levels e p h) (levels e q k)
-sorts e (CSortInf m n eq) _ = CSortInf m n eq
-sorts e (CSortPropInf m n eq) _ = CSortPropInf m n eq
-sorts e (CSortSSetInf m n eq) _ = CSortSSetInf m n eq
-
--- Every reduction used for transport must end at a stable head.
--- A neutral comparison is usable when the endpoints are identical,
--- even when their images cease to be neutral.
-@0 TypesOK : Γ ⊢ a ≅ᵀ b → Set
-@0 HeadsOK : Γ ⊢ u ≅ᵀᵐ v → Set
-@0 TermsOK : Γ ⊢ u ≅ v ∶ a → Set
-@0 SpinesOK : ∀ {@0 r} {Γ : Context α} {us vs : TermS α r} {tel} → Γ ⊢ˢ us ⇔ vs ∶ tel → Set
-
-TypesOK CTypeRefl = ⊤
-TypesOK (CType p q) = SortsOK p × HeadsOK q
-HeadsOK CTRefl = ⊤
-HeadsOK (CTRedL {u' = w} _ p) = IsStableWHNF w × HeadsOK p
-HeadsOK (CTRedR {v' = w} _ p) = IsStableWHNF w × HeadsOK p
-HeadsOK (CTSort p) = SortsOK p
-HeadsOK CTLevel = ⊤
-HeadsOK (CTPrimTy _ _ _) = ⊤
-HeadsOK (CTPi p q) = TypesOK p × TypesOK q
-HeadsOK (CTData _ p q) = SpinesOK p × SpinesOK q
-HeadsOK (CTRec _ p) = SpinesOK p
-HeadsOK {u = u} {v} (CTNeu _) = u ≡ v
-TermsOK CRefl = ⊤
-TermsOK (CPropIrrel _) = ⊤
-TermsOK (CTyRed {ta' = w} _ p) = IsStableWHNF w × TermsOK p
-TermsOK (CFunEta p) = TermsOK p
-TermsOK (CRecEta _ _ _ p) = SpinesOK p
-TermsOK (CRedL {u' = w} _ p) = IsStableWHNF w × TermsOK p
-TermsOK (CRedR {v' = w} _ p) = IsStableWHNF w × TermsOK p
-TermsOK (CDataCon _ p) = SpinesOK p
-TermsOK (CRecCon _ p) = SpinesOK p
-TermsOK (CTypeTerm p) = HeadsOK p
-TermsOK (CLevel p q) = LevelsOK p × LevelsOK q
-TermsOK (CLit _ _ _ _ _) = ⊤
-TermsOK {u = u} {v} (CNeu _) = u ≡ v
-SpinesOK CSNil = ⊤
-SpinesOK (CSCons p q) = TermsOK p × SpinesOK q
-
 opaque
   unfolding ScopeThings
   @0 eta-image : ∀ {@0 x} (σ : α ⇒ β) (u : Term α) →
@@ -157,65 +78,157 @@ opaque
   eta-image {x = x} σ u =
     cong (λ t → TApp t (TVar (⟨ x ⟩ inHere))) (substTerm-weaken-lift {x = x} σ u)
 
-@0 types : ∀ {σ : α ⇒ β} {Γ Δ a b} → Equations σ Γ Δ →
-  (d : Γ ⊢ a ≅ᵀ b) → TypesOK d → Δ ⊢ substType σ a ≅ᵀ substType σ b
-@0 heads : ∀ {σ : α ⇒ β} {Γ Δ u v} → Equations σ Γ Δ →
-  (d : Γ ⊢ u ≅ᵀᵐ v) → HeadsOK d → Δ ⊢ substTerm σ u ≅ᵀᵐ substTerm σ v
-@0 terms : ∀ {σ : α ⇒ β} {Γ Δ u v a} → Equations σ Γ Δ →
-  (d : Γ ⊢ u ≅ v ∶ a) → TermsOK d → Δ ⊢ substTerm σ u ≅ substTerm σ v ∶ substType σ a
-@0 spines : ∀ {@0 r} {σ : α ⇒ β} {Γ Δ} {us vs : TermS α r} {tel} → Equations σ Γ Δ →
-  (d : Γ ⊢ˢ us ⇔ vs ∶ tel) → SpinesOK d →
-  Δ ⊢ˢ substTermS σ us ⇔ substTermS σ vs ∶ substTelescope σ tel
+-- Keep the structural tests independent of the chosen reduction theorem.
+-- Neutral comparisons still require equal endpoints.
+module Support (@0 Accept : ∀ {@0 α} → Term α → Set) where
+  @0 LevelsOK : ∀ {i} → Γ ⊢ u +[ i ]≤ˡ v → Set
+  LevelsOK LLRefl = ⊤
+  LevelsOK LLZero = ⊤
+  LevelsOK (LLSucL p) = LevelsOK p
+  LevelsOK (LLSucR p) = LevelsOK p
+  LevelsOK (LLSucBoth p) = LevelsOK p
+  LevelsOK (LLMaxL p q) = LevelsOK p × LevelsOK q
+  LevelsOK (LLMaxR1 p) = LevelsOK p
+  LevelsOK (LLMaxR2 p) = LevelsOK p
+  LevelsOK (LLRedL {u' = w} _ p) = Accept w × LevelsOK p
+  LevelsOK (LLRedR {v' = w} _ p) = Accept w × LevelsOK p
+  LevelsOK {u = u} {v} (LLNeu _) = u ≡ v
 
-types e CTypeRefl _ = CTypeRefl
-types e (CType p q) (h , k) = CType (sorts e p h) (heads e q k)
-heads e CTRefl _ = CTRefl
-heads e (CTRedL r p) (h , k) = CTRedL (reduce-image e r h) (heads e p k)
-heads e (CTRedR r p) (h , k) = CTRedR (reduce-image e r h) (heads e p k)
-heads e (CTSort p) h = CTSort (sorts e p h)
-heads e CTLevel _ = CTLevel
-heads e (CTPrimTy p q eq) _ = CTPrimTy p q eq
-heads {σ = σ} {Γ} {Δ} {TPi _ x a _} {TPi _ _ _ b'} e (CTPi p q) (h , k) =
-  CTPi (types e p h) (transport (λ ty → _ ⊢ _ ≅ᵀ ty)
-    (renameTop-substitution {x = x} σ (singScope Γ) (singScope Δ) b')
-    (types (lift {x = x} a e) q k))
-heads {σ = σ} {Δ = Δ} e (CTData d {ps = ps} p i) (h , k) =
-  CTData d (transport (λ tel → Δ ⊢ˢ _ ⇔ _ ∶ tel) (subst-instDataParTel σ (sigData sig d)) (spines e p h))
-    (transport (λ tel → Δ ⊢ˢ _ ⇔ _ ∶ tel) (subst-instDataIxTel σ (sigData sig d) ps) (spines e i k))
-heads {σ = σ} {Δ = Δ} e (CTRec r p) h =
-  CTRec r (transport (λ tel → Δ ⊢ˢ _ ⇔ _ ∶ tel) (subst-instRecParTel σ (sigRecs sig r)) (spines e p h))
-heads e (CTNeu _) refl = CTRefl
+  @0 SortsOK : Γ ⊢ s ≅ˢ t → Set
+  SortsOK (CSortTyp p q) = LevelsOK p × LevelsOK q
+  SortsOK (CSortProp p q) = LevelsOK p × LevelsOK q
+  SortsOK (CSortSSet p q) = LevelsOK p × LevelsOK q
+  SortsOK _ = ⊤
 
-terms e CRefl _ = CRefl
-terms {σ = σ} e (CPropIrrel {s = s} eq) _ = CPropIrrel (trans (substSort-preserves-prop σ s) eq)
-terms {a = El _ _} e (CTyRed r p) (h , k) = CTyRed (reduce-image e r h) (terms e p k)
-terms {σ = σ} {Δ = Δ} {u} {v} {El _ (TPi _ x a b)} e (CFunEta p) h =
-  CFunEta (shift (eta-image {x = x} σ u) (eta-image {x = x} σ v)
-    (terms (lift {x = x} a e) p h))
-  where
-  @0 shift : ∀ {l r l' r'} → l ≡ l' → r ≡ r' →
-    (Δ , x ∶ substType σ a) ⊢ l ≅ r ∶ substType (liftBindSubst σ) b →
-    (Δ , x ∶ substType σ a) ⊢ l' ≅ r' ∶ substType (liftBindSubst σ) b
-  shift refl refl d = d
-terms {σ = σ} {Δ = Δ} {u} {v} e (CRecEta rn rf {pars = ps} eta p) h =
-  CRecEta rn rf eta
-    (transport (λ t → Δ ⊢ˢ t ⇔ _ ∶ _) (subst-etaProjTermS σ rf (TProj {rn = rn} u))
-      (transport (λ t → Δ ⊢ˢ _ ⇔ t ∶ _) (subst-etaProjTermS σ rf (TProj {rn = rn} v))
-        (transport (λ tel → Δ ⊢ˢ _ ⇔ _ ∶ tel) (subst-instRecConArgTel σ (sigRecs sig rn) ps) (spines e p h))))
-terms e (CRedL r p) (h , k) = CRedL (reduce-image e r h) (terms e p k)
-terms e (CRedR r p) (h , k) = CRedR (reduce-image e r h) (terms e p k)
-terms {σ = σ} {Δ = Δ} e (CDataCon {d = d} c {pars = ps} p) h =
-  CDataCon c (transport (λ tel → Δ ⊢ˢ _ ⇔ _ ∶ tel) (subst-instConIndTel σ (sigCons sig d c) ps) (spines e p h))
-terms {σ = σ} {Δ = Δ} e (CRecCon rn {pars = ps} p) h =
-  CRecCon rn (transport (λ tel → Δ ⊢ˢ _ ⇔ _ ∶ tel) (subst-instRecConArgTel σ (sigRecs sig rn) ps) (spines e p h))
-terms e (CTypeTerm p) h = CTypeTerm (heads e p h)
-terms e (CLevel p q) (h , k) = CLevel (levels e p h) (levels e q k)
-terms e (CLit l r pt a b) _ = CLit l r pt a b
-terms e (CNeu _) refl = CRefl
-spines e CSNil _ = CSNil
-spines {σ = σ} {Γ} {Δ} {TSCons u us} {TSCons v vs} {ExtendTel _ x a tel} e (CSCons p ps) (h , k) =
-  CSCons (terms e p h) (transport (λ t → Δ ⊢ˢ substTermS σ us ⇔ substTermS σ vs ∶ t)
-    (substTel-substTop {x = x} σ (singScope Γ) (singScope Δ) u tel) (spines e ps k))
+  @0 TypesOK : Γ ⊢ a ≅ᵀ b → Set
+  @0 HeadsOK : Γ ⊢ u ≅ᵀᵐ v → Set
+  @0 TermsOK : Γ ⊢ u ≅ v ∶ a → Set
+  @0 SpinesOK : ∀ {@0 r} {Γ : Context α} {us vs : TermS α r} {tel} → Γ ⊢ˢ us ⇔ vs ∶ tel → Set
+
+  TypesOK CTypeRefl = ⊤
+  TypesOK (CType p q) = SortsOK p × HeadsOK q
+  HeadsOK CTRefl = ⊤
+  HeadsOK (CTRedL {u' = w} _ p) = Accept w × HeadsOK p
+  HeadsOK (CTRedR {v' = w} _ p) = Accept w × HeadsOK p
+  HeadsOK (CTSort p) = SortsOK p
+  HeadsOK CTLevel = ⊤
+  HeadsOK (CTPrimTy _ _ _) = ⊤
+  HeadsOK (CTPi p q) = TypesOK p × TypesOK q
+  HeadsOK (CTData _ p q) = SpinesOK p × SpinesOK q
+  HeadsOK (CTRec _ p) = SpinesOK p
+  HeadsOK {u = u} {v} (CTNeu _) = u ≡ v
+  TermsOK CRefl = ⊤
+  TermsOK (CPropIrrel _) = ⊤
+  TermsOK (CTyRed {ta' = w} _ p) = Accept w × TermsOK p
+  TermsOK (CFunEta p) = TermsOK p
+  TermsOK (CRecEta _ _ _ p) = SpinesOK p
+  TermsOK (CRedL {u' = w} _ p) = Accept w × TermsOK p
+  TermsOK (CRedR {v' = w} _ p) = Accept w × TermsOK p
+  TermsOK (CDataCon _ p) = SpinesOK p
+  TermsOK (CRecCon _ p) = SpinesOK p
+  TermsOK (CTypeTerm p) = HeadsOK p
+  TermsOK (CLevel p q) = LevelsOK p × LevelsOK q
+  TermsOK (CLit _ _ _ _ _) = ⊤
+  TermsOK {u = u} {v} (CNeu _) = u ≡ v
+  SpinesOK CSNil = ⊤
+  SpinesOK (CSCons p q) = TermsOK p × SpinesOK q
+
+-- One traversal for every environment closed under ordinary binders.
+module Transport
+  (@0 Accept : ∀ {@0 α} → Term α → Set)
+  (@0 E : ∀ {@0 α β} → (α ⇒ β) → Context α → Context β → Set)
+  (@0 keep : ∀ {@0 α β x} {σ : α ⇒ β} {Γ Δ} (a : Type α) → E σ Γ Δ →
+    E (liftBindSubst {x = x} {y = x} σ) (Γ , x ∶ a) (Δ , x ∶ substType σ a))
+  (@0 push : ∀ {@0 α β} {σ : α ⇒ β} {Γ Δ u v} → E σ Γ Δ → ReducesTo Γ u v → Accept v →
+    ReducesTo Δ (substTerm σ u) (substTerm σ v)) where
+  open Support Accept
+
+  @0 levels : ∀ {σ : α ⇒ β} {Γ Δ u v i} → E σ Γ Δ → (d : Γ ⊢ u +[ i ]≤ˡ v) → LevelsOK d →
+    Δ ⊢ substTerm σ u +[ i ]≤ˡ substTerm σ v
+  levels e LLRefl _ = LLRefl
+  levels e LLZero _ = LLZero
+  levels e (LLSucL p) h = LLSucL (levels e p h)
+  levels e (LLSucR p) h = LLSucR (levels e p h)
+  levels e (LLSucBoth p) h = LLSucBoth (levels e p h)
+  levels e (LLMaxL p q) (h , k) = LLMaxL (levels e p h) (levels e q k)
+  levels e (LLMaxR1 p) h = LLMaxR1 (levels e p h)
+  levels e (LLMaxR2 p) h = LLMaxR2 (levels e p h)
+  levels e (LLRedL r p) (h , k) = LLRedL (push e r h) (levels e p k)
+  levels e (LLRedR r p) (h , k) = LLRedR (push e r h) (levels e p k)
+  levels e (LLNeu _) refl = LLRefl
+
+  @0 sorts : ∀ {σ : α ⇒ β} {Γ Δ s t} → E σ Γ Δ → (d : Γ ⊢ s ≅ˢ t) → SortsOK d →
+    Δ ⊢ substSort σ s ≅ˢ substSort σ t
+  sorts e CSortRefl _ = CSortRefl
+  sorts e (CSortTyp p q) (h , k) = CSortTyp (levels e p h) (levels e q k)
+  sorts e (CSortProp p q) (h , k) = CSortProp (levels e p h) (levels e q k)
+  sorts e (CSortSSet p q) (h , k) = CSortSSet (levels e p h) (levels e q k)
+  sorts e (CSortInf m n eq) _ = CSortInf m n eq
+  sorts e (CSortPropInf m n eq) _ = CSortPropInf m n eq
+  sorts e (CSortSSetInf m n eq) _ = CSortSSetInf m n eq
+
+  @0 types : ∀ {σ : α ⇒ β} {Γ Δ a b} → E σ Γ Δ →
+    (d : Γ ⊢ a ≅ᵀ b) → TypesOK d → Δ ⊢ substType σ a ≅ᵀ substType σ b
+  @0 heads : ∀ {σ : α ⇒ β} {Γ Δ u v} → E σ Γ Δ →
+    (d : Γ ⊢ u ≅ᵀᵐ v) → HeadsOK d → Δ ⊢ substTerm σ u ≅ᵀᵐ substTerm σ v
+  @0 terms : ∀ {σ : α ⇒ β} {Γ Δ u v a} → E σ Γ Δ →
+    (d : Γ ⊢ u ≅ v ∶ a) → TermsOK d → Δ ⊢ substTerm σ u ≅ substTerm σ v ∶ substType σ a
+  @0 spines : ∀ {@0 r} {σ : α ⇒ β} {Γ Δ} {us vs : TermS α r} {tel} → E σ Γ Δ →
+    (d : Γ ⊢ˢ us ⇔ vs ∶ tel) → SpinesOK d →
+    Δ ⊢ˢ substTermS σ us ⇔ substTermS σ vs ∶ substTelescope σ tel
+
+  types e CTypeRefl _ = CTypeRefl
+  types e (CType p q) (h , k) = CType (sorts e p h) (heads e q k)
+  heads e CTRefl _ = CTRefl
+  heads e (CTRedL r p) (h , k) = CTRedL (push e r h) (heads e p k)
+  heads e (CTRedR r p) (h , k) = CTRedR (push e r h) (heads e p k)
+  heads e (CTSort p) h = CTSort (sorts e p h)
+  heads e CTLevel _ = CTLevel
+  heads e (CTPrimTy p q eq) _ = CTPrimTy p q eq
+  heads {σ = σ} {Γ} {Δ} {TPi _ x a _} {TPi _ _ _ b'} e (CTPi p q) (h , k) =
+    CTPi (types e p h) (transport (λ ty → _ ⊢ _ ≅ᵀ ty)
+      (renameTop-substitution {x = x} σ (singScope Γ) (singScope Δ) b')
+      (types (keep {x = x} a e) q k))
+  heads {σ = σ} {Δ = Δ} e (CTData d {ps = ps} p i) (h , k) =
+    CTData d (transport (λ tel → Δ ⊢ˢ _ ⇔ _ ∶ tel) (subst-instDataParTel σ (sigData sig d)) (spines e p h))
+      (transport (λ tel → Δ ⊢ˢ _ ⇔ _ ∶ tel) (subst-instDataIxTel σ (sigData sig d) ps) (spines e i k))
+  heads {σ = σ} {Δ = Δ} e (CTRec r p) h =
+    CTRec r (transport (λ tel → Δ ⊢ˢ _ ⇔ _ ∶ tel) (subst-instRecParTel σ (sigRecs sig r)) (spines e p h))
+  heads e (CTNeu _) refl = CTRefl
+
+  terms e CRefl _ = CRefl
+  terms {σ = σ} e (CPropIrrel {s = s} eq) _ = CPropIrrel (trans (substSort-preserves-prop σ s) eq)
+  terms {a = El _ _} e (CTyRed r p) (h , k) = CTyRed (push e r h) (terms e p k)
+  terms {σ = σ} {Δ = Δ} {u} {v} {El _ (TPi _ x a b)} e (CFunEta p) h =
+    CFunEta (shift (eta-image {x = x} σ u) (eta-image {x = x} σ v)
+      (terms (keep {x = x} a e) p h))
+    where
+    @0 shift : ∀ {l r l' r'} → l ≡ l' → r ≡ r' →
+      (Δ , x ∶ substType σ a) ⊢ l ≅ r ∶ substType (liftBindSubst σ) b →
+      (Δ , x ∶ substType σ a) ⊢ l' ≅ r' ∶ substType (liftBindSubst σ) b
+    shift refl refl d = d
+  terms {σ = σ} {Δ = Δ} {u} {v} e (CRecEta rn rf {pars = ps} eta p) h =
+    CRecEta rn rf eta
+      (transport (λ t → Δ ⊢ˢ t ⇔ _ ∶ _) (subst-etaProjTermS σ rf (TProj {rn = rn} u))
+        (transport (λ t → Δ ⊢ˢ _ ⇔ t ∶ _) (subst-etaProjTermS σ rf (TProj {rn = rn} v))
+          (transport (λ tel → Δ ⊢ˢ _ ⇔ _ ∶ tel) (subst-instRecConArgTel σ (sigRecs sig rn) ps) (spines e p h))))
+  terms e (CRedL r p) (h , k) = CRedL (push e r h) (terms e p k)
+  terms e (CRedR r p) (h , k) = CRedR (push e r h) (terms e p k)
+  terms {σ = σ} {Δ = Δ} e (CDataCon {d = d} c {pars = ps} p) h =
+    CDataCon c (transport (λ tel → Δ ⊢ˢ _ ⇔ _ ∶ tel) (subst-instConIndTel σ (sigCons sig d c) ps) (spines e p h))
+  terms {σ = σ} {Δ = Δ} e (CRecCon rn {pars = ps} p) h =
+    CRecCon rn (transport (λ tel → Δ ⊢ˢ _ ⇔ _ ∶ tel) (subst-instRecConArgTel σ (sigRecs sig rn) ps) (spines e p h))
+  terms e (CTypeTerm p) h = CTypeTerm (heads e p h)
+  terms e (CLevel p q) (h , k) = CLevel (levels e p h) (levels e q k)
+  terms e (CLit l r pt a b) _ = CLit l r pt a b
+  terms e (CNeu _) refl = CRefl
+  spines e CSNil _ = CSNil
+  spines {σ = σ} {Γ} {Δ} {TSCons u us} {TSCons v vs} {ExtendTel _ x a tel} e (CSCons p ps) (h , k) =
+    CSCons (terms e p h) (transport (λ t → Δ ⊢ˢ substTermS σ us ⇔ substTermS σ vs ∶ t)
+      (substTel-substTop {x = x} σ (singScope Γ) (singScope Δ) u tel) (spines e ps k))
+
+open Support IsStableWHNF public
+open Transport IsStableWHNF Equations lift reduce-image public
 
 -- Keep the certificate interface for existing substitution clients.
 @0 head-safe : (d : Γ ⊢ u ≅ᵀᵐ v) → HeadsOK d → ConvHeadSafe d
