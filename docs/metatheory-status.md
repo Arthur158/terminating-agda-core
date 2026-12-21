@@ -593,9 +593,21 @@ Given a derivation `h : Γ ⊢ u ∶ a`, [TyTerm-local](../src/Agda/Core/Metathe
 
 [IntrinsicSpineAudit](../src/Agda/Core/Metatheory/IntrinsicSpineAudit.agda) checks a signature with `k (x y : A) : D A x`. After specializing A to Level, arbitrary intrinsically typed x and y in any target context yield a result at index x. The checker accepts the expected index, rejects a different one and accepts the corresponding swapped example. A nullary record with a malformed hidden type parameter has a raw derivation but cannot satisfy `Supports` at any depth.
 
+### Head preservation in open contexts
+
+[ConversionHeads](../src/Agda/Core/Metatheory/ConversionHeads.agda) proves that a raw type term comparison survives weak-head reduction of either or both endpoints in the same context. Determinism identifies competing runs. In the neutral case each side reduces to itself, even when the arguments differ. This gives `preserve` for sorts, Level, primitive types, functions with their quantity, datatypes and records. The theorem needs a head observation on the left. It makes no termination claim for arbitrary inputs.
+
+`spine` supplies the canonical form premise for every raw typing derivation. The former closed and structural interfaces now call it. [IntrinsicSpineAudit](../src/Agda/Core/Metatheory/IntrinsicSpineAudit.agda) excludes a universe typing for level zero in an arbitrary context. [TypedErasure](../src/Agda/Core/Metatheory/TypedErasure.agda) uses head preservation directly for its canonical form calls. Other erasure steps still depend on inversion hypotheses.
+
+[TypedCastHeads](../src/Agda/Core/Metatheory/TypedCastHeads.agda) follows a known head from the synthesized type of a certified derivation to its final type. For functions, `Pi.recover` retains each domain comparison and each dependent codomain comparison under the preceding domain. [TypedCastHeadsAudit](../src/Agda/Core/Metatheory/TypedCastHeadsAudit.agda) checks a two-step chain through an annotation on a dependent function type.
+
+[ApplyCastPath](../src/Agda/Core/Metatheory/ApplyCastPath.agda) transports a weakening-stable argument and an already typed result along this path. Each edge needs a local cast at the actual argument for the dependent codomain. The solver can supply these casts when its checks succeed. Instantiation commutes with binder renaming even when the argument is open. The audit applies this to level zero under a renamed binder.
+
+Changing the context by substitution can still turn a neutral function into a lambda. This proof supplies neither unrestricted conversion substitution nor transitivity.
+
 ### Operational conversion under substitution
 
-[EquationConversion](../src/Agda/Core/Metatheory/EquationConversion.agda) transports supported level, sort, type, type head, term and spine comparisons. The substitution must respect local definitions by inlining them or retaining their equations. This requirement survives lifting under an ordinary binder. The conversion proof alone needs no image typing. Each reduction must reach a substitution-stable weak head, and neutral comparisons require identical endpoints. Determinism gives head preservation in open contexts for supported type head comparisons. This proves transport of derivations. Whether the conversion algorithm rediscovers them remains open.
+[EquationConversion](../src/Agda/Core/Metatheory/EquationConversion.agda) transports supported level, sort, type, type head, term and spine comparisons. The substitution must respect local definitions by inlining them or retaining their equations. This requirement survives lifting under an ordinary binder. The conversion proof alone needs no image typing. Each reduction must reach a substitution-stable weak head, and neutral comparisons require identical endpoints. This proves transport of derivations. Whether the conversion algorithm rediscovers them remains open.
 
 [IntrinsicApplication](../src/Agda/Core/Metatheory/IntrinsicApplication.agda) extends the typed environment with the argument to derive formation of the instantiated codomain. Structural substitution requires supported formation under the binder, which still excludes a bare type variable. For a cast it requires supported target formation and conversion evidence.
 
@@ -971,7 +983,7 @@ General termination still needs a size interpretation for arbitrary typed values
 
 ## 2. Audit of the twelve original obligations
 
-**Agda proves `CoreMetaHyp → ⊥` for every signature** in [ObligationAudit.agda](../src/Agda/Core/Metatheory/ObligationAudit.agda). The same holds for the older `CoreSRHyp`. A theorem with either premise remains a checked implication, but cannot certify a program. Four original fields still have counterexamples. Head preservation follows from transitivity. [Assumptions.agda](../src/Agda/Core/Metatheory/Assumptions.agda) now derives it with `head-from-trans`, leaving eleven fields in the four legacy records.
+**Agda proves `CoreMetaHyp → ⊥` for every signature** in [ObligationAudit.agda](../src/Agda/Core/Metatheory/ObligationAudit.agda). The same holds for the older `CoreSRHyp`. A theorem with either premise remains a checked implication, but cannot certify a program. Four original fields still have counterexamples. Head preservation is proved independently of all eleven remaining fields in the four legacy records.
 
 [AuditSupport.agda](../src/Agda/Core/Metatheory/AuditSupport.agda) defines `FieldType`. It extracts the statement of a single projection without assuming the enclosing record. The signature-specific examples compute successful `checkRawSignature` results. A checked signature does not ensure every raw conversion used in a proof relates well-typed terms.
 
@@ -979,7 +991,8 @@ General termination still needs a size interpretation for arbitrary typed values
 |---|---|
 | `cs-convType-subst` | [type-substitution-refuted](../src/Agda/Core/Metatheory/ObligationAudit.agda) substitutes the identity for a neutral function. The applications reduce to distinct primitive type heads. |
 | `cs-convTerm-subst` | [term-substitution-refuted](../src/Agda/Core/Metatheory/ObligationAudit.agda) rules out the resulting term conversion independently by inversion. |
-| `ci-convType-trans`, `ci-convHeadSafe`, `ci-convType-sym` | Open. [CheckedObligations.agda](../src/Agda/Core/Metatheory/CheckedObligations.agda) excludes the old neutral application. |
+| `ci-convHeadSafe` | Proved in all contexts by [ConversionHeads.preserve](../src/Agda/Core/Metatheory/ConversionHeads.agda). |
+| `ci-convType-trans`, `ci-convType-sym` | Open. [CheckedObligations.agda](../src/Agda/Core/Metatheory/CheckedObligations.agda) excludes the old neutral application. |
 | `ci-con-tel`, `ci-rec-proj`, `ci-case-motive` | Open. [TransportAudit.agda](../src/Agda/Core/Metatheory/TransportAudit.agda) excludes the old operator comparison via a neutral head. |
 | `us-absurd-impossible`, `us-branch-unify-iota` | Open. [BranchAudit.agda](../src/Agda/Core/Metatheory/BranchAudit.agda) excludes the conflicting constructor typing. |
 | `ous-tyBranch-unify` | [open-unify-refuted](../src/Agda/Core/Metatheory/BranchAudit.agda) substitutes against the solution of an open equation and excludes all three typings of the resulting branch. |
@@ -1159,15 +1172,15 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 
 | Module | Lines | Role |
 |---|---:|---|
-| `Assumptions.agda` | 384 | Assumption records and regression proofs for quantity, local definitions and untyped congruence |
+| `Assumptions.agda` | 365 | Assumption records and regression proofs for quantity, local definitions and untyped congruence |
 | `CoreSyntaxAlgebra.agda` | 766 | Weakening & substitution algebra |
 | `CoreMetatheory.agda` | 1,118 | Universe laws and size-change semantics over well-founded domains |
 | `CoreTypingMetatheory.agda` | 2,100 | Conversion weakening & universe-level algebra |
 | `CoreSubjectReduction.agda` | 2,507 | Canonical forms, repaired `CtxSubst.substLet`, direct substitution with local cast evidence, `CoreSRHyp` |
-| `ConversionSubst.agda` | 1,889 | `TyTerm-subst-full`, `evalC-reduces`, `proved-ci-pi-inj`, conditional `case-transport`, `EvalC-SR` and `mkCoreSRHyp` |
+| `ConversionSubst.agda` | 1,871 | `TyTerm-subst-full`, `evalC-reduces`, `proved-ci-pi-inj`, conditional `case-transport`, `EvalC-SR` and `mkCoreSRHyp` |
 | `ErasedCorrectness.agda` | 1,825 | `λ□` big-step semantics & Pass 1 `optETerm` correctness |
 | `ErasureCorrectness.agda` | 1,387 | Core `EvalC`, QTT non-interference & erasure simulation |
-| `TypedErasure.agda` | 1,803 | Type-indexed `TErases` (`Prop+Type+Level+@0`, zero `IsQOmegaFn`) + `TErases-to-Erases` |
+| `TypedErasure.agda` | 1,809 | Type-indexed `TErases` (`Prop+Type+Level+@0`, zero `IsQOmegaFn`) + `TErases-to-Erases` |
 | `OptimizePassesCorrectness.agda` | 1,697 | Pass 2 (`SpecRel`) & Pass 3 (`StripRel`) simulation |
 | `OptimizerAnalysisCorrectness.agda` | 1,674 | Unconditional certification of production `SatAt`, `StripLamSafe`, `ConMaskCompat`, `FieldsSafe` |
 | `ObservableCorrectness.agda` | 454 | Deep `ObsVal` (literals, `Nat`/`List`/`Vec`, records) & higher-order `ObsShape` |
@@ -1463,7 +1476,11 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `IntrinsicConstructors.agda` | 163 | Data and record formation from declaration evidence |
 | `ResumedConversion.agda` | 264 | Machine prefixes, shared closures and structural chains |
 | `ResumedConversionAudit.agda` | 131 | Changing function heads, local arguments and casts |
-| `EquationConversion.agda` | 250 | Operational conversion under let equations |
+| `ConversionHeads.agda` | 105 | Reduction of either endpoint and unconditional head preservation |
+| `TypedCastHeads.agda` | 65 | Head transport and dependent function inversion through typed casts |
+| `ApplyCastPath.agda` | 94 | Instantiation through renamed binders and local result casts |
+| `TypedCastHeadsAudit.agda` | 80 | A computed intermediate type with a level-dependent codomain |
+| `EquationConversion.agda` | 216 | Operational conversion under let equations |
 | `IntrinsicApplication.agda` | 96 | Formation of dependent application results |
 | `IntrinsicApplicationAudit.agda` | 84 | Dependent application and cast boundaries |
 | `LocalSearch.agda` | 68 | Proof search for casts, refined branches and conflicts |
@@ -1481,8 +1498,8 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `DirectInspection.agda` | 77 | Decide directness of terms, fields and branch derivations |
 | `SubstitutionSearch.agda` | 48 | Check images in arbitrary target contexts |
 | `LocalSubstitutionAudit.agda` | 366 | Positive and negative substitution tests across all branch rules |
-| `StructuralSubstitution.agda` | 191 | Mutual derivation of stability for terms and arguments |
-| `IntrinsicSpineAudit.agda` | 172 | Indexed constructor, record and malformed hidden parameter |
+| `StructuralSubstitution.agda` | 164 | Mutual derivation of stability for terms and arguments |
+| `IntrinsicSpineAudit.agda` | 171 | Indexed constructor, record and malformed hidden parameter |
 | `IntrinsicLetAudit.agda` | 136 | Retained and inlined aliases, incompatible same-universe replacement and open annotation |
 | `IntrinsicContraction.agda` | 66 | Closed beta and let contraction with dependent examples |
 | `IntrinsicReduction.agda` | 87 | Certification of all definition entries and preservation on validated traces |

@@ -2,6 +2,16 @@
 
 The useful test for an abstraction is what a new proof author must supply. This guide lists the existing clients and the parts a new client still has to prove. All source links refer to modules under `src/Agda/Core/Metatheory`.
 
+## Following a type through casts
+
+For a fixed context, use [ConversionHeads](../src/Agda/Core/Metatheory/ConversionHeads.agda) before asking for a stronger conversion property.
+
+- Given `ct : Γ ⊢ u ≅ᵀᵐ v` and a run from u to w, `expose-left run ct` gives `Γ ⊢ w ≅ᵀᵐ v`. Use `expose-right` or `expose-both` when the right run is known.
+- Given a type head on u, `preserve ct h` transports it to v. For a canonical form lemma on a typing derivation d, supply `spine d`. Both work without a certificate, transitivity or a substitution.
+- Given a certified derivation, use [TypedCastHeads.synthesized](../src/Agda/Core/Metatheory/TypedCastHeads.agda) to cross all its outer casts. For dependent functions, `Pi.observe` takes a typed chain and one initial function head. Each `extend` stores the next reduction and comparisons of domains and codomains. Match on the path to work one binder at a time. A single comparison between the first and last codomains would require additional transport.
+
+Use [ApplyCastPath.At](../src/Agda/Core/Metatheory/ApplyCastPath.agda) with a fixed argument v and result term t. The input pair contains weakening-stable typing for v at the first domain and typing for t at the first codomain instantiated with v. Supply `Needs` directly or use `solve` with `LocalSearch.solver`. Then `apply` returns the analogous pair at the final product. The proof uses the domain conversions in their original direction. An argument supplied only at the final domain needs a separate reverse comparison.
+
 ## Working under binders
 
 [ImageEnvironment.For](../src/Agda/Core/Metatheory/ImageEnvironment.agda) takes a predicate on a context, term and type, a variable rule at the lookup type, and preservation under context weakening. With those three arguments, it gives the pointwise environment relation, identity substitution, extension by a value, and lifting under an ordinary binder.
