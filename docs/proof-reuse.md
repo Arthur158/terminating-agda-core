@@ -57,6 +57,19 @@ For an image with an existing typing derivation `t`, use `SubstitutionSearch.fro
 
 [DirectInspection](../src/Agda/Core/Metatheory/DirectInspection.agda) provides `decideDirectTy` and the corresponding decisions for fields, branches and branch lists. A negative decision rules out directness for that particular proof. In particular, a case with a unification branch can still be transported by LocalSearch given local evidence, even though its derivation cannot itself be used as a direct image.
 
+## Substituting a case with a unification branch
+
+[WeakeningImages](../src/Agda/Core/Metatheory/WeakeningImages.agda) defines `Stable Γ u a` by requiring a typing derivation for the weakened term and type under every context weakening. To supply it, choose the evidence you already have.
+
+* `W.direct t h` uses an existing `DirectTy t` proof. Instance search automatically converts direct images.
+* `W.persistent h` restricts a persistent typing proof to weakenings.
+* `W.local t replay` asks for the local substitution obligations only along renamings induced by context weakenings. In particular you can replay a solution in a larger context without proving stability under arbitrary substitutions.
+* `W.entries cs k` recovers the image at a variable in a typed substitution. `W.push cw h` moves an existing certificate to a larger context.
+
+[WeakeningImagesAudit](../src/Agda/Core/Metatheory/WeakeningImagesAudit.agda) solves the newest constructor field with `USolutionL`. The lemma `W.solved-top` computes its value for a scope-polymorphic solution. The proof registers a local `Build (W.Stable CtxEmpty B0.safe-case bool)` so `instantiate` reuses it for ordinary and let variables. `beneath-result` uses the same witness to move the case under a lambda.
+
+For contraction, call `L.beta-stable h body auto` or `L.zeta-stable h body auto`. To run search on the body use `LS.apply-typed` with the environment from `W.extend` or `W.define-as`. Raw `LS.apply-images` still uses the conservative directness decision. It cannot infer an arbitrary replay proof from syntax.
+
 ## Building substitution evidence
 
 For fixed traces, use `OpenCase.build auto` when the obligations reduce in Agda. For computed inputs, `OpenCase.discover` attempts both obligations in TCM and `OpenCase.synthesize` returns the square on success. A failure can reflect insufficient fuel, incomplete syntactic comparison or a limitation of the typing inspector. Images can contain ordinary cases and branches justified by scrutinee reduction. Use LocalSearch for automatic trace selection and conflict detection.
