@@ -559,7 +559,9 @@ The extracted `TyPi` proof format changed. Regenerate extracted sources and any 
 
 See the [proof reuse guide](proof-reuse.md) for what to supply when adding a substitution interpretation, a derivation property, a logical relation, a unification trace, a recursive postcondition or a compiler target. The two existing substitution interpretations share one environment construction. The two termination interpreters for mixed arities share one accessibility proof. The two supported backend targets consume a common theorem about erased observations.
 
-For a fixed pair of unification traces, [BranchFactor.Compare](../src/Agda/Core/Metatheory/BranchFactor.agda) computes the only possible exact factor in any target scope. Its `complete` theorem obtains the reconstruction and typing obligations from any typed factor satisfying the same equation. Its `build` theorem produces a square from those obligations. The open test in LocalSubstitutionAudit retains a free variable while the trace changes from a solution to a deletion. Automatic selection of a suitable trace and proof of typing for the factor remain open.
+For a fixed pair of unification traces, [BranchFactor.Compare](../src/Agda/Core/Metatheory/BranchFactor.agda) computes the only possible exact factor in any target scope. Its `complete` theorem obtains the reconstruction and typing obligations from any typed factor satisfying the same equation. Its `build` theorem produces a square from those obligations. The open test in LocalSubstitutionAudit retains a free variable while the trace changes from a solution to a deletion. With both traces given, `synthesize` now attempts exact reconstruction and image checking. It can fail on valid inputs. Selecting a target trace remains open.
+
+[SubstitutionImages](../src/Agda/Core/Metatheory/SubstitutionImages.agda) proves `Fits Δ Γ σ → CtxSubst σ Γ Δ` for arbitrary contexts. Each image needs a direct derivation at its instantiated type. Let images must agree with their instantiated definitions. [SubstitutionSearch](../src/Agda/Core/Metatheory/SubstitutionSearch.agda) checks these conditions conservatively. [ProofAutomation](../src/Agda/Core/Metatheory/ProofAutomation.agda) builds evidence in Agda proofs, including for dependent field telescopes. See the [usage examples](proof-reuse.md#building-substitution-evidence).
 
 ### Substitution with local evidence
 
@@ -569,7 +571,7 @@ Given a derivation `h : Γ ⊢ u ∶ a`, [TyTerm-local](../src/Agda/Core/Metathe
 * Ordinary and reduction-based branches recurse on their bodies. Reduction-based absurdity reuses the scrutinee reduction. An open conflict needs a conflict trace for the target equations.
 * For a unified branch, let δ extend σ through the fields, τ solve the original equations, and υ solve the new ones. A typed substitution ρ between refined contexts must satisfy `composeSubst τ ρ ≡ composeSubst δ υ`. This equality transports the body and its dependent return type together. Recursion handles the original refined derivation at ρ. The equality is sufficient and can be stronger than typed equality of individual terms.
 
-[LocalEvidence](../src/Agda/Core/Metatheory/LocalEvidence.agda) builds units, pairs, reflexive equalities and structurally supported casts by Agda instance search. For transparent derivations, `persistent h (λ _ → auto)` can establish validity under all typed substitutions. Search can get stuck on opaque terms or residual obligations. Target traces and factors remain explicit. [LocalContraction](../src/Agda/Core/Metatheory/LocalContraction.agda) gives open beta and zeta substitution for direct arguments and bodies with the corresponding local evidence.
+[LocalEvidence](../src/Agda/Core/Metatheory/LocalEvidence.agda) builds units, pairs, reflexive equalities and structurally supported casts by Agda instance search. For transparent derivations, `persistent h (λ _ → auto)` can establish validity under all typed substitutions. Search can get stuck on opaque terms or residual obligations. Target traces remain explicit. For fixed traces BranchFactor can supply the factor. [LocalContraction](../src/Agda/Core/Metatheory/LocalContraction.agda) gives open beta and zeta substitution for direct arguments and bodies with the corresponding local evidence.
 
 [LocalSubstitutionAudit](../src/Agda/Core/Metatheory/LocalSubstitutionAudit.agda) exercises all five branch rules. In the example from BranchAudit, the original trace solves x = no. Substituting no changes the target trace to deletion. Substituting yes cannot satisfy the obligations, by the existing impossibility theorem. The audit also proves persistence for a case nested inside a lambda and let, and for a cast through a local type alias. These results leave unrestricted subject reduction and automatic certification of arbitrary worker runs open.
 
@@ -1180,7 +1182,7 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `BinderAudit.agda` | 202 | Changed domains, annotations, guard paths and open telescope checks |
 | `GuardChain.agda` | 83 | Finite guard search with typed composite equalities |
 | `BodyReplay.agda` | 134 | Guard endpoint reuse and structural replay of closed branch bodies |
-| `BranchFactor.agda` | 47 | Necessary and sufficient obligations for fixed unification traces |
+| `BranchFactor.agda` | 58 | Necessary and sufficient obligations for fixed unification traces |
 | `TraceFactor.agda` | 232 | Exact instance characterization, residual uniqueness and local reconstruction |
 | `UnificationReplay.agda` | 105 | Guard generation and verification of unifier substitutions |
 | `CheckedReduction.agda` | 559 | Dependent beta and let contraction, evaluation and validation |
@@ -1457,9 +1459,12 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `IntrinsicApplication.agda` | 96 | Formation of dependent application results |
 | `IntrinsicApplicationAudit.agda` | 84 | Dependent application and cast boundaries |
 | `LocalSubstitution.agda` | 339 | Typed substitution through casts and dependent branches |
-| `LocalContraction.agda` | 60 | Open beta and zeta with local evidence |
+| `LocalContraction.agda` | 51 | Open beta and zeta with local evidence |
 | `LocalEvidence.agda` | 50 | Structural evidence synthesis and persistent typing |
-| `LocalSubstitutionAudit.agda` | 173 | Positive and negative substitution tests across all branch rules |
+| `ProofAutomation.agda` | 78 | Build typed environments and dependent fields by instance search |
+| `SubstitutionImages.agda` | 52 | Direct images, equality transport and typed substitutions |
+| `SubstitutionSearch.agda` | 41 | Check images in arbitrary target contexts |
+| `LocalSubstitutionAudit.agda` | 243 | Positive and negative substitution tests across all branch rules |
 | `StructuralSubstitution.agda` | 191 | Mutual derivation of stability for terms and arguments |
 | `IntrinsicSpineAudit.agda` | 172 | Indexed constructor, record and malformed hidden parameter |
 | `IntrinsicLetAudit.agda` | 136 | Retained and inlined aliases, incompatible same-universe replacement and open annotation |

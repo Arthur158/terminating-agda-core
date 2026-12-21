@@ -28,7 +28,27 @@ For fixed source and target traces, instantiate [BranchFactor.Compare](../src/Ag
 * `complete` proves those two obligations necessary if any typed factor satisfies that same exact equation.
 * `check` attempts reconstruction given typing of the candidate. A failed syntactic check can be inconclusive.
 
-[LocalSubstitutionAudit](../src/Agda/Core/Metatheory/LocalSubstitutionAudit.agda) keeps a free variable while the trace changes from solving to deletion. It also retains the incompatible index test. Choosing a target trace, establishing typing of the candidate and proving a target conflict remain separate tasks.
+[LocalSubstitutionAudit](../src/Agda/Core/Metatheory/LocalSubstitutionAudit.agda) keeps a free variable while the trace changes from solving to deletion. It also retains the incompatible index test. The audit checks rejection of a wrong index with a well-typed image and a correct index with an ill-typed surviving image.
+
+## Building substitution evidence
+
+For fixed traces, use `OpenCase.build auto` when the obligations reduce in Agda. For computed inputs, `OpenCase.discover` attempts both obligations in TCM and `OpenCase.synthesize` returns the square on success. A failure can reflect insufficient fuel, incomplete syntactic comparison or a limitation of the typing inspector. In particular, the inspector rejects case images. You still choose the target trace and prove any required conflict.
+
+[SubstitutionImages](../src/Agda/Core/Metatheory/SubstitutionImages.agda) packages typing and directness together as `Image`. Use `align p q i` to rewrite the term and type together. Use `extend` or `define` to add one image to an abstract environment. For a concrete environment, `realize` builds the whole substitution from `Fits`. [SubstitutionSearch](../src/Agda/Core/Metatheory/SubstitutionSearch.agda) uses the same theorem after checking each image in the target context.
+
+Open [ProofAutomation](../src/Agda/Core/Metatheory/ProofAutomation.agda) to opt into instance search. In an opaque proof unfold `SubstitutionImages.Fits` and the concrete contexts and derivations you expect to compute. For example, the audit uses these proof bodies.
+
+```agda
+open-square = OpenCase.build auto
+packed-case = given good
+lifted-case = weaken-typing (ctxWk-extend {x = "x"} CtxEmpty bool) good
+boxed = construct CtxEmpty B0.wrap TSNil (TSCons ff TSNil)
+```
+
+* `instantiate Δ σ d` solves the environment and local obligations together. Use `substitute cs d` if you already have the environment.
+* `given d` derives directness from a visible derivation. It can handle the ordinary case in the example. Unification branches still require explicit local reasoning.
+* `construct` takes the context, constructor, parameters and fields. It follows the telescope, substituting each field into the remaining types. Supply a local `Build (Image Γ u a)` for a missing leaf. The boxed example registers the nullary constructor once. Variables, the level type and level zero have built-in instances.
+* The dependent example sends A to Level and v of type A to zero. The same dependency is tested in a field telescope. A let assigning zero rejects its successor even though both have type Level.
 
 ## Interpreting functions
 
