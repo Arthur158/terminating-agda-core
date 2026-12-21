@@ -7,8 +7,10 @@ open import Agda.Core.Reduce
 open import Agda.Core.Checkers.Converter using (reduceTo)
 open import Agda.Core.TCM.Instances
 open import Agda.Core.Rules.Conversion
-open import Agda.Core.Metatheory.CoreSyntaxAlgebra using (substTerm-id)
-open import Agda.Core.Metatheory.ReductionSubst using (Equations; isStableWHNF-stuck; isStableWHNF-subst)
+import Agda.Core.Metatheory.ClosureReplay as Closure
+open import Agda.Core.Metatheory.IntrinsicApplication using (Family)
+open import Agda.Core.Metatheory.IntrinsicLets using (Stable)
+open import Agda.Core.Metatheory.ReductionSubst using (Equations; equations; isStableWHNF-stuck; isStableWHNF-subst)
 open import Agda.Core.Metatheory.StableConversion using (canonical; same-head)
 import Agda.Core.Metatheory.ResumedConversion as R
 
@@ -33,12 +35,27 @@ Continue {α} Γ u v = ∀ {@0 β} {σ : α ⇒ β} {Δ w} → Equations σ Γ �
 @0 compose : Continue Γ u v → Continue Γ v w → Continue Γ u w
 compose p q e run = p e (q e run)
 
-@0 extract : ReducesTo Γ u v → Maybe (Continue Γ u v)
-extract {Γ = Γ} {u} {v} (⟨ r ⟩ (f ⟨ p ⟩)) with R.trace f p
-... | MkState EnvNil t st , path , _ , eq =
-  Just (transport (Continue Γ u) (trans (sym (substTerm-id (singScope Γ) (unStack st t))) eq)
-    (λ e run → R.resume e path run))
-... | MkState (EnvCons _ _ _) _ _ , _ = Nothing
+@0 extract : ReducesTo Γ u v → Continue Γ u v
+extract p e = Closure.resume e p
+
+-- After substitution any finite zigzag preserves the entire set of
+-- results. A single completed run suffices for the whole chain.
+data Connected (Γ : Context α) : Term α → Term α → Set where
+  identity : Connected Γ u u
+  structural : R.Chain u v → Connected Γ u v
+  edge : ReducesTo Γ u v → Connected Γ u v
+  reverse-edge : Connected Γ u v → Connected Γ v u
+  chain : Connected Γ u v → Connected Γ v w → Connected Γ u w
+
+@0 transfer : Connected Γ u v → Continue Γ v u × Continue Γ u v
+transfer identity = (λ _ h → h) , (λ _ h → h)
+transfer (structural p) = (λ {σ = σ} _ → R.run-chain {σ = σ} p) , (λ {σ = σ} _ → R.reverse-chain {σ = σ} p)
+transfer (edge p) = (λ eq → Closure.residual eq p) , extract p
+transfer (reverse-edge p) = let f , g = transfer p in g , f
+transfer (chain p q) =
+  let f , g = transfer p
+      h , k = transfer q
+  in (λ eq x → h eq (f eq x)) , (λ eq x → g eq (k eq x))
 
 -- The resulting join is local. Its common reduct can itself be neutral.
 data Result (Γ : Context α) : Term α → Term α → Set where
@@ -66,15 +83,8 @@ module At {@0 σ : α ⇒ β} {@0 Γ Δ} (@0 eq : Equations σ Γ Δ) where
     w ⟨ q ⟩ ← reduceTo Δ (substTerm σ v)
     return (joined (w , k eq q , q))
 
-  -- For closures retaining local bindings, compare the two actual
-  -- results. No assumption about flattening machine environments.
-  @0 compare-images : (u v : Term α) → TCM (Image u v)
-  compare-images u v = do
-    x ⟨ p ⟩ ← reduceTo Δ (substTerm σ u)
-    y ⟨ q ⟩ ← reduceTo Δ (substTerm σ v)
-    case same-head x y of λ where
-      (Just (Erased refl)) → return (joined (x , p , q))
-      Nothing → tcError "No common result for substituted reduction"
+  @0 connected : ∀ {u v w} → Connected Γ u v → ReducesTo Δ (substTerm σ u) w → Image u v
+  connected p h = joined (_ , h , fst (transfer p) eq h)
 
   @0 replay : ∀ {u v} → ReducesTo Γ u v → TCM (Image u v)
   replay {u} {v} p with canonical v
@@ -84,9 +94,7 @@ module At {@0 σ : α ⇒ β} {@0 Γ Δ} (@0 eq : Equations σ Γ Δ) where
         (isStableWHNF-subst σ v h))))
   ... | Nothing with same-head u v
   ... | Just (Erased refl) = return unchanged
-  ... | Nothing with extract p
-  ...   | Just k = finish {u} {v} k
-  ...   | Nothing = compare-images u v
+  ... | Nothing = finish {u} {v} (extract p)
 
   -- The threshold for the continuation route depends only on the
   -- substituted answer. The prefix is already present in the proof.
@@ -102,12 +110,26 @@ module At {@0 σ : α ⇒ β} {@0 Γ Δ} (@0 eq : Equations σ Γ Δ) where
     success i (d , e) rewrite e = joined (w , k eq d , d) , refl
 
   @0 replay-ok : ∀ {u v w} (rs : Singleton sig) (p : ReducesTo Γ u v) →
-    (Σ[ k ∈ Continue Γ u v ] extract p ≡ Just k) →
     ReducesTo Δ (substTerm σ v) w → EventuallyOk rs (λ _ → replay p)
-  replay-ok {u} {v} rs p h q with canonical v
+  replay-ok {u} {v} rs p q with canonical v
   ... | Just k = None , λ i _ → _ , refl
   ... | Nothing with same-head u v
   ...   | Just (Erased refl) = None , λ i _ → unchanged , refl
-  ...   | Nothing with extract p
-  ...     | Just k = finish-ok {u} {v} rs k q
-  ...     | Nothing = case snd h of λ ()
+  ...   | Nothing = finish-ok {u} {v} rs (extract p) q
+
+  @0 replay-source-ok : ∀ {u v w} (rs : Singleton sig) (p : ReducesTo Γ u v) →
+    ReducesTo Δ (substTerm σ u) w → EventuallyOk rs (λ _ → replay p)
+  replay-source-ok rs p q = replay-ok rs p (Closure.residual eq p q)
+
+-- A single uniform weak-head termination witness covers the chain.
+@0 along : Connected Γ u v → R.Ready Γ u → R.Ready Γ v
+along h n e = let w , p = n e in w , fst (transfer h) (equations (snd e)) p
+
+@0 stable-cast : ∀ {α} {Γ : Context α} {s t u v a} →
+  (d : Γ ⊢ s ≅ˢ t) → C.SortsOK d → Connected Γ u v → R.Ready Γ u →
+  Stable Γ a (El s u) → Family Γ (El t v) → Stable Γ a (El t v)
+stable-cast {Γ = Γ} {u = u} {v} d ok h n p b {σ = σ} {Δ} e =
+  let w , q = n e
+      eq = equations (snd e)
+  in R.cast {σ = σ} {Γ} {Δ} {u = u} {v} eq d ok
+    (w , q , fst (transfer h) eq q) (p e) (b e)
