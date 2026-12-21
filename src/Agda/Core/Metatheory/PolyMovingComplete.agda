@@ -181,3 +181,13 @@ local-let-level {Γ = Γ} {x} {u} {a} {v = v} (_ , e) k with basic Γ (TLet x u 
 ... | Nothing rewrite e with level-check (CtxLet Γ x u a) v
 ...   | Just _ = _ , refl
 ...   | Nothing rewrite snd k = _ , refl
+
+-- The source level witness is supplied after successful inference.
+-- Even if the substituted type is outside Poly, no search budget is
+-- needed when the body has a recognized telescope.
+@0 escape-level : ∀ {Γ : Context α} {x u n} {b : Type (α ▸ x)} →
+  (ρ : TCEnv) → Poly (CtxLet Γ x u levelType) b n →
+  Hit (escape-result ρ Γ x u levelType b)
+escape-level {Γ = Γ} {u = u} {b = b} ρ p with family Γ (substTop (singScope Γ) u b)
+... | Just _ = _ , refl
+... | Nothing rewrite snd (families p) = _ , refl

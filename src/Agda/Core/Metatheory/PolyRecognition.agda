@@ -346,16 +346,74 @@ private
 import Agda.Core.Metatheory.PolyRunLet as D
 open import Agda.Core.Checkers.Converter using (synEqTerm)
 
+import Agda.Core.Metatheory.PolyEscape as E
+open import Agda.Core.Metatheory.AuditSupport using (fuel)
+
+-- This search runs in the outer context and never recurses on
+-- substituted syntax. Its fuel is independent of the worker being
+-- certified. Exhaustion here is a recognition miss.
 private
+  @0 outer-code : (Γ : Context α) (v l : Term α) → Maybe (A.Offer Γ v (sortType (STyp l)))
+  outer-code Γ TLevel _ = Just A.offer-level
+  outer-code Γ (TSort (STyp k)) _ = A.offer-set-check <$> basic Γ k
+  outer-code Γ v _ = do
+    o , p ← plain v
+    t ← S.input Γ v
+    Just (A.ordinary-input t o p)
+
+  @0 outer-result : (ρ : TCEnv) (Γ : Context α) (a : Type α) → Maybe (Results Γ a)
+  outer-result ρ Γ (El (STyp l) v) = do
+    h ← basic Γ l
+    k ← outer-code Γ v l
+    p ← E.recheck ρ h k
+    Just (0 , p)
+  outer-result _ _ _ = Nothing
+
+open import Agda.Core.Metatheory.SimpleWeakening using (Mobile)
+
+@0 Closing : (Γ : Context α) (u : Term α) → Type α → Type α → Set
+Closing Γ u a b = Σ[ n ∈ Nat ] (Mobile Γ u a → R.Stable Γ b n)
+
+private
+  @0 from-source : (Γ : Context α) (x : Name) (u : Term α) (a : Type α)
+    (b : Type (α ▸ x)) → Maybe (Closing Γ u a (substTop (singScope Γ) u b))
+  from-source Γ x u (El (STyp TLZero) TLevel) b = do
+    n , p ← family (CtxLet Γ x u levelType) b
+    Just (n , λ m → R.close-let (Images.level m) p)
+  from-source _ _ _ _ _ = Nothing
+
+-- Count fresh arrows first, then try the source telescope before
+-- falling back to a check that proves formation only.
+@0 escape-result : (ρ : TCEnv) (Γ : Context α) (x : Name) (u : Term α)
+  (a : Type α) (b : Type (α ▸ x)) → Maybe (Closing Γ u a (substTop (singScope Γ) u b))
+escape-result ρ Γ x u a b with family Γ (substTop (singScope Γ) u b)
+... | Just (n , p) = Just (n , λ _ → R.start-stable p)
+... | Nothing = prefer (from-source Γ x u a b) (do
+  n , p ← outer-result ρ Γ (substTop (singScope Γ) u b)
+  Just (n , λ _ → p))
+
+@0 search-env : TCEnv
+search-env = MkTCEnv (sing sig) (fuel 48)
+
+-- Under a let the type of the new variable can be outside Poly.
+-- Keep the source evidence as a parameter until the binding succeeds.
+@0 Using : Set → Context α → Term α → Set
+Using P Γ v = Σ[ a ∈ Type _ ] Σ[ n ∈ Nat ] (P → M.Run Γ v a n)
+
+private
+  @0 lift-route : ∀ {P : Set} → Maybe (Route Γ v) → Maybe (Using P Γ v)
+  lift-route Nothing = Nothing
+  lift-route (Just (a , i , h)) = Just (a , i , λ _ → h)
+
   @0 delayed : (Γ : Context α) (x : Name) (u : Term α) (v : Term (α ▸ x)) →
-    Route Γ u → ((a : Type α) → Maybe (Route (CtxLet Γ x u a) v)) →
+    Route Γ u → ((a : Type α) (i : Nat) → Maybe (Using (R.Stable Γ a i) (CtxLet Γ x u a) v)) →
     Maybe (Route Γ (TLet x u v))
   delayed Γ x u v (a , i , h) body with synEqTerm v (TVar (⟨ x ⟩ inHere))
   ... | Just (Erased refl) = Just (a , i , D.rebound h)
   ... | Nothing = do
-    b , _ , g ← body a
-    n , p ← family Γ (substTop (singScope Γ) u b)
-    Just (_ , n , D.let-run h (λ _ → g) (λ _ _ → R.start-stable p))
+    b , _ , g ← body a i
+    n , p ← escape-result search-env Γ x u a b
+    Just (_ , n , D.let-run h g (λ m _ → p m))
 
   @0 via-run : (Γ : Context α) (v : Term α) (a : Type α) →
     Maybe (Route Γ v) → Maybe (M.Supply Γ v a)
@@ -363,11 +421,6 @@ private
     o , p ← plain v
     _ , _ , h ← r
     Just (D.run-supply o p h)
-
--- Under a let the type of the new variable can be outside Poly.
--- Keep the source evidence as a parameter until the binding succeeds.
-@0 Using : Set → Context α → Term α → Set
-Using P Γ v = Σ[ a ∈ Type _ ] Σ[ n ∈ Nat ] (P → M.Run Γ v a n)
 
 private
   @0 local-apply : ∀ {P : Set} (v : Term α) → Using P Γ u →
@@ -395,7 +448,9 @@ private
 -- Infer the binding before choosing the context for the body.
 route Γ (TLet x u v) = prefer (from-binding Γ (TLet x u v)) (do
   f ← route Γ u
-  delayed Γ x u v f (λ a → route (CtxLet Γ x u a) v))
+  delayed Γ x u v f (λ a i →
+    let Δ = CtxLet Γ x u a
+    in prefer (lift-route (route Δ v)) (local-run Δ (⟨ x ⟩ inHere) (D.top Γ x u a i) v)))
 route Γ (TApp u v) = prefer (continue-run v (route Γ u) (supply Γ v))
   (from-binding Γ (TApp u v))
 route Γ (TLSuc l) = do

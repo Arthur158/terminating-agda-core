@@ -124,10 +124,12 @@ opaque
   @0 no-fuel : fails (infer (MkTCEnv (sing sig) None) CtxEmpty outer)
   no-fuel = tt
 
-  -- A level check can use the worker's conversion while escaping
-  -- inference still needs formation outside the let.
+  -- Infer the exact stored sort after the local function leaves scope.
   @0 local-infer-ok : ok (runTCM (inferType CtxEmpty local-call) budget)
   local-infer-ok = tt
 
-  @0 local-infer-limit : infer budget CtxEmpty local-call ≡ Nothing
-  local-infer-limit = refl
+  @0 local-inferred : Inferred budget CtxEmpty local-call
+  local-inferred = obtain (infer budget CtxEmpty local-call) tt
+
+  @0 local-stored : fst (fst local-inferred) ≡ El (STyp k) TLevel
+  local-stored = refl
