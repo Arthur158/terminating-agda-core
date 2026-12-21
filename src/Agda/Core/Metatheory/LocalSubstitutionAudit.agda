@@ -16,6 +16,11 @@ open import Agda.Core.Metatheory.CoreSubjectReduction using
 open import Agda.Core.Metatheory.IntrinsicLets using (alias-conversion)
 open import Agda.Core.Metatheory.LocalSubstitution
 import Agda.Core.Metatheory.LocalContraction as L
+import Agda.Core.Metatheory.BranchFactor as BF
+import Agda.Core.Metatheory.TraceFactor as TF
+import Agda.Core.Metatheory.UnificationReplay as UR
+import Agda.Core.Metatheory.BinderTransport as BT
+import Agda.Core.Metatheory.BranchAudit as B0
 
 open import Agda.Core.Metatheory.LocalEvidence
 import Agda.Core.Metatheory.PersistentTyping as P
@@ -138,3 +143,31 @@ opaque
 
   @0 nested-valid : P.Valid (CtxExtend CtxEmpty "x" bool) (P.has nested arrow)
   nested-valid = persistent nested-typing (λ _ → auto)
+
+-- Unlike the closed audit, y survives the solution x = no. The
+-- factor is computed from the traces, including its action on y.
+opaque
+  unfolding ScopeThings RScope SC.Scoped.ScopeCheckThings sig B no ff bool
+    B0.right-solution B0.two-fields B0.right-eq telescopeDrop shrinkFromCut
+    shrinkContext idShrinkSubst UR.shrink TF.Open.Solved
+
+  @0 ambient : Context (mempty ▸ "y")
+  ambient = CtxExtend CtxEmpty "y" bool
+
+  @0 fixed : TelescopicEq (mempty ▸ "y") ("i" ◂ mempty)
+  fixed = TelEq (TSCons ff TSNil) (TSCons ff TSNil) (ExtendTel QOmega "i" bool EmptyTel)
+
+  @0 deletion : UnificationSteps ambient fixed ambient (TelEq TSNil TSNil EmptyTel)
+  deletion = UStepsCons (UDeletion CRefl) UStepsNil
+
+  @0 mapping : (mempty ▸ "y" ▸ "x") ⇒ (mempty ▸ "y")
+  mapping = (SNil ▹ "y" ↦ TVar (⟨ "y" ⟩ inHere)) ▹ "x" ↦ ff
+
+  module @0 OpenCase = BF.Compare B0.right-solution mapping deletion
+
+  @0 open-square : Square mapping (unifStepsSubst (singScope B0.two-fields) B0.right-solution)
+    ambient ambient fixed
+  open-square = OpenCase.build ((refl , tt) , BT.identity ambient)
+
+  @0 retains-variable : OpenCase.candidate ≡ idSubst (singScope ambient)
+  retains-variable = refl

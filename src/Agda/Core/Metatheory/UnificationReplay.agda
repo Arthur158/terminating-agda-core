@@ -18,7 +18,7 @@ module Agda.Core.Metatheory.UnificationReplay
   {{@0 globals : Globals}} {{@0 sig : Signature}} where
 
 private variable
-  @0 α β : Scope Name
+  @0 α β ω : Scope Name
   @0 r s : RScope Name
 
 opaque
@@ -30,12 +30,12 @@ opaque
   guards a (TelEq (TSCons u us) (TSCons v vs) tel@(ExtendTel _ _ t _)) =
     GC.require t u v (guards a (TelEq us vs (telescopeDrop a tel u)))
 
-  @0 shrink : ShrinkSubst α β → α ⇒ mempty → β ⇒ mempty
+  @0 shrink : ShrinkSubst α β → α ⇒ ω → β ⇒ ω
   shrink RNil SNil = SNil
   shrink (RKeep h) (SCons θ u) = SCons (shrink h θ) u
   shrink (RCons _ h) (SCons θ _) = shrink h θ
 
-  @0 swap : SwapPos α β → α ⇒ mempty → β ⇒ mempty
+  @0 swap : SwapPos α β → α ⇒ ω → β ⇒ ω
   swap SPTop (SCons (SCons θ u) v) = SCons (SCons θ v) u
   swap (SPBind p) (SCons θ u) = SCons (swap p θ) u
 
@@ -47,7 +47,7 @@ opaque
 
 @0 residual : ∀ {Γ : Context α} {Δ : Context β}
   {eq : TelescopicEq α r} {eq' : TelescopicEq β s}
-  → UnificationSteps Γ eq Δ eq' → α ⇒ mempty → β ⇒ mempty
+  → UnificationSteps Γ eq Δ eq' → α ⇒ ω → β ⇒ ω
 residual UStepsNil θ = θ
 residual (UStepsCons (UDeletion _) k) θ = residual k θ
 residual (UStepsCons (URedL _) k) θ = residual k θ
