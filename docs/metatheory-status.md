@@ -639,6 +639,14 @@ For a case, replay recovers the datatype, parameters and indices from the rebuil
 
 This is a partial procedure producing evidence on success. The converter can still be needed for motive and argument comparisons and to expose a computed head. General symmetry and algorithmic completeness remain open.
 
+### A fuel-independent guarantee for reverse conversion
+
+[ReplaySuccess.backward-ok](../src/Agda/Core/Metatheory/ReplaySuccess.agda) proves that for a forward derivation `p : Γ ⊢ A ≅ᵀ B` satisfying `Guaranteed p`, every checker environment ρ admits a derivation `q : Γ ⊢ B ≅ᵀ A` with `runTCM (backward p) ρ ≡ Right q`. The hypothesis is structural. It contains no successful solver calls, fuel choices or reverse derivations.
+
+The proof follows nested products through the same change of binder as the algorithm. It permits recorded reductions on either side, reflexivity, Level, sort arithmetic without neutral inequality leaves, and variable or definition heads with arbitrarily many applications. Each target prefix must have an exposed product type. The proof predicts the dependent result by substituting the new left argument and checks the next prefix against this result. Arguments can themselves contain such spines. Proof irrelevance requires a proposition in the target.
+
+[NeutralReplayAudit.all-budgets](../src/Agda/Core/Metatheory/NeutralReplayAudit.agda) instantiates the theorem with different binder names and distinct level arguments. Computed products, projections and cases can succeed operationally but are outside this sufficient condition. Deriving suitable compatibility from well-typedness remains open.
+
 ### Operational conversion under substitution
 
 [EquationConversion](../src/Agda/Core/Metatheory/EquationConversion.agda) transports supported level, sort, type, type head, term and spine comparisons. The substitution must respect local definitions by inlining them or retaining their equations. This requirement survives lifting under an ordinary binder. The conversion proof alone needs no image typing. For general equation-preserving substitutions, each reduction must reach a substitution-stable weak head. With free-variable preservation the head restriction drops. Neutral comparison rules still require identical endpoints in both versions. This proves transport of derivations. Whether the conversion algorithm rediscovers them remains open.
@@ -1514,8 +1522,9 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `NeutralImages.agda` | 122 | Completed reductions under substitutions preserving free variables and local equations |
 | `NeutralImagesAudit.agda` | 58 | Pending application, negative lambda image and dependent universe replay |
 | `CaseReplayAudit.agda` | 123 | Indexed case reversal under changed binders, field reductions and rejected scrutinees |
-| `NeutralReplayAudit.agda` | 75 | Reversed dependent index, changed function and rejected non-function |
-| `ReverseDomain.agda` | 353 | Reverse domain comparisons by replay or a checked fallback |
+| `NeutralReplayAudit.agda` | 102 | Reversed dependent index, changed function and rejected non-function |
+| `ReplaySuccess.agda` | 219 | Structural sufficient conditions for reverse conversion at every fuel budget |
+| `ReverseDomain.agda` | 361 | Reverse domain comparisons by replay or a checked fallback |
 | `CastBeta.agda` | 107 | Open beta contraction through function casts |
 | `CastBetaAudit.agda` | 202 | Polymorphic identity under casts and a nested function domain |
 | `TypedCastHeads.agda` | 65 | Head transport and dependent function inversion through typed casts |

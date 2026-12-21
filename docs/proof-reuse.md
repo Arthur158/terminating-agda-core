@@ -32,7 +32,13 @@ For comparisons under these substitutions, `ReverseDomain.Rename.Check` inspects
 
 Use `ReverseDomain.backward` for type comparisons. If a later proof needs the inferred result, call `Target.rebuild` with the equation and free-variable witnesses before wrapping the result in `CTNeu`. The first component of the result contains the new type. See [NeutralReplayAudit](../src/Agda/Core/Metatheory/NeutralReplayAudit.agda) for a test that would catch accidental reuse of the old index.
 
-`Target.argument` reuses reflexivity, completed reductions, supported level comparisons at Level and recursively reconstructed neutrals. For type-sensitive rules such as proof irrelevance it requests conversion at the actual target domain. An exposed product or record costs no fresh reduction fuel.
+`Target.argument` reuses reflexivity, completed reductions, supported level comparisons at Level and recursively reconstructed neutrals. Proof irrelevance can be reused directly at a target Prop or Propω sort. Other unsupported argument comparisons request conversion at the actual target domain. An exposed product or record costs no fresh reduction fuel.
+
+## Guaranteeing reverse conversion for every budget
+
+Use [ReplaySuccess.backward-ok](../src/Agda/Core/Metatheory/ReplaySuccess.agda) with a single `Guaranteed p` witness and any checker environment. For a proof under substitution, use `succeeds` with equations and free-variable preservation. For a neutral result whose exact type matters, use `At.Run.success`. Its `Fits` premise records the target product at each application and its `Accepts` premise checks the argument at that domain.
+
+The [all-budgets example](../src/Agda/Core/Metatheory/NeutralReplayAudit.agda) unfolds `N.lift` to compute the destination lookup. The certificate is sufficient. Failure to build it gives no evidence that reverse conversion fails.
 
 ## Reusing comparisons across telescopes
 
