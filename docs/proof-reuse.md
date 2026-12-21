@@ -42,6 +42,12 @@ For an existing forward comparison `p` and a typing derivation `d` of its right 
 
 The [all-budgets example](../src/Agda/Core/Metatheory/NeutralReplayAudit.agda) uses the results of `convertType` and `checkType` directly. The certificate is sufficient. Failure to build it gives no evidence that reverse conversion fails.
 
+## Finding a sufficient replay budget
+
+When the checker reduced an application prefix to expose a function, use [TypedReplay.plan](../src/Agda/Core/Metatheory/TypedReplay.agda) on the comparison and right typing derivation. Prove `Found (plan p d)` once. Then `replay-above p d` takes that evidence, the environment and a proof that its fuel covers `threshold d`. For a known budget use `TypedReplay.Budget.prepare` directly. The zero-bound specialization remains available as `prepare`.
+
+An unsuccessful plan is inconclusive. The underlying solver may still succeed via another route. The budget counts abstract reduction observations and does not measure Agda type-checking time.
+
 ## Reusing comparisons across telescopes
 
 Use `ReverseDomain.Target.telescope` to lift equations and free-variable preservation through two telescopes sharing a field scope. Field types can change with the parameters. This lemma gives no typing judgment for the resulting substitution.
