@@ -12,6 +12,7 @@
 --           completely discharging `CoreSRHyp.evalC-SR` as a proved theorem!
 --
 --   ZERO postulates, ZERO `trustMe`, ZERO `{-# TERMINATING #-}`.
+import Agda.Core.Metatheory.ConversionHeads as H
 open import Agda.Core.Prelude
 open import Agda.Core.Name
 open import Agda.Core.Syntax
@@ -768,36 +769,10 @@ lookupBranch-TyBranches c (TyBsCons {b = BAbsurd (sing c') _} _ tbs) eq with dec
          {- Part 4: CONSTRUCTED Closed Subject Reduction (`EvalC-SR`) & `mkCoreSRHyp`! -}
 ---------------------------------------------------------------------------------------------------
 
--- | Closed `SpineHeadSafe` is AUTOMATIC for ALL closed typing derivations given `ConvInvHyp`!
+-- Compatibility with clients that still supply the inversion record.
 @0 closed-SpineHeadSafe : (CI : ConvInvHyp) {u : Term mempty} {a : Type mempty}
                         → (tu : CtxEmpty ⊢ u ∶ a) → SpineHeadSafe tu
-closed-SpineHeadSafe CI (TyConv t CTypeRefl)    = closed-SpineHeadSafe CI t
-closed-SpineHeadSafe CI (TyConv t (CType _ ct)) = closed-SpineHeadSafe CI t , ci-convHeadSafe CI ct
-closed-SpineHeadSafe _  TyTVar                  = tt
-closed-SpineHeadSafe _  TyDef                   = tt
-closed-SpineHeadSafe _  (TyData _ _)            = tt
-closed-SpineHeadSafe _  (TyRec _)               = tt
-closed-SpineHeadSafe _  (TyDataCon _)           = tt
-closed-SpineHeadSafe _  (TyRecCon _)            = tt
-closed-SpineHeadSafe _  (TyLam _)               = tt
-closed-SpineHeadSafe _  (TyApp _ _)             = tt
-closed-SpineHeadSafe _  (TyCase _ _ _ _)        = tt
-closed-SpineHeadSafe _  (TyProj _ _ _)          = tt
-closed-SpineHeadSafe _  (TyPi _ _ _ _)              = tt
-closed-SpineHeadSafe _  (TyType _)              = tt
-closed-SpineHeadSafe _  (TyProp _)              = tt
-closed-SpineHeadSafe _  (TySSet _)              = tt
-closed-SpineHeadSafe _  TyInf                   = tt
-closed-SpineHeadSafe _  TyPropInf               = tt
-closed-SpineHeadSafe _  TySSetInf               = tt
-closed-SpineHeadSafe _  TyLevel                 = tt
-closed-SpineHeadSafe _  TyLZero                 = tt
-closed-SpineHeadSafe _  (TyLSuc _)              = tt
-closed-SpineHeadSafe _  (TyLMax _ _)            = tt
-closed-SpineHeadSafe _  (TyPrimTy _)            = tt
-closed-SpineHeadSafe _  (TyLit _)               = tt
-closed-SpineHeadSafe _  (TyLet _ _)             = tt
-closed-SpineHeadSafe _  (TyAnn _ _ _)               = tt
+closed-SpineHeadSafe _ = H.spine
 
 opaque
   unfolding ScopeThings RScope subToSubst _≈S_
@@ -1892,5 +1867,5 @@ mkCoreSRHyp wfDefs M = record
   { convType-subst = cs-convType-subst (convSubst M)
   ; evalC-SR       = λ ev tu _ →
       let tv = EvalC-SR wfDefs M ev tu
-      in tv , closed-SpineHeadSafe (convInv M) tv
+      in tv , H.spine tv
   }

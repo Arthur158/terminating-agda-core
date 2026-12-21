@@ -19,6 +19,7 @@
 --        & `TErases-preserves-nullary` across ALL 4 erasure mechanisms (including `Prop`!).
 --
 --   ZERO postulates, ZERO `trustMe`, ZERO `{-# TERMINATING #-}`.
+import Agda.Core.Metatheory.ConversionHeads as H
 open import Agda.Core.Prelude
 open import Agda.Core.Name
 open import Agda.Core.Syntax
@@ -1342,14 +1343,14 @@ opaque
                 ∧ CtxEmpty ⊢ El (piSort (typeSort dom) (typeSort cod)) (TPi q y dom cod) ≅ᵀ a))
   inv-TErases-TLam _ (TEBoxProp _ hp) = Left (refl , hp)
   inv-TErases-TLam CI (TEBoxType tu rta) =
-    let (q , hPi) = Canonical-TLam tu (closed-SpineHeadSafe CI tu)
+    let (q , hPi) = Canonical-TLam tu (H.spine tu)
     in ⊥-elim (pi-neq-sort hPi (_ , rta))
     where
       @0 pi-neq-sort : ∀ {t q'} → ReducesToHead CtxEmpty t (HKPi q') → ReducesToHead CtxEmpty t HKSort → ⊥
       pi-neq-sort h1 h2 with ReducesToHead-unique {H₁ = HKPi _} {H₂ = HKSort} h1 h2
       ... | ()
   inv-TErases-TLam CI (TEBoxLevel tu rta) =
-    let (q , hPi) = Canonical-TLam tu (closed-SpineHeadSafe CI tu)
+    let (q , hPi) = Canonical-TLam tu (H.spine tu)
     in ⊥-elim (pi-neq-lvl hPi rta)
     where
       @0 pi-neq-lvl : ∀ {t q'} → ReducesToHead CtxEmpty t (HKPi q') → ReducesToHead CtxEmpty t HKLevel → ⊥
@@ -1372,13 +1373,13 @@ opaque
                 ∧ CtxEmpty ⊢ recordConstructorType (sigRecs sig rn) pars ≅ᵀ a))
   inv-TErases-TRecCon _ (TEBoxProp _ hp) = Left (refl , hp)
   inv-TErases-TRecCon CI (TEBoxType tu rta) =
-    ⊥-elim (rec-neq-sort (Canonical-TRecCon tu (closed-SpineHeadSafe CI tu)) (_ , rta))
+    ⊥-elim (rec-neq-sort (Canonical-TRecCon tu (H.spine tu)) (_ , rta))
     where
       @0 rec-neq-sort : ∀ {t rn'} → ReducesToHead CtxEmpty t (HKRec rn') → ReducesToHead CtxEmpty t HKSort → ⊥
       rec-neq-sort h1 h2 with ReducesToHead-unique {H₁ = HKRec _} {H₂ = HKSort} h1 h2
       ... | ()
   inv-TErases-TRecCon CI (TEBoxLevel tu rta) =
-    ⊥-elim (rec-neq-lvl (Canonical-TRecCon tu (closed-SpineHeadSafe CI tu)) rta)
+    ⊥-elim (rec-neq-lvl (Canonical-TRecCon tu (H.spine tu)) rta)
     where
       @0 rec-neq-lvl : ∀ {t rn'} → ReducesToHead CtxEmpty t (HKRec rn') → ReducesToHead CtxEmpty t HKLevel → ⊥
       rec-neq-lvl h1 h2 with ReducesToHead-unique {H₁ = HKRec _} {H₂ = HKLevel} h1 h2
@@ -1401,13 +1402,13 @@ opaque
                 ∧ CtxEmpty ⊢ dataConstructorType (sigData sig d) (sigCons sig d c) pars args ≅ᵀ a))
   inv-TErases-TDataCon _ (TEBoxProp _ hp) = Left (refl , hp)
   inv-TErases-TDataCon CI (TEBoxType tu rta) =
-    ⊥-elim (data-neq-sort (Canonical-TDataCon tu (closed-SpineHeadSafe CI tu)) (_ , rta))
+    ⊥-elim (data-neq-sort (Canonical-TDataCon tu (H.spine tu)) (_ , rta))
     where
       @0 data-neq-sort : ∀ {t d'} → ReducesToHead CtxEmpty t (HKData d') → ReducesToHead CtxEmpty t HKSort → ⊥
       data-neq-sort h1 h2 with ReducesToHead-unique {H₁ = HKData _} {H₂ = HKSort} h1 h2
       ... | ()
   inv-TErases-TDataCon CI (TEBoxLevel tu rta) =
-    ⊥-elim (data-neq-lvl (Canonical-TDataCon tu (closed-SpineHeadSafe CI tu)) rta)
+    ⊥-elim (data-neq-lvl (Canonical-TDataCon tu (H.spine tu)) rta)
     where
       @0 data-neq-lvl : ∀ {t d'} → ReducesToHead CtxEmpty t (HKData d') → ReducesToHead CtxEmpty t HKLevel → ⊥
       data-neq-lvl h1 h2 with ReducesToHead-unique {H₁ = HKData _} {H₂ = HKLevel} h1 h2
@@ -1424,13 +1425,13 @@ opaque
     → TErases CtxEmpty QEEmpty (TLit lit) a e → e ≡ ELit lit
   inv-TErases-TLit _ (TEBoxProp tu hp) = ⊥-elim (TyLit-not-prop tu hp)
   inv-TErases-TLit CI (TEBoxType tu rta) =
-    ⊥-elim (lit-neq-sort (Canonical-TLit tu (closed-SpineHeadSafe CI tu)) (_ , rta))
+    ⊥-elim (lit-neq-sort (Canonical-TLit tu (H.spine tu)) (_ , rta))
     where
       @0 lit-neq-sort : ∀ {t pt} → ReducesToHead CtxEmpty t (HKPrimTy pt) → ReducesToHead CtxEmpty t HKSort → ⊥
       lit-neq-sort h1 h2 with ReducesToHead-unique {H₁ = HKPrimTy _} {H₂ = HKSort} h1 h2
       ... | ()
   inv-TErases-TLit CI (TEBoxLevel tu rta) =
-    ⊥-elim (lit-neq-lvl (Canonical-TLit tu (closed-SpineHeadSafe CI tu)) rta)
+    ⊥-elim (lit-neq-lvl (Canonical-TLit tu (H.spine tu)) rta)
     where
       @0 lit-neq-lvl : ∀ {t pt} → ReducesToHead CtxEmpty t (HKPrimTy pt) → ReducesToHead CtxEmpty t HKLevel → ⊥
       lit-neq-lvl h1 h2 with ReducesToHead-unique {H₁ = HKPrimTy _} {H₂ = HKLevel} h1 h2

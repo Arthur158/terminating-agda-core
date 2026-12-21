@@ -1,4 +1,5 @@
 {-# OPTIONS --erasure #-}
+import Agda.Core.Metatheory.ConversionHeads as H
 open import Agda.Core.Prelude
 open import Agda.Core.Name
 open import Agda.Core.Syntax
@@ -158,34 +159,6 @@ derive-args n (TyCons t ts) (p , q) = derive n t p , derive-args n ts q
   (n : Nat) (ds : Γ ⊢ˢ us ∶ tel) → Arguments n ds → Ready Γ us tel
 prepare n ds h = ds , derive-args n ds h
 
--- Supply canonical-form lemmas directly from the structural certificate.
+-- Compatibility with structural clients. Head preservation needs no fuel.
 @0 spine-safe : (n : Nat) (d : Γ ⊢ u ∶ a) → Supports n d → SpineHeadSafe d
-spine-safe zero _ ()
-spine-safe (suc n) (TyConv d CTypeRefl) h = spine-safe n d h
-spine-safe (suc n) (TyConv d (CType _ ct)) (h , (_ , k) , _) =
-  spine-safe n d h , C.head-safe ct k
-spine-safe (suc _) TyTVar _ = tt
-spine-safe (suc _) TyDef _ = tt
-spine-safe (suc _) (TyData _ _) _ = tt
-spine-safe (suc _) (TyRec _) _ = tt
-spine-safe (suc _) (TyDataCon _) _ = tt
-spine-safe (suc _) (TyRecCon _) _ = tt
-spine-safe (suc _) (TyLam _) _ = tt
-spine-safe (suc _) (TyApp _ _) _ = tt
-spine-safe (suc _) (TyCase _ _ _ _) _ = tt
-spine-safe (suc _) (TyProj _ _ _) _ = tt
-spine-safe (suc _) (TyPi _ _ _ _) _ = tt
-spine-safe (suc _) (TyType _) _ = tt
-spine-safe (suc _) (TyProp _) _ = tt
-spine-safe (suc _) (TySSet _) _ = tt
-spine-safe (suc _) TyInf _ = tt
-spine-safe (suc _) TyPropInf _ = tt
-spine-safe (suc _) TySSetInf _ = tt
-spine-safe (suc _) TyLevel _ = tt
-spine-safe (suc _) TyLZero _ = tt
-spine-safe (suc _) (TyLSuc _) _ = tt
-spine-safe (suc _) (TyLMax _ _) _ = tt
-spine-safe (suc _) (TyPrimTy _) _ = tt
-spine-safe (suc _) (TyLit _) _ = tt
-spine-safe (suc _) (TyLet _ _) _ = tt
-spine-safe (suc _) (TyAnn _ _ _) _ = tt
+spine-safe _ d _ = H.spine d

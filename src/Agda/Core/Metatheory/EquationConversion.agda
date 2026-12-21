@@ -1,4 +1,5 @@
 {-# OPTIONS --erasure #-}
+import Agda.Core.Metatheory.ConversionHeads as H
 open import Agda.Core.Prelude
 open import Agda.Core.Name
 open import Agda.Core.Syntax
@@ -6,14 +7,12 @@ open import Agda.Core.Reduce
 open import Agda.Core.Rules.Conversion
 open import Agda.Core.Metatheory.CoreSyntaxAlgebra
 open import Agda.Core.Metatheory.CoreSubjectReduction
-  using (TypeHead; ConvHeadSafe; ReducesToHead; ReducesToHead-unique; ReducesTo-idem; eqPrimType-sound;
-    HKLevel; HKSort; HKPi; HKData; HKRec; HKPrimTy; ReducesTo-refl-Sort; ReducesTo-refl-Level;
-    ReducesTo-refl-PrimTy; ReducesTo-refl-Pi; ReducesTo-refl-Data; ReducesTo-refl-Rec)
+  using (ConvHeadSafe)
 open import Agda.Core.Metatheory.CoreSubjectReduction
   using (ctxWk-drop-extend; inBindCase-there; substTerm-weaken-lift; substSort-preserves-prop;
     subst-instDataParTel; subst-instDataIxTel; subst-instRecParTel; subst-instConIndTel;
     subst-instRecConArgTel; substTel-substTop; subst-etaProjTermS)
-open import Agda.Core.Metatheory.CoreTypingMetatheory using (wkLet; ReducesTo-det)
+open import Agda.Core.Metatheory.CoreTypingMetatheory using (wkLet)
 open import Agda.Core.Metatheory.ReductionSubst
   using (Equations; equations; Law; IsStableWHNF; ReducesTo-law)
 open import Agda.Core.Metatheory.DeclarativeConversionMetatheory using (renameTop-substitution)
@@ -212,39 +211,6 @@ spines {σ = σ} {Γ} {Δ} {TSCons u us} {TSCons v vs} {ExtendTel _ x a tel} e (
   CSCons (terms e p h) (transport (λ t → Δ ⊢ˢ substTermS σ us ⇔ substTermS σ vs ∶ t)
     (substTel-substTop {x = x} σ (singScope Γ) (singScope Δ) u tel) (spines e ps k))
 
--- The same evidence gives the head invariant needed for inversion.
--- This works in open contexts, without any neutral preservation axiom.
-private
-  @0 forward : (h : TypeHead) → ReducesTo Γ u v → ReducesToHead Γ u h → ReducesToHead Γ v h
-  forward HKSort r (s , p) rewrite ReducesTo-det r p = s , ReducesTo-refl-Sort
-  forward HKLevel r p rewrite ReducesTo-det r p = ReducesTo-refl-Level
-  forward (HKPrimTy pt) r p rewrite ReducesTo-det r p = ReducesTo-refl-PrimTy
-  forward (HKPi q) r (⟨ x ⟩ (a , b , p)) rewrite ReducesTo-det r p = ⟨ x ⟩ (a , b , ReducesTo-refl-Pi)
-  forward (HKData d) r (ps , is , p) rewrite ReducesTo-det r p = ps , is , ReducesTo-refl-Data
-  forward (HKRec rn) r (ps , p) rewrite ReducesTo-det r p = ps , ReducesTo-refl-Rec
-
-  @0 backward : (h : TypeHead) → ReducesTo Γ u v → ReducesToHead Γ v h → ReducesToHead Γ u h
-  backward HKSort r (s , p) = s , transport (ReducesTo _ _) (ReducesTo-idem r p) r
-  backward HKLevel r p = transport (ReducesTo _ _) (ReducesTo-idem r p) r
-  backward (HKPrimTy pt) r p = transport (ReducesTo _ _) (ReducesTo-idem r p) r
-  backward (HKPi q) r (⟨ x ⟩ (a , b , p)) = ⟨ x ⟩ (a , b , transport (ReducesTo _ _) (ReducesTo-idem r p) r)
-  backward (HKData d) r (ps , is , p) = ps , is , transport (ReducesTo _ _) (ReducesTo-idem r p) r
-  backward (HKRec rn) r (ps , p) = ps , transport (ReducesTo _ _) (ReducesTo-idem r p) r
-
-  @0 both : (k : TypeHead) → ReducesToHead Γ u k → ReducesToHead Γ v k →
-    (h : TypeHead) → ReducesToHead Γ u h → ReducesToHead Γ v h
-  both k p q h r = transport (ReducesToHead _ _) (ReducesToHead-unique {H₁ = k} {H₂ = h} p r) q
-
+-- Keep the certificate interface for existing substitution clients.
 @0 head-safe : (d : Γ ⊢ u ≅ᵀᵐ v) → HeadsOK d → ConvHeadSafe d
-head-safe CTRefl _ _ p = p
-head-safe (CTRedL r d) (_ , q) h p = head-safe d q h (forward h r p)
-head-safe (CTRedR r d) (_ , q) h p = backward h r (head-safe d q h p)
-head-safe (CTNeu _) refl _ p = p
-head-safe (CTSort _) _ = both HKSort (_ , ReducesTo-refl-Sort) (_ , ReducesTo-refl-Sort)
-head-safe CTLevel _ = both HKLevel ReducesTo-refl-Level ReducesTo-refl-Level
-head-safe (CTPrimTy p q eq) _ with eqPrimType-sound {p1 = p} {p2 = q} eq
-... | refl = both (HKPrimTy p) ReducesTo-refl-PrimTy ReducesTo-refl-PrimTy
-head-safe (CTPi {q = q} _ _) _ = both (HKPi q)
-  (⟨ _ ⟩ (_ , _ , ReducesTo-refl-Pi)) (⟨ _ ⟩ (_ , _ , ReducesTo-refl-Pi))
-head-safe (CTData d _ _) _ = both (HKData d) (_ , _ , ReducesTo-refl-Data) (_ , _ , ReducesTo-refl-Data)
-head-safe (CTRec rn _) _ = both (HKRec rn) (_ , ReducesTo-refl-Rec) (_ , ReducesTo-refl-Rec)
+head-safe d _ = H.preserve d

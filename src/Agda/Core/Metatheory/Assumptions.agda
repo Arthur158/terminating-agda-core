@@ -19,6 +19,7 @@
 --        because `Rules/Typing.agda`'s `TyLam` rule allows any quantity annotation `q`
 --        independently of body usage — motivating the type-indexed production erasure
 --        framework in `TypedErasure.agda` (Iteration 22).
+import Agda.Core.Metatheory.ConversionHeads as H
 open import Agda.Core.Prelude
 open import Agda.Core.Name
 open import Agda.Core.Syntax
@@ -33,8 +34,6 @@ open import Agda.Core.Metatheory.CoreTypingMetatheory using (CtxWk)
 open import Agda.Core.Metatheory.CoreSubjectReduction
   using ( ConvTypeTerm-TPrimTy-eq; TypeHead; HKSort; HKLevel; HKPrimTy; HKPi; HKData; HKRec
         ; ReducesToHead; ReducesTo-refl-Pi; ConvHeadSafe; SpineHeadSafe
-        ; ConvTypeTerm-whnf-Sort; ConvTypeTerm-whnf-Level; ConvTypeTerm-whnf-PrimTy
-        ; ConvTypeTerm-whnf-Pi; ConvTypeTerm-whnf-Data; ConvTypeTerm-whnf-Rec
         ; CtxSubst; substLet; ctxWk-refl; CoreSRHyp; ClosedHasPiQ0; typeLevelQ0Spec )
 
 module Agda.Core.Metatheory.Assumptions
@@ -245,32 +244,14 @@ ClosedTrans : Set
 ClosedTrans = ∀ {a b c : Type mempty}
             → CtxEmpty ⊢ a ≅ᵀ b → CtxEmpty ⊢ b ≅ᵀ c → CtxEmpty ⊢ a ≅ᵀ c
 
-private
-  @0 unpack : ∀ {s t : Sort mempty} {u v : Term mempty}
-            → CtxEmpty ⊢ El s u ≅ᵀ El t v → CtxEmpty ⊢ u ≅ᵀᵐ v
-  unpack CTypeRefl = CTRefl
-  unpack (CType _ ct) = ct
-
-  @0 expose : ClosedTrans → ∀ {u v w : Term mempty}
-            → ReducesTo CtxEmpty u w → CtxEmpty ⊢ u ≅ᵀᵐ v → CtxEmpty ⊢ w ≅ᵀᵐ v
-  expose tr {u} {v} {w} red ct =
-    unpack (tr {a = El levelSort w} {b = El levelSort u} {c = El levelSort v}
-               (CType CSortRefl (CTRedR red CTRefl)) (CType CSortRefl ct))
-
--- Expose the left head before applying the existing WHNF inversion lemmas.
+-- Compatibility interfaces. Neither transitivity nor inversion is needed.
 @0 head-from-trans : ClosedTrans → ∀ {u v : Term mempty}
                    → (ct : CtxEmpty ⊢ u ≅ᵀᵐ v) → ConvHeadSafe ct
-head-from-trans tr ct HKSort (_ , r) =
-  let (s , r' , _) = ConvTypeTerm-whnf-Sort (expose tr r ct) in s , r'
-head-from-trans tr ct HKLevel r = ConvTypeTerm-whnf-Level (expose tr r ct)
-head-from-trans tr ct (HKPrimTy p) r = ConvTypeTerm-whnf-PrimTy (expose tr r ct)
-head-from-trans tr ct (HKPi q) (⟨ x ⟩ (_ , _ , r)) = ConvTypeTerm-whnf-Pi (expose tr r ct)
-head-from-trans tr ct (HKData d) (_ , _ , r) = ConvTypeTerm-whnf-Data (expose tr r ct)
-head-from-trans tr ct (HKRec rn) (_ , r) = ConvTypeTerm-whnf-Rec (expose tr r ct)
+head-from-trans _ = H.preserve
 
 @0 ci-convHeadSafe : ConvInvHyp → ∀ {u v : Term mempty}
                    → (ct : CtxEmpty ⊢ u ≅ᵀᵐ v) → ConvHeadSafe ct
-ci-convHeadSafe ci = head-from-trans (ci-convType-trans ci)
+ci-convHeadSafe _ = H.preserve
 
 -- | Assumption Group C: Soundness of Proof-Relevant Unification (`Rules/Unification.agda`)
 --   for Closed Dependent Pattern Matching (`TyBBranchUnify`, `TyBAbsurd`).

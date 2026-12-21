@@ -1,4 +1,5 @@
 {-# OPTIONS --erasure #-}
+import Agda.Core.Metatheory.ConversionHeads as H
 open import Agda.Core.Prelude
 open import Agda.Core.Name
 open import Agda.Core.Raw
@@ -6,7 +7,7 @@ open import Agda.Core.Syntax
 open import Agda.Core.Rules.Typing
 open import Agda.Core.Rules.Conversion using (CType; CTypeRefl)
 open import Agda.Core.Metatheory.CoreSubjectReduction using (HKLevel; HKSort; ReducesToHead; ReducesToHead-unique; ReducesTo-refl-Level; ReducesTo-refl-Sort)
-import Agda.Core.Metatheory.EquationConversion as C
+
 open import Agda.Core.Rules.Intrinsic
 open import Agda.Core.Checkers.ScopeCheck as SC
 open import Agda.Core.Checkers.TypeCheck using (checkType)
@@ -154,19 +155,17 @@ opaque
   @0 unchecked : CtxEmpty ⊢ TRecCon phantom no-fields ∶ recordConstructorType (sigRecs sig phantom) bad-param
   unchecked = TyRecCon {rn = phantom} {pars = bad-param} TyNil
 
-  @0 zero-head : ∀ {a} n (d : CtxEmpty ⊢ TLZero ∶ a) → S.Supports n d →
-    ReducesToHead CtxEmpty (unType a) HKLevel
-  zero-head zero _ ()
-  zero-head (suc n) TyLZero _ = ReducesTo-refl-Level
-  zero-head (suc n) (TyConv d CTypeRefl) h = zero-head n d h
-  zero-head (suc n) (TyConv d (CType _ ct)) (h , (_ , k) , _) =
-    C.head-safe ct k HKLevel (zero-head n d h)
+  @0 zero-head : ∀ {@0 α} {Γ : Context α} {a} → Γ ⊢ TLZero ∶ a →
+    ReducesToHead Γ (unType a) HKLevel
+  zero-head TyLZero = ReducesTo-refl-Level
+  zero-head (TyConv d CTypeRefl) = zero-head d
+  zero-head (TyConv d (CType _ ct)) = H.preserve ct HKLevel (zero-head d)
 
-  @0 no-sort : ∀ n (d : CtxEmpty ⊢ TLZero ∶ sortType levelSort) → S.Supports n d → ⊥
-  no-sort n d h with ReducesToHead-unique {H₁ = HKLevel} {H₂ = HKSort}
-    (zero-head n d h) (levelSort , ReducesTo-refl-Sort)
+  @0 no-sort : ∀ {@0 α} {Γ : Context α} → Γ ⊢ TLZero ∶ sortType levelSort → ⊥
+  no-sort d with ReducesToHead-unique {H₁ = HKLevel} {H₂ = HKSort}
+    (zero-head d) (levelSort , ReducesTo-refl-Sort)
   ... | ()
 
   @0 hidden-rejected : ∀ n → S.Supports n unchecked → ⊥
   hidden-rejected zero ()
-  hidden-rejected (suc n) (_ , (TyCons d TyNil , p , _) , _) = no-sort n d p
+  hidden-rejected (suc n) (_ , (TyCons d TyNil , _ , _) , _) = no-sort d
