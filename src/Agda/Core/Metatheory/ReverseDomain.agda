@@ -4,9 +4,10 @@ open import Agda.Core.Name
 open import Agda.Core.Syntax
 open import Agda.Core.Reduce using (ReducesTo)
 import Agda.Core.Metatheory.NeutralImages as N
+open import Agda.Core.Metatheory.CoreTypingMetatheory using (sing-eq)
 open import Agda.Core.Rules.Conversion
 open import Agda.Core.TCM.Instances
-open import Agda.Core.Checkers.Converter using (convertType; synEqTerm; neutralLookup; reduceToPi; reduceToRec; convertTermCheck)
+open import Agda.Core.Checkers.Converter using (convertType; synEqTerm; neutralLookup; reduceToPi; reduceToRec; reduceToData; convertTermCheck; convertTypeCheck)
 open import Agda.Core.Metatheory.ConversionConfluence using (convSort-sym; renameTopType-refl)
 open import Agda.Core.Metatheory.CoreSyntaxAlgebra
 open import Agda.Core.Metatheory.ReductionSubst using (Law; Equations; equations; IsStableWHNF)
@@ -15,7 +16,7 @@ open import Agda.Core.Metatheory.IntrinsicLets using (compose-law)
 open import Agda.Core.Metatheory.StableConversion using (canonical)
 open import Agda.Core.Metatheory.DeclarativeConversionMetatheory using (renameTop-substitution)
 import Agda.Core.Metatheory.EquationConversion as C
-open import Agda.Core.Metatheory.CoreSubjectReduction using (eqPrimType-sound; ReducesTo-refl-Pi; ReducesTo-refl-Rec)
+open import Agda.Core.Metatheory.CoreSubjectReduction using (eqPrimType-sound; ReducesTo-refl-Pi; ReducesTo-refl-Rec; ReducesTo-refl-Data)
 
 module Agda.Core.Metatheory.ReverseDomain
   {{@0 globals : Globals}} {{@0 sig : Signature}} where
@@ -187,14 +188,50 @@ module Target where
   record-head Δ (TRec rn ps) = return (rn , ps ⟨ ReducesTo-refl-Rec ⟩)
   record-head Δ v = reduceToRec Δ v "replay expected a record"
 
+  @0 data-head : (Δ : Context β) (v : Term β) →
+    TCM (Σ[ d ∈ NameData ] ∃[ (ps , is) ∈ TermS β (dataParScope d) × TermS β (dataIxScope d) ]
+      ReducesTo Δ v (TData d ps is))
+  data-head Δ (TData d ps is) = return (d , (ps , is) ⟨ ReducesTo-refl-Data ⟩)
+  data-head Δ v = reduceToData Δ v "replay expected a datatype"
+
+  -- The fields have the same names but their types can depend on
+  -- different parameters. Only local equations and freeness are needed.
+  opaque
+    unfolding RScope extScope substExtScopeKeep
+    @0 telescope : ∀ {σ : α ⇒ β} {Γ Δ} {@0 r : RScope Name} (rs : Singleton r)
+      (as : Telescope α r) (bs : Telescope β r) → Env rigid σ Γ Δ →
+      Env rigid (substExtScopeKeep rs σ) (addContextTel Γ as) (addContextTel Δ bs)
+    telescope (sing []) ⌈⌉ ⌈⌉ h = h
+    telescope (sing (_ ∷ r)) (ExtendTel _ x a as) (ExtendTel _ .x b bs) h =
+      telescope (sing r) as bs (lift rigid a b h)
+
   @0 root : (Δ : Context β) (t : Term β) → TCM (Σ[ a ∈ Type β ] Δ ⊢ t ~ t ∶ a)
   root Δ (TVar x) = neutralLookup Δ x (lookupLet Δ (proj₂ x)) refl
   root Δ _ = tcError "replay expected a variable"
+
+  @0 types : ∀ {σ : α ⇒ β} {Γ Δ a b} → Env rigid σ Γ Δ → Γ ⊢ a ≅ᵀ b →
+    TCM (Δ ⊢ substType σ b ≅ᵀ substType σ a)
+  @0 terms : ∀ {σ : α ⇒ β} {Γ Δ u v} → Env rigid σ Γ Δ → Γ ⊢ u ≅ᵀᵐ v →
+    TCM (Δ ⊢ substTerm σ v ≅ᵀᵐ substTerm σ u)
+
+  -- Both Pi codomains and case motives compare under the left binder.
+  -- Reversal changes the binder and can change its type independently.
+  @0 binder : ∀ {σ : α ⇒ β} {Γ Δ} {@0 x y} {d : Type α} {b : Type β}
+    (r : Singleton α) (t : Singleton β) (e : Type (α ▸ x)) (e′ : Type (α ▸ y)) →
+    Env rigid σ Γ Δ → (Γ , x ∶ d) ⊢ e ≅ᵀ renameTopType r e′ →
+    TCM ((Δ , y ∶ b) ⊢ substType (liftBindSubst σ) e′ ≅ᵀ
+      renameTopType t (substType (liftBindSubst {x = x} {y = x} σ) e))
 
   @0 rebuild : ∀ {σ : α ⇒ β} {Γ Δ u v a} → Env rigid σ Γ Δ → Γ ⊢ u ~ v ∶ a →
     TCM (Σ[ b ∈ Type β ] Δ ⊢ substTerm σ v ~ substTerm σ u ∶ b)
   @0 argument : ∀ {σ : α ⇒ β} {Γ Δ u v a} → Env rigid σ Γ Δ → Γ ⊢ u ≅ v ∶ a →
     (b : Type β) → TCM (Δ ⊢ substTerm σ v ≅ substTerm σ u ∶ b)
+
+  @0 branches : ∀ {σ : α ⇒ β} {Γ Δ} {d : NameData} {@0 x y}
+    {ps} {m : Type (α ◂▸ dataIxScope d ▸ x)} {cs} {bs bp : Branches α d cs} →
+    Env rigid σ Γ Δ → (qs : TermS β (dataParScope d)) (t : Type (β ◂▸ dataIxScope d ▸ y)) →
+    ConvBranches Γ (sigData sig d) ps m bs bp →
+    TCM (ConvBranches Δ (sigData sig d) qs t (substBranches σ bp) (substBranches σ bs))
 
   rebuild {σ = σ} {Δ = Δ} h (CNVar {x} _) = root Δ (substTerm σ (TVar x))
   rebuild h (CNDef e) = return (_ , CNDef e)
@@ -209,7 +246,34 @@ module Target where
     ifDec (decNamesIn rn rn′)
       (λ where {{refl}} → return (_ , CNProj fields spine r))
       (tcError "replay found a different record")
-  rebuild _ _ = tcError "unsupported neutral elimination"
+  rebuild {σ = σ} {Γ} {Δ} h (CNCase {x = x} {y} d r@(sing _) s@(sing _) {pars = ps} bs bp m p n _ cmp arms) = do
+    a , spine ← rebuild h n
+    d′ , (qs , is) ⟨ red ⟩ ← data-head Δ (unType a)
+    ifDec (decNamesIn d d′)
+      (λ where {{refl}} → do
+        I {{fl}} ← tcmFuel
+        let left = substType (liftBindSubst {x = y} {y = y} (substExtScopeKeep s σ)) p
+            right = substType (liftBindSubst {x = x} {y = x} (substExtScopeKeep r σ)) m
+            dt = sigData sig d
+            env = telescope r (instDataIxTel dt ps) (instDataIxTel dt qs) h
+            top = singExtScope (singScope Δ) r
+        cm ← tryTCM (binder (singExtScope (singScope Γ) s) top m p env cmp)
+          (convertTypeCheck (caseMotiveCtx Δ d dt s qs y) left (renameTopType top right))
+        cb ← branches h qs left arms
+        return (_ , CNCase d s r (substBranches σ bp) (substBranches σ bs) left right spine red cm cb))
+      (tcError "replay found a different datatype")
+
+  branches h qs t CBranchesNil = return CBranchesNil
+  branches h qs t (CBranchesCons (CBAbsurd c (sing .c) r s) rest) =
+    CBranchesCons (CBAbsurd c (sing c) s r) <$> branches h qs t rest
+  branches {σ = σ} {Δ = Δ} {d} {ps = ps} h qs t
+    (CBranchesCons (CBBranch c (sing .c) r@(sing _) s@(sing _) u v p) rest) = do
+    let con = sigCons sig d c
+        env = telescope r (instConIndTel con ps) (instConIndTel con qs) h
+    arg ← argument env p (branchReturnType Δ c con s qs t)
+    tail ← branches h qs t rest
+    return (CBranchesCons (CBBranch c (sing c) s r
+      (substTerm (substExtScopeKeep s σ) v) (substTerm (substExtScopeKeep r σ) u) arg) tail)
 
   argument h CRefl b = return CRefl
   argument h (CRedL r p) b = CRedR (reduce rigid h r tt) <$> argument h p b
@@ -224,10 +288,6 @@ module Target where
   argument {σ = σ} {Δ = Δ} {u} {v} _ _ b = do
     I {{fl}} ← tcmFuel
     convertTermCheck Δ (substTerm σ v) (substTerm σ u) b
-  @0 types : ∀ {σ : α ⇒ β} {Γ Δ a b} → Env rigid σ Γ Δ → Γ ⊢ a ≅ᵀ b →
-    TCM (Δ ⊢ substType σ b ≅ᵀ substType σ a)
-  @0 terms : ∀ {σ : α ⇒ β} {Γ Δ u v} → Env rigid σ Γ Δ → Γ ⊢ u ≅ᵀᵐ v →
-    TCM (Δ ⊢ substTerm σ v ≅ᵀᵐ substTerm σ u)
 
   types h CTypeRefl = return CTypeRefl
   types h (CType s p) with Rename.Check.inspect-sorts (convSort-sym s)
@@ -241,21 +301,23 @@ module Target where
   terms h (CTRedR r p) = CTRedL (reduce rigid h r tt) <$> terms h p
   terms {σ = σ} {Γ} {Δ} {TPi _ x d e} {TPi _ y d′ e′} h (CTPi dom cod) = do
     u ← types h dom
-    let r = singScope Γ
-        l = liftBindSubst {x = x} {y = y} (idSubst r)
-        τ = liftBindSubst {x = y} {y = y} σ
-        first = lift rigid {x = x} {y = y} {σ = idSubst r} {Γ} {Γ} d d′ (identity rigid Γ)
-        next = lift rigid {x = y} {y = y} d′ (substType σ d′) h
-        left = trans (sym (substType-comp l τ (renameTopType r e′)))
-          (cong (substType τ) (cancel {x = x} r e′))
-        right = trans (sym (substType-comp l τ e))
-          (renameTop-substitution {x = y} σ r (singScope Δ) e)
-    v ← types (chain rigid first next) cod
-    return (CTPi u (transport (λ a → _ ⊢ a ≅ᵀ _) left
-      (transport (λ b → _ ⊢ _ ≅ᵀ b) right v)))
+    v ← binder (singScope Γ) (singScope Δ) e e′ h cod
+    return (CTPi u v)
   terms h p with Rename.portable-head p
   ... | Just k = return (Rename.run k h)
   ... | Nothing = tcError "unsupported type head"
+
+  binder {σ = σ} {Γ} {Δ} {x} {y} {d} {b} r t e e′ h cod with sing-eq r (singScope Γ)
+  ... | refl = do
+    let l = liftBindSubst {x = x} {y = y} (idSubst r)
+        τ = liftBindSubst {x = y} {y = y} σ
+        first = lift rigid {x = x} {y = y} {σ = idSubst r} {Γ} {Γ} d d (identity rigid Γ)
+        next = lift rigid {x = y} {y = y} d b h
+        left = trans (sym (substType-comp l τ (renameTopType r e′)))
+          (cong (substType τ) (cancel {x = x} r e′))
+        right = trans (sym (substType-comp l τ e)) (renameTop-substitution {x = y} σ r t e)
+    v ← types (chain rigid first next) cod
+    return (transport (λ a → _ ⊢ a ≅ᵀ _) left (transport (λ b → _ ⊢ _ ≅ᵀ b) right v))
 
   @0 reverse-type : Γ ⊢ a ≅ᵀ b → TCM (Γ ⊢ b ≅ᵀ a)
   reverse-type {Γ = Γ} {a} {b} p = do
@@ -263,9 +325,6 @@ module Target where
     let r = singScope Γ
     return (transport (λ u → Γ ⊢ u ≅ᵀ a) (substType-id r b)
       (transport (λ v → Γ ⊢ _ ≅ᵀ v) (substType-id r a) k))
-
-
-
 
 -- Recursively reverse both components before transporting the codomain.
 @0 replay : Γ ⊢ a ≅ᵀ b → Maybe (Γ ⊢ b ≅ᵀ a)
