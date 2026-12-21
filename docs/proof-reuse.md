@@ -22,6 +22,12 @@ Use [ReverseDomain](../src/Agda/Core/Metatheory/ReverseDomain.agda) with a forwa
 
 For nested products, carry the function that transports the proof. Inspecting the already transported comparison can block on opaque renaming equalities. [CastBetaAudit](../src/Agda/Core/Metatheory/CastBetaAudit.agda) checks this with `twice`, tests arbitrary equation-preserving substitutions with `later` and uses the result inside `higher-beta`.
 
+## Preserving a stuck head across binders
+
+For a known source reduction, call [NeutralImages.preserve](../src/Agda/Core/Metatheory/NeutralImages.agda) with `Equations` and `Free`. The latter maps each variable with no local definition to another such variable. Build it using `unit`, `compose` and `lift`. A lambda image fails this condition.
+
+For comparisons under these substitutions, `ReverseDomain.Rename.Check` inspects existing evidence and `ReverseDomain.Rename.Push` transports supported derivations. Pass the pair of equation and free-variable proofs. To reverse a type comparison use `Rename.portable` and `Rename.use`. The ordinary `backward` entry point already selects this path for codomains. Use the original `portable` when future images may compute.
+
 ## Contracting an application through casts
 
 Use [CastBeta.At](../src/Agda/Core/Metatheory/CastBeta.agda) with the ambient context, lambda body and actual argument. Pass `LocalSearch.solver` and the complete application derivation to `contract`. A successful result already includes outer casts. For an argument with a separate weakening proof, use `beta` with the function derivation, a reduction to a product and the stable argument. See [the open example](../src/Agda/Core/Metatheory/CastBetaAudit.agda).

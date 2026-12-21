@@ -611,7 +611,7 @@ Changing the context by substitution can still turn a neutral function into a la
 
 [ReverseDomain](../src/Agda/Core/Metatheory/ReverseDomain.agda) reverses recorded reductions, sort comparisons, reflexivity, Level and matching primitive heads. For a dependent product it reverses the domain and builds a reusable reverse comparison of the codomain. Other heads can use syntactic equality. A failed replay falls back to a fresh reverse comparison. Local substitution still needs successful body and codomain checks. The automatic wrapper checks direct weakening evidence for the argument. The lower-level `beta` accepts a supplied weakening-stability proof and an observed function head.
 
-[CastBetaAudit](../src/Agda/Core/Metatheory/CastBetaAudit.agda) contracts the polymorphic identity applied to a free type B, preserving an annotated B → B through a computed product, a domain cast and binder renaming. Recorded evidence suffices at zero checker fuel. Nested domains, a product inside a codomain and a higher-order beta step now succeed at zero as well. A codomain reducing to a bare variable still needs the fallback in the audit. It fails at zero and succeeds at 24. This is conditional preservation for beta reduction. It leaves general conversion symmetry and arbitrary reduction steps open.
+[CastBetaAudit](../src/Agda/Core/Metatheory/CastBetaAudit.agda) contracts the polymorphic identity applied to a free type B, preserving an annotated B → B through a computed product, a domain cast and binder renaming. Recorded evidence suffices at zero checker fuel. Nested domains, a product inside a codomain and a higher-order beta step now succeed at zero as well. The bare-variable comparison succeeds by replay at zero, even though a direct converter call fails at the same budget. This is conditional preservation for beta reduction. It leaves general conversion symmetry and arbitrary reduction steps open.
 
 ### Reversing dependent function comparisons
 
@@ -619,9 +619,17 @@ A forward product comparison checks the codomains under the left binder. A rever
 
 [ReverseDomain.portable](../src/Agda/Core/Metatheory/ReverseDomain.agda) takes a forward comparison. A successful result provides the reverse comparison under every substitution preserving those equations. `switch` composes the binder renaming with the eventual substitution and cancels the paired renamings. `function` assembles the reversed product. Recursion can therefore cross multiple binders without inspecting proof terms produced by earlier transports. Supported reductions must have stable heads in the portable fragment. The outer `replay` only requires portability where the context changes.
 
+### Completed reductions under binder renaming
+
+[NeutralImages.preserve](../src/Agda/Core/Metatheory/NeutralImages.agda) transports every successful weak-head reduction under a substitution satisfying two premises. Local definitions must be inlined or retained with their equations. Each variable without a local definition must map to a variable without one. Names and positions may change. The second premise is closed under identity, composition and lifting across ordinary binders of different names and domains.
+
+The proof simulates the source run and establishes that its last machine state stays stuck. In particular a pending elimination cannot fire on a variable image. Reading the state back gives the substituted answer. The theorem requires a completed source run and makes no normalization claim.
+
+The two instances of `EquationConversion.Transport` share the rules for levels, sorts, types, heads, terms and spines. `ReverseDomain.Rename` uses the stronger environment only where a product comparison changes binders. [CastBetaAudit](../src/Agda/Core/Metatheory/CastBetaAudit.agda) verifies both the original example and one with changed binder names and domains. [NeutralImagesAudit](../src/Agda/Core/Metatheory/NeutralImagesAudit.agda) checks a local closure with a pending argument, a dependent universe comparison, and exclusion of the substitution sending a free function to the identity lambda.
+
 ### Operational conversion under substitution
 
-[EquationConversion](../src/Agda/Core/Metatheory/EquationConversion.agda) transports supported level, sort, type, type head, term and spine comparisons. The substitution must respect local definitions by inlining them or retaining their equations. This requirement survives lifting under an ordinary binder. The conversion proof alone needs no image typing. Each reduction must reach a substitution-stable weak head, and neutral comparisons require identical endpoints. This proves transport of derivations. Whether the conversion algorithm rediscovers them remains open.
+[EquationConversion](../src/Agda/Core/Metatheory/EquationConversion.agda) transports supported level, sort, type, type head, term and spine comparisons. The substitution must respect local definitions by inlining them or retaining their equations. This requirement survives lifting under an ordinary binder. The conversion proof alone needs no image typing. For general equation-preserving substitutions, each reduction must reach a substitution-stable weak head. With free-variable preservation the head restriction drops. Neutral comparison rules still require identical endpoints in both versions. This proves transport of derivations. Whether the conversion algorithm rediscovers them remains open.
 
 [IntrinsicApplication](../src/Agda/Core/Metatheory/IntrinsicApplication.agda) extends the typed environment with the argument to derive formation of the instantiated codomain. Structural substitution requires supported formation under the binder, which still excludes a bare type variable. For a cast it requires supported target formation and conversion evidence.
 
@@ -1278,7 +1286,7 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `CrossFuelAgreement.agda` | 118 | Recover checking traces at the independently inferred type. |
 | `CrossFuelAudit.agda` | 62 | Different budgets and a fuel exhaustion control. |
 | `CheckerAgreement.agda` | 207 | Exact trace characterization and non-let certificate transfer. |
-| `EquationInspection.agda` | 89 | Partial recognition of conversion proofs that respect equations. |
+| `EquationInspection.agda` | 96 | Partial recognition of conversion proofs that respect equations. |
 | `TraceConversion.agda` | 68 | Transport through nested lets using the innermost conversion. |
 | `CheckerAgreementAudit.agda` | 90 | Dependent lets, universe arithmetic and an unstable neutral. |
 | `StablePrincipality.agda` | 162 | Open synthesis, intrinsic stripping and stable endpoint agreement. |
@@ -1491,13 +1499,15 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `ResumedConversion.agda` | 264 | Machine prefixes, shared closures and structural chains |
 | `ResumedConversionAudit.agda` | 131 | Changing function heads, local arguments and casts |
 | `ConversionHeads.agda` | 105 | Reduction of either endpoint and unconditional head preservation |
-| `ReverseDomain.agda` | 147 | Reverse domain comparisons by replay or a checked fallback |
+| `NeutralImages.agda` | 122 | Completed reductions under substitutions preserving free variables and local equations |
+| `NeutralImagesAudit.agda` | 58 | Pending application, negative lambda image and dependent universe replay |
+| `ReverseDomain.agda` | 198 | Reverse domain comparisons by replay or a checked fallback |
 | `CastBeta.agda` | 107 | Open beta contraction through function casts |
-| `CastBetaAudit.agda` | 173 | Polymorphic identity under casts and a nested function domain |
+| `CastBetaAudit.agda` | 202 | Polymorphic identity under casts and a nested function domain |
 | `TypedCastHeads.agda` | 65 | Head transport and dependent function inversion through typed casts |
 | `ApplyCastPath.agda` | 94 | Instantiation through renamed binders and local result casts |
 | `TypedCastHeadsAudit.agda` | 80 | A computed intermediate type with a level-dependent codomain |
-| `EquationConversion.agda` | 222 | Operational conversion under let equations |
+| `EquationConversion.agda` | 235 | Operational conversion under let equations |
 | `IntrinsicApplication.agda` | 96 | Formation of dependent application results |
 | `IntrinsicApplicationAudit.agda` | 84 | Dependent application and cast boundaries |
 | `LocalSearch.agda` | 68 | Proof search for casts, refined branches and conflicts |
