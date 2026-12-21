@@ -343,11 +343,59 @@ private
     Just (_ , n , M.consume f h)
   continue-run _ _ _ = Nothing
 
+import Agda.Core.Metatheory.PolyRunLet as D
+open import Agda.Core.Checkers.Converter using (synEqTerm)
+
+private
+  @0 delayed : (Γ : Context α) (x : Name) (u : Term α) (v : Term (α ▸ x)) →
+    Route Γ u → ((a : Type α) → Maybe (Route (CtxLet Γ x u a) v)) →
+    Maybe (Route Γ (TLet x u v))
+  delayed Γ x u v (a , i , h) body with synEqTerm v (TVar (⟨ x ⟩ inHere))
+  ... | Just (Erased refl) = Just (a , i , D.rebound h)
+  ... | Nothing = do
+    b , _ , g ← body a
+    n , p ← family Γ (substTop (singScope Γ) u b)
+    Just (_ , n , D.let-run h (λ _ → g) (λ _ _ → R.start-stable p))
+
+  @0 via-run : (Γ : Context α) (v : Term α) (a : Type α) →
+    Maybe (Route Γ v) → Maybe (M.Supply Γ v a)
+  via-run Γ v a r = do
+    o , p ← plain v
+    _ , _ , h ← r
+    Just (D.run-supply o p h)
+
+-- Under a let the type of the new variable can be outside Poly.
+-- Keep the source evidence as a parameter until the binding succeeds.
+@0 Using : Set → Context α → Term α → Set
+Using P Γ v = Σ[ a ∈ Type _ ] Σ[ n ∈ Nat ] (P → M.Run Γ v a n)
+
+private
+  @0 local-apply : ∀ {P : Set} (v : Term α) → Using P Γ u →
+    ((a : Type α) → Maybe (M.Supply Γ v a)) → Maybe (Using P Γ (TApp u v))
+  local-apply v (El s (TPi q x a b) , suc n , f) arg = do
+    h ← arg a
+    Just (_ , n , λ p → M.consume (f p) h)
+  local-apply _ _ _ = Nothing
+
+  @0 independent : ∀ {P : Set} → Maybe (A.LevelCheck Γ v) →
+    Maybe (P → A.LevelCheck Γ v)
+  independent Nothing = Nothing
+  independent (Just h) = Just (λ _ → h)
+
+@0 local-run : ∀ {P : Set} {n} (Γ : Context α) (i : NameIn α) →
+  (P → R.Stable Γ (lookupVar Γ i) n) → (v : Term α) → Maybe (Using P Γ v)
+@0 local-level : ∀ {P : Set} {n} (Γ : Context α) (i : NameIn α) →
+  (P → R.Stable Γ (lookupVar Γ i) n) → (v : Term α) → Maybe (P → A.LevelCheck Γ v)
 @0 route : (Γ : Context α) (u : Term α) → Maybe (Route Γ u)
 @0 level-check : (Γ : Context α) (v : Term α) → Maybe (A.LevelCheck Γ v)
 @0 supply : (Γ : Context α) (v : Term α) (a : Type α) → Maybe (M.Supply Γ v a)
 
--- Descend into the argument only when it needs a computed level.
+@0 delayed-level : (Γ : Context α) (v : Term α) → Maybe (A.LevelCheck Γ v)
+
+-- Infer the binding before choosing the context for the body.
+route Γ (TLet x u v) = prefer (from-binding Γ (TLet x u v)) (do
+  f ← route Γ u
+  delayed Γ x u v f (λ a → route (CtxLet Γ x u a) v))
 route Γ (TApp u v) = prefer (continue-run v (route Γ u) (supply Γ v))
   (from-binding Γ (TApp u v))
 route Γ (TLSuc l) = do
@@ -359,7 +407,15 @@ route Γ (TLMax l k) = do
   Just (_ , 0 , M.maximum′ h j)
 route Γ u = from-binding Γ u
 
-level-check Γ v = prefer (basic Γ v) (final-level v (route Γ v))
+level-check Γ v = prefer (basic Γ v) (delayed-level Γ v)
+
+delayed-level Γ (TLet x u v) = do
+  a , n , f ← route Γ u
+  let Δ = CtxLet Γ x u a
+  k ← prefer (independent (level-check Δ v))
+    (local-level Δ (⟨ x ⟩ inHere) (D.top Γ x u a n) v)
+  Just (D.let-level f k)
+delayed-level Γ v = final-level v (route Γ v)
 
 supply Γ v (El (STyp TLZero) TLevel) = M.computed <$> level-check Γ v
 supply Γ v a@(El s (TPi q x d b)) = do
@@ -368,7 +424,27 @@ supply Γ v a@(El s (TPi q x d b)) = do
 supply Γ (TSort (STyp l)) a = do
   h ← level-check Γ l
   Just (M.supply-set h)
-supply Γ v a = as-input Γ v a
+supply Γ v a = prefer (as-input Γ v a) (via-run Γ v a (route Γ v))
+
+local-run Γ i h (TVar j) = do
+  Erased refl ← synEqTerm (TVar j) (TVar i)
+  Just (_ , _ , λ p → D.variable-run (h p))
+local-run Γ i h (TApp f v) = do
+  g ← local-run Γ i h f
+  local-apply v g (supply Γ v)
+local-run _ _ _ _ = Nothing
+
+local-level Γ i h (TLSuc l) = do
+  k ← prefer (independent (level-check Γ l)) (local-level Γ i h l)
+  Just (λ p → M.as-level tt (M.successor (k p)))
+local-level Γ i h (TLMax l r) = do
+  k ← prefer (independent (level-check Γ l)) (local-level Γ i h l)
+  j ← prefer (independent (level-check Γ r)) (local-level Γ i h r)
+  Just (λ p → M.as-level tt (M.maximum′ (k p) (j p)))
+local-level Γ i h v = do
+  o , _ ← plain v
+  _ , _ , r ← local-run Γ i h v
+  Just (λ p → M.as-level o (r p))
 
 private
   @0 simple-offer : (Γ : Context α) (v : Term α) (a : Type α) → Maybe (A.Offer Γ v a)
@@ -431,7 +507,10 @@ offer Γ v a with simple-offer Γ v a
     _ , p ← family Γ (pi q d b)
     h ← check-result Γ u (pi q d b) p
     Just (function-arg (λ _ → h))
-  fallback _ _ = Nothing
+  fallback u a = do
+    o , p ← plain u
+    _ , _ , h ← route Γ u
+    Just (D.run-offer o p h)
 
 spine Γ u with infer-body Γ u
 ... | Just t = Just (seed t)
@@ -440,13 +519,21 @@ spine Γ (TPi q x a b) | Nothing = do
   _ , h ← family Γ (pi q a b)
   _ , p ← family Γ (sortType (piSort (typeSort a) (typeSort b)))
   Just (_ , _ , restart (pi-code h) p)
-spine Γ (TLet x u v) | Nothing = do
-  a , _ , h ← spine Γ u
-  b , _ , k ← spine (CtxLet Γ x u a) v
-  n , p ← close-result Γ x u a b (inferred-image Γ u a)
-  let r = R.current p
-  Just (_ , n , λ fl ρ eq →
-    let e , c = L.infer-let (exact h) (exact k) (valid r) fl ρ eq in e , c , r)
+spine Γ (TLet x u v) | Nothing = prefer direct recovered
+  where
+  @0 direct : Maybe (Spine Γ (TLet x u v))
+  direct = do
+    a , _ , h ← spine Γ u
+    b , _ , k ← spine (CtxLet Γ x u a) v
+    n , p ← close-result Γ x u a b (inferred-image Γ u a)
+    let r = R.current p
+    Just (_ , n , λ fl ρ eq →
+      let e , c = L.infer-let (exact h) (exact k) (valid r) fl ρ eq in e , c , r)
+  @0 recovered : Maybe (Spine Γ (TLet x u v))
+  recovered = do
+    a , n , h ← route Γ (TLet x u v)
+    Just (a , n , λ fl ρ eq →
+      let e , c , _ , p = h fl ρ eq in e , c , R.current p)
 spine Γ (TApp u v) | Nothing = do
   f ← spine Γ u
   extend v f (offer Γ v)

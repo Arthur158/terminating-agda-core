@@ -144,3 +144,40 @@ follow-complete {Γ = Γ} {v = v} ρ t h = tracked-application ρ t offer-hit
   where
   @0 offer-hit : Hit (offer Γ v levelType)
   offer-hit rewrite snd h = _ , refl
+
+import Agda.Core.Metatheory.PolyResidual as R
+import Agda.Core.Metatheory.PolyRunLet as D
+open import Agda.Core.Metatheory.ParallelReduction using (decNamesIn-refl)
+
+-- The local proof can depend on the residual obtained from the
+-- binding. No family test is required on the variable's lookup type.
+@0 LocalFollows : ∀ {P : Set} {n} (Γ : Context α) (i : NameIn α) →
+  (P → R.Stable Γ (lookupVar Γ i) n) → Term α → Type α → Nat → Set
+LocalFollows {P = P} Γ i h v a j =
+  Σ[ f ∈ (P → M.Run Γ v a j) ] local-run Γ i h v ≡ Just (a , j , f)
+
+@0 local-head : ∀ {P : Set} {n} (Γ : Context α) (i : NameIn α)
+  (h : P → R.Stable Γ (lookupVar Γ i) n) →
+  LocalFollows Γ i h (TVar i) (lookupVar Γ i) n
+local-head Γ i h rewrite decNamesIn-refl i = _ , refl
+
+@0 local-step : ∀ {P : Set} {Γ : Context α} {i m n x s q u v a} {b : Type (α ▸ x)}
+  {h : P → R.Stable Γ (lookupVar Γ i) m} →
+  LocalFollows Γ i h u (El s (TPi q x a b)) (suc n) → Hit (supply Γ v a) →
+  LocalFollows Γ i h (TApp u v) (substTop (singScope Γ) v b) n
+local-step (_ , e) r rewrite e | snd r = _ , refl
+
+@0 local-call-level : ∀ {P : Set} {Γ : Context α} {i m n u v a}
+  {h : P → R.Stable Γ (lookupVar Γ i) m} →
+  LocalFollows Γ i h (TApp u v) a n → Hit (local-level Γ i h (TApp u v))
+local-call-level (_ , e) rewrite e = _ , refl
+
+@0 local-let-level : ∀ {Γ : Context α} {x u a n} {v : Term (α ▸ x)} →
+  Follows Γ u a n →
+  Hit (local-level (CtxLet Γ x u a) (⟨ x ⟩ inHere) (D.top Γ x u a n) v) →
+  Hit (level-check Γ (TLet x u v))
+local-let-level {Γ = Γ} {x} {u} {a} {v = v} (_ , e) k with basic Γ (TLet x u v)
+... | Just _ = _ , refl
+... | Nothing rewrite e with level-check (CtxLet Γ x u a) v
+...   | Just _ = _ , refl
+...   | Nothing rewrite snd k = _ , refl
