@@ -177,11 +177,16 @@ module Rename = Under rigid
 -- argument. The original neutral result index is deliberately discarded.
 module Target where
   private open module @0 G = Globals globals
+  @0 immediate : (Δ : Context β) (v : Term β) →
+    TCM (Σ[ q ∈ Qty ] Σ0[ x ∈ Name ]
+      ∃[ (d , e) ∈ Type β × Type (β ▸ x) ] ReducesTo Δ v (TPi q x d e))
+  immediate Δ (TPi q x d e) = return (q , (⟨ x ⟩ ((d , e) ⟨ ReducesTo-refl-Pi ⟩)))
+  immediate Δ _ = tcError "product head is hidden"
+
   @0 expose : (Δ : Context β) (v : Term β) →
     TCM (Σ[ q ∈ Qty ] Σ0[ x ∈ Name ]
       ∃[ (d , e) ∈ Type β × Type (β ▸ x) ] ReducesTo Δ v (TPi q x d e))
-  expose Δ (TPi q x d e) = return (q , (⟨ x ⟩ ((d , e) ⟨ ReducesTo-refl-Pi ⟩)))
-  expose Δ v = reduceToPi Δ v "replay expected a function"
+  expose Δ v = tryTCM (immediate Δ v) (reduceToPi Δ v "replay expected a function")
 
   @0 record-head : (Δ : Context β) (v : Term β) →
     TCM (Σ[ rn ∈ NameRec ] ∃[ ps ∈ TermS β (recParScope rn) ] ReducesTo Δ v (TRec rn ps))
