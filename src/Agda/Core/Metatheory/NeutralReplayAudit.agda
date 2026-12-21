@@ -10,13 +10,14 @@ open import Agda.Core.Metatheory.ReductionSubst using (equations)
 import Agda.Core.Metatheory.NeutralImages as N
 import Agda.Core.Metatheory.EquationConversion as C
 import Agda.Core.Metatheory.ReverseDomain as R
+import Agda.Core.Metatheory.ReplaySuccess as S
 open import Agda.Core.Checkers.Converter using (convertType)
 
 module Agda.Core.Metatheory.NeutralReplayAudit
   {{@0 globals : Globals}} {{@0 sig : Signature}} where
 
 opaque
-  unfolding ScopeThings RScope extScope subExtScope subToSubst
+  unfolding N.lift ScopeThings RScope extScope subExtScope subToSubst
   @0 family : Type mempty
   family = El (SInf 0) (TPi QOmega "l" levelType
     (sortType (STyp (TVar (⟨ "l" ⟩ inHere)))))
@@ -51,6 +52,18 @@ opaque
   @0 reversed : CtxEmpty ⊢ productAt "G" z ≅ᵀ productAt "F" TLZero
   reversed = extract (runTCM (R.backward source) env) tt
 
+  -- One structural witness covers every environment, without normalizing
+  -- a concrete run of the solver for each fuel choice.
+  @0 ready : S.Guaranteed source
+  ready = tt , (tt , (((tt , tt) , tt) ,
+    (sortType (STyp z) , (⟨ "l" ⟩ (SInf 0 , QOmega , levelType ,
+      sortType (STyp (TVar (⟨ "l" ⟩ inHere))) , refl , (tt , (tt , tt)) , refl)))))
+
+  @0 all-budgets : (ρ : TCEnv) →
+    Σ[ q ∈ (CtxEmpty ⊢ productAt "G" z ≅ᵀ productAt "F" TLZero) ]
+      runTCM (R.backward source) ρ ≡ Right q
+  all-budgets ρ = S.backward-ok ρ source ready
+
   @0 fresh-fails : ok (runTCM (convertType CtxEmpty (productAt "G" z)
     (productAt "F" TLZero)) env) → ⊥
   fresh-fails ()
@@ -73,3 +86,17 @@ opaque
 
   @0 changed : CtxExtend CtxEmpty "G" endo ⊢ app "G" z ~ app "G" TLZero ∶ levelType
   changed = snd (extract (runTCM (attempt endo) env) tt)
+
+-- Check proof irrelevance against the destination sort. No inhabitance
+-- claim is needed for this test of the raw comparison rule.
+module PropBoundary (@0 u v t : Term mempty) where
+  @0 raw : CtxEmpty ⊢ u ≅ v ∶ El (SProp TLZero) t
+  raw = CPropIrrel refl
+
+  module @0 Here = S.At (equations (R.unit-law CtxEmpty)) (N.unit CtxEmpty)
+
+  @0 prop : Here.Accepts raw (El (SPropInf 0) t)
+  prop = tt
+
+  @0 non-prop : Here.Accepts raw (El levelSort t) → ⊥
+  non-prop ()
