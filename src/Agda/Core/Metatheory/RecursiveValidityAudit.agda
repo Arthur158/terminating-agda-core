@@ -83,3 +83,17 @@ pi-local =
 
 @0 pi-components : B.Components CtxEmpty "x" levelType levelType
 pi-components = B.expose (pi-proof , build-term pi-proof pi-local)
+
+-- Composition works for arbitrary local evidence under a changed context.
+@0 wrapped : CtxEmpty ⊢ TLet "unused" TLZero TLZero ∶ levelType
+wrapped = TyConv good CTypeRefl
+
+@0 below-cast : Select wrapped good
+below-cast P h = fst (snd h)
+
+@0 composed : Select wrapped body
+composed = compose-select below-cast under-binder
+
+@0 local-body : Every Local body
+local-body = subtree composed Local (necessary wrapped (build-term wrapped
+  (((0 , TyLevel , tt) , tt) , necessary good assembled)))
