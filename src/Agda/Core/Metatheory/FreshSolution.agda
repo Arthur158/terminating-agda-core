@@ -15,6 +15,7 @@ open import Agda.Core.Metatheory.ConversionSubst using (ctxSubst-from-wk)
 open import Agda.Core.Metatheory.ErasedCorrectness using (coerce-subBindDrop-subRefl)
 open import Agda.Core.Metatheory.LocalSubstitution using (Square; square)
 import Agda.Core.Metatheory.TraceFactor as T
+import Agda.Core.Metatheory.TraceComposition as C
 
 module Agda.Core.Metatheory.FreshSolution
   {{@0 globals : Globals}} {{@0 sig : Signature}} where
@@ -53,12 +54,23 @@ opaque
 data Side : Set where
   lhs rhs : Side
 
+-- The suffix telescope may depend on the head index as well as x.
+@0 problem-with : ∀ {@0 r} → Side → (x i : Name) → Qty → Type (α ▸ x) → Term α →
+  TermS (α ▸ x) r → TermS (α ▸ x) r → Telescope (α ▸ x ▸ i) r →
+  TelescopicEq (α ▸ x) (i ◂ r)
+problem-with lhs x i q a v l k tel = TelEq (TSCons (TVar (⟨ x ⟩ inHere)) l)
+  (TSCons (weakenTerm (subBindDrop subRefl) v) k) (ExtendTel q i a tel)
+problem-with rhs x i q a v l k tel = TelEq (TSCons (weakenTerm (subBindDrop subRefl) v) l)
+  (TSCons (TVar (⟨ x ⟩ inHere)) k) (ExtendTel q i a tel)
+
 @0 equation : Side → (x i : Name) → Qty → Type (α ▸ x) → Term α →
   TelescopicEq (α ▸ x) (i ◂ mempty)
-equation lhs x i q a v = TelEq (TSCons (TVar (⟨ x ⟩ inHere)) TSNil)
-  (TSCons (weakenTerm (subBindDrop subRefl) v) TSNil) (ExtendTel q i a EmptyTel)
-equation rhs x i q a v = TelEq (TSCons (weakenTerm (subBindDrop subRefl) v) TSNil)
-  (TSCons (TVar (⟨ x ⟩ inHere)) TSNil) (ExtendTel q i a EmptyTel)
+equation side x i q a v = problem-with side x i q a v TSNil TSNil EmptyTel
+
+@0 tail-at : ∀ {@0 r} (Γ : Context α) (x i : Name) (dom : Type α) (v : Term α) →
+  TermS (α ▸ x) r → TermS (α ▸ x) r → Telescope (α ▸ x ▸ i) r → TelescopicEq (α ▸ x) r
+tail-at Γ x i dom v l k tel = TelEq l k
+  (substTelescope (idSubst (singScope (CtxExtend Γ x dom)) ▹ i ↦ weakenTerm (subBindDrop subRefl) v) tel)
 
 record Run {@0 r : RScope Name} (Γ : Context α) (e : TelescopicEq α r)
            (Δ : Context β) (σ : α ⇒ β) : Set where
@@ -67,19 +79,25 @@ record Run {@0 r : RScope Name} (Γ : Context α) (e : TelescopicEq α r)
     @0 steps : UnificationSteps Γ e Δ (TelEq TSNil TSNil EmptyTel)
     @0 exact : unifStepsSubst (singScope Γ) steps ≡ σ
 
+@0 Segment : ∀ {@0 r s} → (Γ : Context α) → TelescopicEq α r →
+  (Δ : Context β) → TelescopicEq α s → α ⇒ β → Set
+Segment Γ e Δ f σ = Σ[ st ∈ UnificationSteps Γ e Δ (substTelescopicEq σ f) ] (C.induced st ≡ σ)
+
 private
-  @0 finish : ∀ {@0 r} {Γ : Context α} {e : TelescopicEq α r}
-    {Ξ Δ : Context β} {σ : α ⇒ β} →
-    (st : UnificationSteps Γ e Ξ (TelEq TSNil TSNil EmptyTel)) →
-    Ξ ≡ Δ → unifStepsSubst (singScope Γ) st ≡ σ → Run Γ e Δ σ
-  finish st refl h = run st h
+  @0 finish : ∀ {@0 r s} {Γ : Context α} {e : TelescopicEq α r}
+    {Ξ Δ : Context β} {σ : α ⇒ β} {f : TelescopicEq α s} →
+    (st : UnificationSteps Γ e Ξ (substTelescopicEq σ f)) →
+    Ξ ≡ Δ → (τ : α ⇒ β) → σ ≡ τ → C.induced st ≡ σ → Segment Γ e Δ f τ
+  finish st refl _ refl h = st , h
 
 opaque
   unfolding ScopeThings cut cutSplit shrinkFromCut shrinkContext idShrinkSubst telescopeDrop RScope
-  @0 solve : (side : Side) (Γ : Context α) (x i : Name) (q : Qty)
+  @0 peel : ∀ {@0 r} (side : Side) (Γ : Context α) (x i : Name) (q : Qty)
     (dom : Type α) (a : Type (α ▸ x)) (v : Term α) → isPropSort (typeSort a) ≡ False →
-    Run (CtxExtend Γ x dom) (equation side x i q a v) Γ (idSubst (singScope Γ) ▹ x ↦ v)
-  solve side Γ x i q dom a v np = go side
+    (l k : TermS (α ▸ x) r) (tel : Telescope (α ▸ x ▸ i) r) →
+    Segment (CtxExtend Γ x dom) (problem-with side x i q a v l k tel) Γ
+      (tail-at Γ x i dom v l k tel) (idSubst (singScope Γ) ▹ x ↦ v)
+  peel side Γ x i q dom a v np l k tel = go side
     where
     @0 drop-context : (Γ : Context α) (x : Name) (dom : Type α) (v : Term α) →
       shrinkContext (CtxExtend Γ x dom)
@@ -92,21 +110,22 @@ opaque
     drop-solution {α} Γ x dom v rewrite sing-eq (singScope Γ) (sing α) =
       cong (λ θ → θ ▹ x ↦ v) (shrink-id (sing α))
 
-    @0 go : (s : Side) → Run (CtxExtend Γ x dom) (equation s x i q a v) Γ
-      (idSubst (singScope Γ) ▹ x ↦ v)
+    @0 go : (s : Side) → Segment (CtxExtend Γ x dom) (problem-with s x i q a v l k tel) Γ
+      (tail-at Γ x i dom v l k tel) (idSubst (singScope Γ) ▹ x ↦ v)
     go lhs =
-      finish (UStepsCons (USolutionL inHere IsVarHere v np
+      finish {f = tail-at Γ x i dom v l k tel} (UStepsCons (USolutionL inHere IsVarHere v np
         (sym (strengthenTerm-weaken-inv (subBindDrop subRefl) v))) UStepsNil)
-        (drop-context Γ x dom v) (drop-solution Γ x dom v)
+        (drop-context Γ x dom v) _ (drop-solution Γ x dom v) refl
     go rhs =
-      finish (UStepsCons (USolutionR inHere IsVarHere v np
+      finish {f = tail-at Γ x i dom v l k tel} (UStepsCons (USolutionR inHere IsVarHere v np
         (sym (strengthenTerm-weaken-inv (subBindDrop subRefl) v))) UStepsNil)
-        (drop-context Γ x dom v) (drop-solution Γ x dom v)
+        (drop-context Γ x dom v) _ (drop-solution Γ x dom v) refl
 
-private
-  @0 right-id : (σ : α ⇒ β) (r : Singleton β) → composeSubst σ (idSubst r) ≡ σ
-  right-id SNil r = refl
-  right-id (SCons σ u) r = cong₂ SCons (right-id σ r) (substTerm-id r u)
+@0 solve : (side : Side) (Γ : Context α) (x i : Name) (q : Qty)
+  (dom : Type α) (a : Type (α ▸ x)) (v : Term α) → isPropSort (typeSort a) ≡ False →
+  Run (CtxExtend Γ x dom) (equation side x i q a v) Γ (idSubst (singScope Γ) ▹ x ↦ v)
+solve side Γ x i q dom a v np with peel side Γ x i q dom a v np TSNil TSNil EmptyTel
+... | st , eq = run st eq
 
 -- Solving the field after lifting σ has the same effect as solving
 -- it in the source and applying σ to the result, including free names.
@@ -118,7 +137,7 @@ opaque
   commute {β = β} {x = x} r s σ u =
     cong (λ θ → θ ▹ x ↦ substTerm σ u)
       (trans (T.Open.identity β r σ)
-        (sym (trans (T.Open.drop-one β {x = x} σ (idSubst s) (substTerm σ u)) (right-id σ s))))
+        (sym (trans (T.Open.drop-one β {x = x} σ (idSubst s) (substTerm σ u)) (C.right-id σ s))))
 
 -- Keep target and factor computationally visible even when the proof
 -- relating the two traces uses propositional rewriting.
@@ -154,7 +173,7 @@ opaque
 discharge {β = β} {Γ = Γ} {Δ} {σ} {x} {i} {q} {a} u cs =
   from-run (delete Δ i q a (substTerm σ u)) cs
     (trans (cong (λ θ → θ ▹ x ↦ substTerm σ u) (T.Open.identity β (singScope Γ) σ))
-      (sym (right-id (σ ▹ x ↦ substTerm σ u) (singScope Δ))))
+      (sym (C.right-id (σ ▹ x ↦ substTerm σ u) (singScope Δ))))
 
 -- Relate the generated equation to literal substitution of the source
 -- problem. In particular, ambient variables in u skip the fresh binder.
