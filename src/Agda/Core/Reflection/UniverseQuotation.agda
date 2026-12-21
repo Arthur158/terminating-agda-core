@@ -61,9 +61,17 @@ private
   qCheckVisRel (R.arg-info R.instance′ _)                       = Left "UniverseQuotation: unsupported instance argument"
   qCheckVisRel (R.arg-info R.visible (R.modality R.irrelevant _)) = Left "UniverseQuotation: unsupported irrelevant argument"
 
-  foldApps : RawTerm → List RawTerm → RawTerm
-  foldApps f []       = f
-  foldApps f (a ∷ as) = foldApps (RApp f a) as
+foldApps : RawTerm → List RawTerm → RawTerm
+foldApps f []       = f
+foldApps f (a ∷ as) = foldApps (RApp f a) as
+
+finishDataType : UQuoteContext → RawScope → Nat → RawTerm → Either String RawType
+finishDataType uqc scope i rt@(RData _ ps _) with nthMaybe i (uqcDataSorts uqc)
+... | Just dSort = do
+        instS ← instantiateDataSort scope ps dSort
+        Right (REl instS rt)
+... | Nothing = Left "UniverseQuotation: missing result sort for datatype"
+finishDataType _ _ _ _ = Left "UniverseQuotation: expected datatype application"
 
 mutual
   quoteTypeInScope : UQuoteContext → RawScope → R.Term → Either String RawType
@@ -83,13 +91,7 @@ mutual
   ... | Just i = do
         rargs ← quoteArgsInScope uqc scope args
         rt    ← splitData i (uqcParCount uqc i) rargs
-        case rt of λ where
-          (RData _ ps _) → case nthMaybe i (uqcDataSorts uqc) of λ where
-            (Just dSort) → do
-              instS ← instantiateDataSort scope ps dSort
-              Right (REl instS rt)
-            Nothing → Left "UniverseQuotation: missing result sort for datatype"
-          _ → Left "UniverseQuotation: expected datatype application"
+        finishDataType uqc scope i rt
   ... | Nothing with lookupQName d (qeRecs (uqcEnv uqc))
   ...   | Just i = do
           rargs ← quoteArgsInScope uqc scope args

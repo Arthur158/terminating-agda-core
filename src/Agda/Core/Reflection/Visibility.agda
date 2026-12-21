@@ -219,13 +219,14 @@ module Rebuild (prefix : Nat → Nat) where
 
 open Rebuild (λ _ → zero) public
 
+-- Parameter-count oracle derived from `VisEnv` for `unquoteForInstall`.
+installParamCount : VisEnv → Nat → Nat
+installParamCount vEnv d with nthMaybe d (veDataPars vEnv)
+... | Just ps = listLen ps
+... | Nothing = zero
+
 -- Native positional hidden arguments fill parameter slots first. Supply
 -- the same erased prefix as quotation so hidden fields keep their positions.
 unquoteForInstall : UnquoteEnv → VisEnv → List VisType → VisType → RawTerm
                   → Either String R.Term
-unquoteForInstall inv vEnv = Rebuild.unquoteWithVis count inv vEnv
-  where
-    count : Nat → Nat
-    count d with nthMaybe d (veDataPars vEnv)
-    ... | Just ps = listLen ps
-    ... | Nothing = zero
+unquoteForInstall inv vEnv = Rebuild.unquoteWithVis (installParamCount vEnv) inv vEnv
