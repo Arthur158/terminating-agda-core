@@ -12,6 +12,16 @@ For a fixed context, use [ConversionHeads](../src/Agda/Core/Metatheory/Conversio
 
 Use [ApplyCastPath.At](../src/Agda/Core/Metatheory/ApplyCastPath.agda) with a fixed argument v and result term t. The input pair contains weakening-stable typing for v at the first domain and typing for t at the first codomain instantiated with v. Supply `Needs` directly or use `solve` with `LocalSearch.solver`. Then `apply` returns the analogous pair at the final product. The proof uses the domain conversions in their original direction. An argument supplied only at the final domain needs a separate reverse comparison.
 
+## Reversing dependent comparisons
+
+Use [ReverseDomain](../src/Agda/Core/Metatheory/ReverseDomain.agda) with a forward comparison p.
+
+- `replay p` tries to reverse the comparison in the same context. It does not invoke the converter.
+- `backward p` tries replay first and runs the reverse converter if replay is inconclusive.
+- `portable p` asks for a stronger guarantee. Given a successful witness h, `use h eq` reverses the comparison under the substitution justified by eq. Use `now h` for the identity substitution.
+
+For nested products, carry the function that transports the proof. Inspecting the already transported comparison can block on opaque renaming equalities. [CastBetaAudit](../src/Agda/Core/Metatheory/CastBetaAudit.agda) checks this with `twice`, tests arbitrary equation-preserving substitutions with `later` and uses the result inside `higher-beta`.
+
 ## Contracting an application through casts
 
 Use [CastBeta.At](../src/Agda/Core/Metatheory/CastBeta.agda) with the ambient context, lambda body and actual argument. Pass `LocalSearch.solver` and the complete application derivation to `contract`. A successful result already includes outer casts. For an argument with a separate weakening proof, use `beta` with the function derivation, a reduction to a product and the stable argument. See [the open example](../src/Agda/Core/Metatheory/CastBetaAudit.agda).
