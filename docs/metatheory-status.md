@@ -605,6 +605,14 @@ Given a derivation `h : Γ ⊢ u ∶ a`, [TyTerm-local](../src/Agda/Core/Metathe
 
 Changing the context by substitution can still turn a neutral function into a lambda. This proof supplies neither unrestricted conversion substitution nor transitivity.
 
+### Beta reduction through function casts
+
+[CastBeta.At.contract](../src/Agda/Core/Metatheory/CastBeta.agda) consumes a typing derivation for an application with a syntactic lambda as its operator. On success it constructs a typing derivation for the substituted body at the original application type, including outer casts. The context can be open. It traverses casts on the function, retaining a proof of reduction to a product and a function that consumes the actual argument typing. At each product comparison the argument travels backwards through the domain. The contracted body travels forwards through the instantiated codomain.
+
+[ReverseDomain](../src/Agda/Core/Metatheory/ReverseDomain.agda) reverses recorded reductions, sort comparisons, reflexivity, Level and matching primitive heads. Other heads use syntax equality or a fresh comparison in the reverse direction. Local substitution still needs successful body and codomain checks. The automatic wrapper checks direct weakening evidence for the argument. The lower-level `beta` accepts a supplied weakening-stability proof and an observed function head.
+
+[CastBetaAudit](../src/Agda/Core/Metatheory/CastBetaAudit.agda) contracts the polymorphic identity applied to a free type B, preserving an annotated B → B through a computed product, a domain cast and binder renaming. Recorded evidence suffices at zero checker fuel. A nested domain comparison separately fails at zero and succeeds at 24. This is conditional preservation for beta reduction. It leaves general conversion symmetry and arbitrary reduction steps open.
+
 ### Operational conversion under substitution
 
 [EquationConversion](../src/Agda/Core/Metatheory/EquationConversion.agda) transports supported level, sort, type, type head, term and spine comparisons. The substitution must respect local definitions by inlining them or retaining their equations. This requirement survives lifting under an ordinary binder. The conversion proof alone needs no image typing. Each reduction must reach a substitution-stable weak head, and neutral comparisons require identical endpoints. This proves transport of derivations. Whether the conversion algorithm rediscovers them remains open.
@@ -1477,6 +1485,9 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `ResumedConversion.agda` | 264 | Machine prefixes, shared closures and structural chains |
 | `ResumedConversionAudit.agda` | 131 | Changing function heads, local arguments and casts |
 | `ConversionHeads.agda` | 105 | Reduction of either endpoint and unconditional head preservation |
+| `ReverseDomain.agda` | 39 | Reverse domain comparisons by replay or a checked fallback |
+| `CastBeta.agda` | 107 | Open beta contraction through function casts |
+| `CastBetaAudit.agda` | 86 | Polymorphic identity under casts and a nested function domain |
 | `TypedCastHeads.agda` | 65 | Head transport and dependent function inversion through typed casts |
 | `ApplyCastPath.agda` | 94 | Instantiation through renamed binders and local result casts |
 | `TypedCastHeadsAudit.agda` | 80 | A computed intermediate type with a level-dependent codomain |

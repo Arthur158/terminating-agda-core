@@ -12,6 +12,12 @@ For a fixed context, use [ConversionHeads](../src/Agda/Core/Metatheory/Conversio
 
 Use [ApplyCastPath.At](../src/Agda/Core/Metatheory/ApplyCastPath.agda) with a fixed argument v and result term t. The input pair contains weakening-stable typing for v at the first domain and typing for t at the first codomain instantiated with v. Supply `Needs` directly or use `solve` with `LocalSearch.solver`. Then `apply` returns the analogous pair at the final product. The proof uses the domain conversions in their original direction. An argument supplied only at the final domain needs a separate reverse comparison.
 
+## Contracting an application through casts
+
+Use [CastBeta.At](../src/Agda/Core/Metatheory/CastBeta.agda) with the ambient context, lambda body and actual argument. Pass `LocalSearch.solver` and the complete application derivation to `contract`. A successful result already includes outer casts. For an argument with a separate weakening proof, use `beta` with the function derivation, a reduction to a product and the stable argument. See [the open example](../src/Agda/Core/Metatheory/CastBetaAudit.agda).
+
+When building a proof-producing search, keep reductions as evidence and follow the conversion constructors directly. In `advance`, a reduction changes the recorded run. Only a product comparison asks the solver for new evidence. This avoids forcing a proof of determinism just to decide which comparison comes next.
+
 ## Working under binders
 
 [ImageEnvironment.For](../src/Agda/Core/Metatheory/ImageEnvironment.agda) takes a predicate on a context, term and type, a variable rule at the lookup type, and preservation under context weakening. With those three arguments, it gives the pointwise environment relation, identity substitution, extension by a value, and lifting under an ordinary binder.
