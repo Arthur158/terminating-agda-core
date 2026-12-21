@@ -36,13 +36,13 @@ opaque
   search Δ (CtxExtend Γ x a) (SCons θ u) = do
     h ← search Δ Γ θ
     i ← inspect Δ u (substType θ a)
-    return (h , i)
+    return (h , stable-image i)
   search Δ (CtxLet Γ x b a) (SCons θ u) with synEqTerm u (substTerm θ b)
   ... | Nothing = tcError "Residual let binding disagrees with its definition"
   ... | Just (Erased refl) = do
     h ← search Δ Γ θ
     i ← inspect Δ (substTerm θ b) (substType θ a)
-    return (h , refl , i)
+    return (h , refl , stable-image i)
 
 @0 validate : (Δ : Context β) (Γ : Context α) (σ : α ⇒ β) → TCM (CtxSubst σ Γ Δ)
 validate Δ Γ σ = realize Δ Γ σ <$> search Δ Γ σ

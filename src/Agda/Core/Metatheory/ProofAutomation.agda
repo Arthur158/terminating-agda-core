@@ -7,7 +7,8 @@ open import Agda.Core.Rules.Typing
 open import Agda.Core.Metatheory.CoreTypingMetatheory using (DirectTy; DirectTyS; CtxWk; TyTerm-wk)
 open import Agda.Core.Metatheory.CoreSubjectReduction using (CtxSubst)
 open import Agda.Core.Metatheory.LocalSubstitution using (NeedsTerm)
-open import Agda.Core.Metatheory.SubstitutionImages using (Fits; realize; Image; image; align)
+open import Agda.Core.Metatheory.SubstitutionImages using (Fits; realize; Image; image; align; stable-image)
+import Agda.Core.Metatheory.WeakeningImages as W
 
 module Agda.Core.Metatheory.ProofAutomation
   {{@0 globals : Globals}} {{@0 sig : Signature}} where
@@ -36,6 +37,11 @@ instance
 
   @0 zero-level : ∀ {Γ : Context α} → Build (Image Γ TLZero levelType)
   zero-level = supply (image TyLZero tt)
+
+  @0 direct-stability : ∀ {Γ : Context α} {u a} →
+    {{@0 i : Build (Image Γ u a)}} → Build (W.Stable Γ u a)
+  direct-stability {{supply i}} = supply (stable-image i)
+  {-# OVERLAPPABLE direct-stability #-}
 
   @0 environment : ∀ {Γ Δ} {σ : α ⇒ β} →
     {{@0 h : Build (Fits Δ Γ σ)}} → Build (CtxSubst σ Γ Δ)
