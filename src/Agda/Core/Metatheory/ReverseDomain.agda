@@ -2,13 +2,15 @@
 open import Agda.Core.Prelude
 open import Agda.Core.Name
 open import Agda.Core.Syntax
+open import Agda.Core.Reduce using (ReducesTo)
+import Agda.Core.Metatheory.NeutralImages as N
 open import Agda.Core.Rules.Conversion
 open import Agda.Core.TCM.Instances
 open import Agda.Core.Checkers.Converter using (convertType; synEqTerm)
 open import Agda.Core.Metatheory.ConversionConfluence using (convSort-sym; renameTopType-refl)
 open import Agda.Core.Metatheory.CoreSyntaxAlgebra
-open import Agda.Core.Metatheory.ReductionSubst using (Law; Equations; equations)
-open import Agda.Core.Metatheory.EquationInspection using (inspect-sorts)
+open import Agda.Core.Metatheory.ReductionSubst using (Law; Equations; equations; IsStableWHNF)
+import Agda.Core.Metatheory.EquationInspection as I
 open import Agda.Core.Metatheory.IntrinsicLets using (compose-law)
 open import Agda.Core.Metatheory.StableConversion using (canonical)
 open import Agda.Core.Metatheory.DeclarativeConversionMetatheory using (renameTop-substitution)
@@ -19,7 +21,7 @@ module Agda.Core.Metatheory.ReverseDomain
   {{@0 globals : Globals}} {{@0 sig : Signature}} where
 
 private variable
-  @0 α : Scope Name
+  @0 α β γ : Scope Name
   @0 Γ : Context α
   @0 u v : Term α
   @0 a b : Type α
@@ -41,84 +43,133 @@ opaque
         (λ j i → trans (lookup-composeSubst (idSubst r) (idSubst r) j i)
           (substTerm-id r (lookupSubst (idSubst r) j i))) w k)
 
--- Keep a function for future substitutions. Inspecting the result of
--- transporting a proof would force cancellation at each nested binder.
-record Mobile (Γ : Context α) (a b : Type α) : Set where
-  constructor mobile
-  field
-    @0 use : ∀ {@0 β} {σ : _ ⇒ β} {Δ} → Equations σ Γ Δ →
-      Δ ⊢ substType σ a ≅ᵀ substType σ b
-open Mobile public
-
-record MobileHead (Γ : Context α) (u v : Term α) : Set where
-  constructor mobile-head
-  field
-    @0 run : ∀ {@0 β} {σ : _ ⇒ β} {Δ} → Equations σ Γ Δ →
-      Δ ⊢ substTerm σ u ≅ᵀᵐ substTerm σ v
-open MobileHead public
-
 @0 unit-law : (Γ : Context α) → Law (idSubst (singScope Γ)) Γ Γ
 unit-law Γ {w} k v eq = Right (k , substTerm-id (singScope Γ) (TVar (⟨ w ⟩ k)) ,
   trans eq (cong Just (sym (substTerm-id (singScope Γ) v))))
 
-@0 switch : ∀ {@0 x y} {d d′} {e : Type (α ▸ x)} {e′ : Type (α ▸ y)} {Γ : Context α} →
-  Mobile (Γ , x ∶ d) (renameTopType (singScope Γ) e′) e →
-  Mobile (Γ , y ∶ d′) e′ (renameTopType (singScope Γ) e)
-switch {x = x} {y} {d} {d′} {e} {e′} {Γ} p = mobile λ {σ = σ} {Δ} witness →
-  let r = singScope Γ
-      l = liftBindSubst {x = x} {y = y} (idSubst r)
-      first = C.rebind {x = x} {y = y} {σ = idSubst r} {Γ} {Γ} d d′ (equations (unit-law Γ))
-      eq = equations (compose-law {σ = l} {τ = σ} {Γ , x ∶ d} {Γ , y ∶ d′} {Δ}
-        (Equations.holds first) (Equations.holds witness))
-      left = trans (sym (substType-comp l σ (renameTopType r e′)))
-        (cong (substType σ) (cancel {x = x} r e′))
-  in transport (λ a → Δ ⊢ a ≅ᵀ substType σ (renameTopType r e)) left
-       (transport (λ b → Δ ⊢ _ ≅ᵀ b) (sym (substType-comp l σ e)) (use p eq))
+-- Only binder changes need the extra guarantee. General clients may
+-- still substitute a lambda for a variable when the result is stable.
+data Mode : Set where
+  arbitrary rigid : Mode
 
-@0 now : Mobile Γ a b → Γ ⊢ a ≅ᵀ b
-now {Γ = Γ} {a} {b} p =
-  let r = singScope Γ
-  in transport (λ u → Γ ⊢ u ≅ᵀ b) (substType-id r a)
-    (transport (λ v → Γ ⊢ _ ≅ᵀ v) (substType-id r b) (use p (equations (unit-law Γ))))
+private
+  @0 Env : Mode → (α ⇒ β) → Context α → Context β → Set
+  Env arbitrary σ Γ Δ = Equations σ Γ Δ
+  Env rigid σ Γ Δ = Equations σ Γ Δ × N.Free σ Γ Δ
 
-@0 function : ∀ {@0 x y q} {d d′} {e : Type (α ▸ x)} {e′ : Type (α ▸ y)} {Γ : Context α} →
-  Mobile Γ d′ d → Mobile (Γ , y ∶ d′) e′ (renameTopType (singScope Γ) e) →
-  MobileHead Γ (TPi q y d′ e′) (TPi q x d e)
-function {y = y} {d′ = d′} {e} {Γ = Γ} p k = mobile-head λ {σ = σ} {Δ} eq →
-  CTPi (use p eq) (transport (λ b → _ ⊢ _ ≅ᵀ b)
-    (renameTop-substitution {x = y} σ (singScope Γ) (singScope Δ) e)
-    (use k (C.lift {x = y} d′ eq)))
+  @0 identity : ∀ (m : Mode) (Γ : Context α) → Env m (idSubst (singScope Γ)) Γ Γ
+  identity arbitrary Γ = equations (unit-law Γ)
+  identity rigid Γ = equations (unit-law Γ) , N.unit Γ
 
-@0 portable : Γ ⊢ a ≅ᵀ b → Maybe (Mobile Γ b a)
-@0 portable-head : Γ ⊢ u ≅ᵀᵐ v → Maybe (MobileHead Γ v u)
-portable CTypeRefl = Just (mobile (λ _ → CTypeRefl))
-portable (CType s h) = do
-  ok ← inspect-sorts (convSort-sym s)
-  p ← portable-head h
-  Just (mobile λ eq → CType (C.sorts eq (convSort-sym s) ok) (run p eq))
+  @0 lift : ∀ (m : Mode) {@0 x y} {σ : α ⇒ β} {Γ Δ} (a : Type α) (b : Type β) →
+    Env m σ Γ Δ → Env m (liftBindSubst {x = x} {y = y} σ) (Γ , x ∶ a) (Δ , y ∶ b)
+  lift arbitrary a b h = C.rebind a b h
+  lift rigid a b (h , k) = C.rebind a b h , N.lift a b k
 
-portable-head CTRefl = Just (mobile-head (λ _ → CTRefl))
-portable-head (CTRedL {u' = w} r h) = do
-  ok ← canonical w
-  p ← portable-head h
-  Just (mobile-head λ eq → CTRedR (C.reduce-image eq r ok) (run p eq))
-portable-head (CTRedR {v' = w} r h) = do
-  ok ← canonical w
-  p ← portable-head h
-  Just (mobile-head λ eq → CTRedL (C.reduce-image eq r ok) (run p eq))
-portable-head (CTSort s) = do
-  ok ← inspect-sorts (convSort-sym s)
-  Just (mobile-head λ eq → CTSort (C.sorts eq (convSort-sym s) ok))
-portable-head CTLevel = Just (mobile-head (λ _ → CTLevel))
-portable-head (CTPrimTy p q eq) with eqPrimType-sound {p1 = p} {p2 = q} eq
-... | refl = Just (mobile-head (λ _ → CTRefl))
-portable-head {v = TPi _ y d′ e′} (CTPi dom cod) = do
-  d ← portable dom
-  p ← portable cod
-  Just (function d (switch {y = y} {d′ = d′} {e′ = e′} p))
-portable-head {u = u} {v} _ with synEqTerm u v
-... | Just (Erased refl) = Just (mobile-head (λ _ → CTRefl))
-... | Nothing = Nothing
+  @0 chain : ∀ (m : Mode) {σ : α ⇒ β} {τ : β ⇒ γ} {Γ Δ Θ} →
+    Env m σ Γ Δ → Env m τ Δ Θ → Env m (composeSubst σ τ) Γ Θ
+  chain arbitrary {σ = σ} {τ} {Γ} {Δ} {Θ} (equations p) (equations q) =
+    equations (compose-law {σ = σ} {τ} {Γ} {Δ} {Θ} p q)
+  chain rigid (p , r) (q , t) = chain arbitrary p q , N.compose r t
+
+  @0 accepts : Mode → Term α → Set
+  accepts arbitrary = IsStableWHNF
+  accepts rigid = λ _ → ⊤
+
+  @0 inspect : (m : Mode) (t : Term α) → Maybe (accepts m t)
+  inspect arbitrary = canonical
+  inspect rigid = λ _ → Just tt
+
+  @0 reduce : ∀ (m : Mode) {σ : α ⇒ β} {Γ Δ u v} → Env m σ Γ Δ →
+    ReducesTo Γ u v → accepts m v → ReducesTo Δ (substTerm σ u) (substTerm σ v)
+  reduce arbitrary e p h = C.reduce-image e p h
+  reduce rigid (e , h) p _ = N.preserve e h p
+
+module Under (m : Mode) where
+  private
+    @0 keep : ∀ {σ : α ⇒ β} {@0 x} {Γ Δ} (a : Type α) → Env m σ Γ Δ →
+      Env m (liftBindSubst {x = x} {y = x} σ) (Γ , x ∶ a) (Δ , x ∶ substType σ a)
+    keep {σ = σ} a = lift m a (substType σ a)
+
+  module Check = I.Inspect (accepts m) (inspect m)
+  module Push = C.Transport (accepts m) (Env m) keep (reduce m)
+
+  -- Keep a function for future substitutions. Inspecting the result of
+  -- transporting a proof would force cancellation at each nested binder.
+  record Mobile (Γ : Context α) (a b : Type α) : Set where
+    constructor mobile
+    field
+      @0 use : ∀ {@0 β} {σ : _ ⇒ β} {Δ} → Env m σ Γ Δ →
+        Δ ⊢ substType σ a ≅ᵀ substType σ b
+  open Mobile public
+
+  record MobileHead (Γ : Context α) (u v : Term α) : Set where
+    constructor mobile-head
+    field
+      @0 run : ∀ {@0 β} {σ : _ ⇒ β} {Δ} → Env m σ Γ Δ →
+        Δ ⊢ substTerm σ u ≅ᵀᵐ substTerm σ v
+  open MobileHead public
+
+  @0 switch : ∀ {@0 x y} {d d′} {e : Type (α ▸ x)} {e′ : Type (α ▸ y)} {Γ : Context α} →
+    Mobile (Γ , x ∶ d) (renameTopType (singScope Γ) e′) e →
+    Mobile (Γ , y ∶ d′) e′ (renameTopType (singScope Γ) e)
+  switch {x = x} {y} {d} {d′} {e} {e′} {Γ} p = mobile λ {σ = σ} {Δ} witness →
+    let r = singScope Γ
+        l = liftBindSubst {x = x} {y = y} (idSubst r)
+        first = lift m {x = x} {y = y} {σ = idSubst r} {Γ} {Γ} d d′ (identity m Γ)
+        eq = chain m {σ = l} {τ = σ} {Γ , x ∶ d} {Γ , y ∶ d′} {Δ} first witness
+        left = trans (sym (substType-comp l σ (renameTopType r e′)))
+          (cong (substType σ) (cancel {x = x} r e′))
+    in transport (λ a → Δ ⊢ a ≅ᵀ substType σ (renameTopType r e)) left
+         (transport (λ b → Δ ⊢ _ ≅ᵀ b) (sym (substType-comp l σ e)) (use p eq))
+
+  @0 now : Mobile Γ a b → Γ ⊢ a ≅ᵀ b
+  now {Γ = Γ} {a} {b} p =
+    let r = singScope Γ
+    in transport (λ u → Γ ⊢ u ≅ᵀ b) (substType-id r a)
+      (transport (λ v → Γ ⊢ _ ≅ᵀ v) (substType-id r b) (use p (identity m Γ)))
+
+  @0 function : ∀ {@0 x y q} {d d′} {e : Type (α ▸ x)} {e′ : Type (α ▸ y)} {Γ : Context α} →
+    Mobile Γ d′ d → Mobile (Γ , y ∶ d′) e′ (renameTopType (singScope Γ) e) →
+    MobileHead Γ (TPi q y d′ e′) (TPi q x d e)
+  function {y = y} {d′ = d′} {e} {Γ = Γ} p k = mobile-head λ {σ = σ} {Δ} eq →
+    CTPi (use p eq) (transport (λ b → _ ⊢ _ ≅ᵀ b)
+      (renameTop-substitution {x = y} σ (singScope Γ) (singScope Δ) e)
+      (use k (lift m {x = y} d′ (substType σ d′) eq)))
+
+  @0 portable : Γ ⊢ a ≅ᵀ b → Maybe (Mobile Γ b a)
+  @0 portable-head : Γ ⊢ u ≅ᵀᵐ v → Maybe (MobileHead Γ v u)
+  portable CTypeRefl = Just (mobile (λ _ → CTypeRefl))
+  portable (CType s h) = do
+    ok ← Check.inspect-sorts (convSort-sym s)
+    p ← portable-head h
+    Just (mobile λ eq → CType (Push.sorts eq (convSort-sym s) ok) (run p eq))
+
+  portable-head CTRefl = Just (mobile-head (λ _ → CTRefl))
+  portable-head (CTRedL {u' = w} r h) = do
+    ok ← inspect m w
+    p ← portable-head h
+    Just (mobile-head λ eq → CTRedR (reduce m eq r ok) (run p eq))
+  portable-head (CTRedR {v' = w} r h) = do
+    ok ← inspect m w
+    p ← portable-head h
+    Just (mobile-head λ eq → CTRedL (reduce m eq r ok) (run p eq))
+  portable-head (CTSort s) = do
+    ok ← Check.inspect-sorts (convSort-sym s)
+    Just (mobile-head λ eq → CTSort (Push.sorts eq (convSort-sym s) ok))
+  portable-head CTLevel = Just (mobile-head (λ _ → CTLevel))
+  portable-head (CTPrimTy p q eq) with eqPrimType-sound {p1 = p} {p2 = q} eq
+  ... | refl = Just (mobile-head (λ _ → CTRefl))
+  portable-head {v = TPi _ y d′ e′} (CTPi dom cod) = do
+    d ← portable dom
+    p ← portable cod
+    Just (function d (switch {y = y} {d′ = d′} {e′ = e′} p))
+  portable-head {u = u} {v} _ with synEqTerm u v
+  ... | Just (Erased refl) = Just (mobile-head (λ _ → CTRefl))
+  ... | Nothing = Nothing
+
+open Under arbitrary public
+module Rename = Under rigid
 
 -- Recursively reverse both components before transporting the codomain.
 @0 replay : Γ ⊢ a ≅ᵀ b → Maybe (Γ ⊢ b ≅ᵀ a)
@@ -135,8 +186,8 @@ heads (CTPrimTy p q eq) with eqPrimType-sound {p1 = p} {p2 = q} eq
 ... | refl = Just CTRefl
 heads {v = TPi _ y d′ e′} (CTPi dom cod) = do
   d ← replay dom
-  p ← portable cod
-  Just (CTPi d (now (switch {y = y} {d′ = d′} {e′ = e′} p)))
+  p ← Rename.portable cod
+  Just (CTPi d (Rename.now (Rename.switch {y = y} {d′ = d′} {e′ = e′} p)))
 heads {u = u} {v} _ with synEqTerm u v
 ... | Just (Erased refl) = Just CTRefl
 ... | Nothing = Nothing

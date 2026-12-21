@@ -12,7 +12,9 @@ open import Agda.Core.Metatheory.LocalSearch using (solver)
 import Agda.Core.Metatheory.CastBeta as B
 
 open import Agda.Core.Metatheory.ReverseDomain using (backward)
+import Agda.Core.Metatheory.NeutralImages as N
 import Agda.Core.Metatheory.AuditSupport as Test
+open import Agda.Core.Checkers.Converter using (convertType)
 import Agda.Core.Metatheory.ReverseDomain as R
 open import Agda.Core.Metatheory.ReductionSubst using (Equations)
 module Agda.Core.Metatheory.CastBetaAudit
@@ -95,23 +97,41 @@ opaque
   @0 reversed : Γ ⊢ target ≅ᵀ poly "A" dom
   reversed = extract (runTCM (backward dependent) (MkTCEnv (sing sig) (fuel 0))) tt
 
-  -- An annotation on a bare variable reduces to an unstable head.
-  -- Here the general equation transport test is inconclusive.
+  -- Keep the original fallback input fixed. The direct converter
+  -- needs fuel, but the recorded comparison now suffices.
   @0 type-var : Type (mempty ▸ "B" ▸ "A")
   type-var = El levelSort (TVar (⟨ "A" ⟩ inHere))
 
-  @0 returns : Type (mempty ▸ "B" ▸ "A") → Type (mempty ▸ "B")
-  returns e = El (funSort (typeSort dom) levelSort) (TPi QOmega "A" dom e)
+  @0 original : Type (mempty ▸ "B" ▸ "A") → Type (mempty ▸ "B")
+  original e = El (funSort (typeSort dom) levelSort) (TPi QOmega "A" dom e)
 
-  @0 neutral : Γ ⊢ returns type-var ≅ᵀ returns (wrap type-var)
-  neutral = CType CSortRefl (CTPi CTypeRefl
+  @0 same-name : Γ ⊢ original type-var ≅ᵀ original (wrap type-var)
+  same-name = CType CSortRefl (CTPi CTypeRefl
     (CType CSortRefl (CTRedR (⟨ sing sig ⟩ (fuel 2 ⟨ refl ⟩)) CTRefl)))
 
-  @0 insufficient : Test.ok (runTCM (backward neutral) (MkTCEnv (sing sig) (fuel 0))) → ⊥
+  @0 insufficient : Test.ok (runTCM (convertType Γ (original (wrap type-var)) (original type-var))
+    (MkTCEnv (sing sig) (fuel 0))) → ⊥
   insufficient ()
 
-  @0 retried : Γ ⊢ returns (wrap type-var) ≅ᵀ returns type-var
-  retried = extract (runTCM (backward neutral) (MkTCEnv (sing sig) (fuel 24))) tt
+  @0 replayed : Γ ⊢ original (wrap type-var) ≅ᵀ original type-var
+  replayed = extract (runTCM (backward same-name) (MkTCEnv (sing sig) (fuel 0))) tt
+
+  -- Renaming the binder preserves the stuck result. Change the
+  -- domain as well, so syntax equality cannot discharge this test.
+  @0 returns : (x : Name) → Type (mempty ▸ "B") → Type (mempty ▸ "B" ▸ x) →
+    Type (mempty ▸ "B")
+  returns x d e = El (funSort (typeSort d) levelSort) (TPi QOmega x d e)
+
+  @0 left-type right-type : Type (mempty ▸ "B")
+  left-type = returns "A" dom (El levelSort (TVar (⟨ "A" ⟩ inHere)))
+  right-type = returns "X" (wrap dom) (wrap (El levelSort (TVar (⟨ "X" ⟩ inHere))))
+
+  @0 neutral : Γ ⊢ left-type ≅ᵀ right-type
+  neutral = CType CSortRefl (CTPi domain
+    (CType CSortRefl (CTRedR (⟨ sing sig ⟩ (fuel 2 ⟨ refl ⟩)) CTRefl)))
+
+  @0 no-recheck : Γ ⊢ right-type ≅ᵀ left-type
+  no-recheck = extract (runTCM (backward neutral) (MkTCEnv (sing sig) (fuel 0))) tt
 
   -- A product in the codomain forces a second change of context.
   @0 outer : Type (mempty ▸ "B" ▸ "l") → Type (mempty ▸ "B")
@@ -171,3 +191,12 @@ opaque
 
   @0 higher-beta : Γ ⊢ id-arg ∶ higher levelType
   higher-beta = extract (runTCM (Higher.contract solver higher-app) (MkTCEnv (sing sig) (fuel 0))) tt
+
+  @0 renamed-later : ∀ {@0 β} {σ : (mempty ▸ "B") ⇒ β} {Δ} →
+    Equations σ Γ Δ → N.Free σ Γ Δ →
+    Δ ⊢ substType σ right-type ≅ᵀ substType σ left-type
+  renamed-later eq h = R.Rename.use (from-just-proof (R.Rename.portable neutral) tt) (eq , h)
+
+  -- The unrestricted recognizer retains its conservative boundary.
+  @0 still-restricted : found (R.portable neutral) → ⊥
+  still-restricted ()
