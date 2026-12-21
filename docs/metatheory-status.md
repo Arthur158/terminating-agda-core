@@ -667,13 +667,21 @@ The application rule uses the type before the function cast to reconstruct the p
 
 ### Replaying reductions after substitution
 
-[ReductionReplay.extract](../src/Agda/Core/Metatheory/ReductionReplay.agda) reads a completed machine run. When its final environment is empty, the pending stack determines a continuation. For every substitution respecting local equations, any completed evaluation of the substituted answer transfers to the substituted source. This includes answers where a variable becomes a lambda and pending applications start running again. The proof makes no termination assumption about arbitrary terms.
+[ClosureReplay](../src/Agda/Core/Metatheory/ClosureReplay.agda) proves that a machine state and the term reconstructed from it have exactly the same completed weak-head results. This holds in open contexts with arbitrary saved environments and pending eliminations. The fuel required for the two runs can differ.
 
-The procedure first uses stable or syntactically unchanged results. The continuation route needs fuel only for the substituted answer. `At.replay-ok` gives success at all sufficiently large budgets given extraction and a terminating answer. For retained bindings the fallback evaluates both images and compares the resulting heads. This fallback is conservative.
+For a reduction u ⇓ v and a substitution σ respecting local let equations, the following equivalence holds for every w.
+
+    σ(u) ⇓ w   ⇔   σ(v) ⇓ w
+
+The prefix simulation reaches a state whose readback is σ(v). The forward implication uses `residual` to remove the prefix and flatten the remaining run. The reverse implication uses `resume` to restore the saved environment and prepend the prefix. Neither direction establishes that a run exists.
+
+[ClosureLookup](../src/Agda/Core/Metatheory/ClosureLookup.agda) distinguishes initial bindings that were inlined from later bindings shared by both machines. Lookup through initial bindings terminates by recursion on the older environment. [ClosureMirror](../src/Agda/Core/Metatheory/ClosureMirror.agda) synchronizes the remaining steps and proves that matched states have equal readbacks. This includes extending both environments with all fields of a selected case branch.
+
+[ReductionReplay.extract](../src/Agda/Core/Metatheory/ReductionReplay.agda) now returns a continuation directly for every source reduction. After the stable and unchanged shortcuts, `At.replay` evaluates only the substituted answer. `At.replay-ok` and `At.replay-source-ok` guarantee eventual success given termination of either image. `Connected` combines reductions in both directions with structural alignments. One completed endpoint suffices for the chain. For intrinsic casts, `stable-cast` requires uniform weak-head termination at one endpoint, supported sort conversion, stable source typing and target formation.
 
 [LevelReplay](../src/Agda/Core/Metatheory/LevelReplay.agda) uses a common result as a zero-offset inequality on either side of an arbitrary offset. Cut elimination uses determinism even for neutral results. The resulting evidence applies in the destination context. A further substitution may require replay. For a recognized local certificate, `Budget.necessary` and `sufficient` characterize success by the individual reduction calls. The sort versions are `invert-sort` and `build`. Recognition can decline distinct neutral spines before this theorem applies.
 
-[LevelReplayAudit](../src/Agda/Core/Metatheory/LevelReplayAudit.agda) substitutes the identity function for f under successor and maximum. The original comparison involves (f annotated with its function type) applied to zero. The persistent inspector declines it. The local procedure succeeds at fuel four, when direct reduction of the substituted annotated application still exhausts its budget. A separate example uses a let-bound argument and the retained-binding fallback. These are machine fuel results, independent of wall-clock speed.
+[LevelReplayAudit](../src/Agda/Core/Metatheory/LevelReplayAudit.agda) substitutes the identity function for f under successor and maximum. The original comparison involves (f annotated with its function type) applied to zero. The persistent inspector declines it. The local procedure succeeds at fuel four, when direct reduction of the substituted annotated application still exhausts its budget. The same fuel separation holds for a let-bound argument. A nested example follows two old bindings after a fresh beta step and transfers the result through a mixed chain. These are machine fuel results, independent of wall-clock speed.
 
 ### Computed universe levels
 
@@ -1370,9 +1378,12 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `CheckerAgreement.agda` | 207 | Exact trace characterization and non-let certificate transfer. |
 | `EquationInspection.agda` | 96 | Partial recognition of conversion proofs that respect equations. |
 | `ComputedLevelCut.agda` | 150 | Prove inspector completeness and composition for levels with stable reductions |
-| `ReductionReplay.agda` | 113 | Recover continuations from reductions and replay the substituted answer. |
+| `ClosureLookup.agda` | 166 | Resolve saved variable bindings by finite lookup chains. |
+| `ClosureMirror.agda` | 245 | Synchronize visible machine steps and preserve readback. |
+| `ClosureReplay.agda` | 133 | Transfer evaluation both ways between closures and their readbacks. |
+| `ReductionReplay.agda` | 135 | Recover continuations from reductions and replay the substituted answer. |
 | `LevelReplay.agda` | 134 | Replay local level comparisons at arbitrary offsets and characterize success. |
-| `LevelReplayAudit.agda` | 69 | Exercise resumed evaluation, retained local bindings and fuel limits. |
+| `LevelReplayAudit.agda` | 102 | Exercise resumed evaluation, retained local bindings and fuel limits. |
 | `LevelCut.agda` | 289 | Compose structural universe inequalities with arbitrary offsets. |
 | `OpenLevelCut.agda` | 66 | Recover structural evidence for every open level comparison. |
 | `UniverseJoin.agda` | 71 | Compare typed endpoints across convertible universe annotations. |

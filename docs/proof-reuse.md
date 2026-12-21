@@ -4,7 +4,9 @@ The useful test for an abstraction is what a new proof author must supply. This 
 
 ## When substitution restarts evaluation
 
-Use [ReductionReplay.extract](../src/Agda/Core/Metatheory/ReductionReplay.agda) with the source reduction. A successful result transfers any run of the substituted answer. `At.replay` also handles stable results and tries a comparison for retained environments. Consume the result with `heads` or `terms`.
+Given a source reduction and a substitution preserving let equations, use [ClosureReplay.resume](../src/Agda/Core/Metatheory/ClosureReplay.agda) to transfer a completed run of the substituted answer to the substituted source. Use `residual` for the converse. Both work with arbitrary environments. For an intermediate machine state, `flatten` and `restore` transfer completed runs to and from the readback.
+
+[ReductionReplay.extract](../src/Agda/Core/Metatheory/ReductionReplay.agda) returns a continuation directly. Earlier callers can remove the `from-just` step and the extraction premise of `At.replay-ok`. Use `At.replay-source-ok` if you have a run of the source image instead. For multiple comparisons use `Connected` and `transfer`. One endpoint run supplies both sides of `At.connected`.
 
 For a fixed substitution and evidence that it preserves let equations, use [LevelReplay.At.transport-sort](../src/Agda/Core/Metatheory/LevelReplay.agda) on the original sort derivation. Use `inspect-local` followed by `At.levels` for individual inequalities. Local results may require another replay after further substitution. Use `UniverseJoin` when you need a single certificate for all future images.
 
