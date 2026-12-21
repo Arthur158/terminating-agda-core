@@ -140,6 +140,6 @@ The regression uses `vcons : ∀ {n} → A → Vec A n → Vec A (step n)` with 
 
 ## 5. Remaining Limitations & Next Steps
 
-- **Non-`Set₀` sorts in `RPi`**: requires integrating R05's universe-aware sort inference into `Reflection.agda` and `Discover.agda`.
-- **`RCase`, `RProj`, `RLet`, `RAnn`**: not yet included in `SupportedTerm` for `unquoteWithVis-roundtrip`.
-- **Automatic proof of `checkProgramMetadata (discover ...)`**: currently discharged per concrete `Program` by `refl`; proving `Discover.build` always satisfies `EnvAligned × VisAligned` symbolically is a natural follow-up for R07.
+- **Non-`Set₀` sorts in `RPi`**: **resolved in R08** (`UniverseQuotation.agda` + `UnifiedFidelity.agda`); the historical `rpi-sort-loss-counterexample` is preserved for context-free `Quotation.reflectTerm`, while `quoteTermInScope` and `unified-roundtrip` preserve true universe sorts.
+- **`RCase`, `RProj`, `RLet`, `RAnn`**: not yet included in `SupportedTerm` / `UnifiedTerm` for round-trip fidelity (though `unquoteForInstall-agrees-with-Rebuild` in R08 covers all `RawTerm`s).
+- **Automatic proof of `checkProgramMetadata (discover ...)`**: **substantially resolved in R08** (`DiscoverySoundness.agda` proves `buildEnv-EnvAligned` and `buildEnv-PrimsUnshadowed` symbolically from independent source-level `DiscoveryNamesValid`, and `UnifiedFidelity.certifyProgram` certifies discovered `Program`s with `StrongVisAligned`). See `docs/reflection-discovery-soundness.md`.
