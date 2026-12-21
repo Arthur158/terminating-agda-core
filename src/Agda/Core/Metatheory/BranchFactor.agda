@@ -7,6 +7,7 @@ open import Agda.Core.Rules.Unification
 open import Agda.Core.TCM.Instances
 open import Agda.Core.Metatheory.CoreSubjectReduction using (CtxSubst)
 open import Agda.Core.Metatheory.LocalSubstitution using (Square; square)
+import Agda.Core.Metatheory.SubstitutionSearch as S
 import Agda.Core.Metatheory.TraceFactor as T
 import Agda.Core.Metatheory.UnificationReplay as U
 
@@ -45,3 +46,13 @@ module Compare {@0 α β γ ω : Scope Name} {@0 r s : RScope Name}
 
   @0 check : CtxSubst candidate Ξ Ω → TCM (Square δ solution Ξ Θ d)
   check typed = (λ h → build (h , typed)) <$> F.Plan.check plan actual
+
+  -- Fail on incompatible indices before spending fuel on image typing.
+  @0 discover : TCM Required
+  discover = do
+    exact ← F.Plan.check plan actual
+    typed ← S.validate Ω Ξ candidate
+    return (exact , typed)
+
+  @0 synthesize : TCM (Square δ solution Ξ Θ d)
+  synthesize = build <$> discover
