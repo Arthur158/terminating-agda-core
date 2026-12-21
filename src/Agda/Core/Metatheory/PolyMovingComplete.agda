@@ -191,3 +191,24 @@ local-let-level {Γ = Γ} {x} {u} {a} {v = v} (_ , e) k with basic Γ (TLet x u 
 escape-level {Γ = Γ} {u = u} {b = b} ρ p with family Γ (substTop (singScope Γ) u b)
 ... | Just _ = _ , refl
 ... | Nothing rewrite snd (families p) = _ , refl
+
+import Agda.Core.Metatheory.PolyReplay as B
+
+-- The two searches per argument happen in different contexts. A hit
+-- on each side suffices, without recognizing the result as a family.
+@0 Replays : (Γ : Context α) (x : Name) (u : Term α) (a : Type α) (i : Nat)
+  (v : Term (α ▸ x)) (b : Type (α ▸ x)) → Nat → Set
+Replays Γ x u a i v b n =
+  Σ[ h ∈ B.Local Γ x u a i v b n ] replay-body Γ x u a i v ≡ Just (b , n , h)
+
+@0 replay-head : (Γ : Context α) (x : Name) (u : Term α) (a : Type α) (i : Nat) →
+  Replays Γ x u a i (TVar (⟨ x ⟩ inHere)) (weakenType (subBindDrop subRefl) a) i
+replay-head {α = α} Γ x u a i rewrite decNamesIn-refl {γ = α ▸ x} (⟨ x ⟩ inHere) = _ , refl
+
+@0 replay-application : ∀ {Γ : Context α} {x u a i y s q n}
+  {f v : Term (α ▸ x)} {d} {b : Type ((α ▸ x) ▸ y)} →
+  Replays Γ x u a i f (El s (TPi q y d b)) (suc n) →
+  Hit (supply (CtxLet Γ x u a) v d) →
+  Hit (pending Γ (substTerm (idSubst (singScope Γ) ▹ x ↦ u) v) (substTop (singScope Γ) u d)) →
+  Replays Γ x u a i (TApp f v) (substType (idSubst (singScope (CtxLet Γ x u a)) ▹ y ↦ v) b) n
+replay-application (_ , e) j k rewrite e | snd j | snd k = _ , refl

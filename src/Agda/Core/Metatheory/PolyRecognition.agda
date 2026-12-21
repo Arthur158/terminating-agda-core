@@ -347,13 +347,14 @@ import Agda.Core.Metatheory.PolyRunLet as D
 open import Agda.Core.Checkers.Converter using (synEqTerm)
 
 import Agda.Core.Metatheory.PolyEscape as E
+import Agda.Core.Metatheory.PolyReplay as B
 open import Agda.Core.Metatheory.AuditSupport using (fuel)
 
 -- This search runs in the outer context and never recurses on
 -- substituted syntax. Its fuel is independent of the worker being
 -- certified. Exhaustion here is a recognition miss.
 private
-  @0 outer-code : (Γ : Context α) (v l : Term α) → Maybe (A.Offer Γ v (sortType (STyp l)))
+  @0 outer-code : (Γ : Context α) (v : Term α) (a : Type α) → Maybe (A.Offer Γ v a)
   outer-code Γ TLevel _ = Just A.offer-level
   outer-code Γ (TSort (STyp k)) _ = A.offer-set-check <$> basic Γ k
   outer-code Γ v _ = do
@@ -364,7 +365,7 @@ private
   @0 outer-result : (ρ : TCEnv) (Γ : Context α) (a : Type α) → Maybe (Results Γ a)
   outer-result ρ Γ (El (STyp l) v) = do
     h ← basic Γ l
-    k ← outer-code Γ v l
+    k ← outer-code Γ v (sortType (STyp l))
     p ← E.recheck ρ h k
     Just (0 , p)
   outer-result _ _ _ = Nothing
@@ -435,6 +436,34 @@ private
   independent Nothing = Nothing
   independent (Just h) = Just (λ _ → h)
 
+-- Keep the remaining telescope when the substituted result falls
+-- outside the grammar. Only the bound variable can start this path.
+@0 Replay : (Γ : Context α) (x : Name) (u : Term α) → Type α → Nat → Term (α ▸ x) → Set
+Replay Γ x u a i v = Σ[ b ∈ Type _ ] Σ[ n ∈ Nat ] B.Local Γ x u a i v b n
+
+@0 pending : (Γ : Context α) (v : Term α) (a : Type α) → Maybe (B.Pending Γ v a)
+pending Γ v (El (STyp TLZero) TLevel) = do
+  h ← basic Γ v
+  B.replay search-env (A.offer-computation h)
+pending Γ v (El _ (TPi _ _ _ _)) = Just (λ _ cw → (λ ()) , (λ l ()))
+pending Γ v a = do
+  h ← outer-code Γ v a
+  B.replay search-env h
+
+private
+  @0 replay-step : ∀ {Γ : Context α} {x u a i} {f : Term (α ▸ x)}
+    (v : Term (α ▸ x)) → Replay Γ x u a i f →
+    ((d : Type (α ▸ x)) → Maybe (M.Supply (CtxLet Γ x u a) v d)) →
+    Maybe (Replay Γ x u a i (TApp f v))
+  replay-step {Γ = Γ} {x} {u} v (El s (TPi q y d b) , suc n , h) arg = do
+    k ← arg d
+    let σ = idSubst (singScope Γ) ▹ x ↦ u
+    m ← pending Γ (substTerm σ v) (substType σ d)
+    Just (_ , n , B.advance {σ = σ} h k m)
+  replay-step _ _ _ = Nothing
+
+@0 replay-body : (Γ : Context α) (x : Name) (u : Term α) (a : Type α) (i : Nat)
+  (v : Term (α ▸ x)) → Maybe (Replay Γ x u a i v)
 @0 local-run : ∀ {P : Set} {n} (Γ : Context α) (i : NameIn α) →
   (P → R.Stable Γ (lookupVar Γ i) n) → (v : Term α) → Maybe (Using P Γ v)
 @0 local-level : ∀ {P : Set} {n} (Γ : Context α) (i : NameIn α) →
@@ -447,10 +476,13 @@ private
 
 -- Infer the binding before choosing the context for the body.
 route Γ (TLet x u v) = prefer (from-binding Γ (TLet x u v)) (do
-  f ← route Γ u
-  delayed Γ x u v f (λ a i →
-    let Δ = CtxLet Γ x u a
-    in prefer (lift-route (route Δ v)) (local-run Δ (⟨ x ⟩ inHere) (D.top Γ x u a i) v)))
+  f@(a , i , h) ← route Γ u
+  prefer (delayed Γ x u v f (λ b j →
+    let Δ = CtxLet Γ x u b
+    in prefer (lift-route (route Δ v)) (local-run Δ (⟨ x ⟩ inHere) (D.top Γ x u b j) v)))
+    (do
+      b , n , g ← replay-body Γ x u a i v
+      Just (_ , n , B.close h g)))
 route Γ (TApp u v) = prefer (continue-run v (route Γ u) (supply Γ v))
   (from-binding Γ (TApp u v))
 route Γ (TLSuc l) = do
@@ -480,6 +512,14 @@ supply Γ (TSort (STyp l)) a = do
   h ← level-check Γ l
   Just (M.supply-set h)
 supply Γ v a = prefer (as-input Γ v a) (via-run Γ v a (route Γ v))
+
+replay-body Γ x u a i (TVar j) = do
+  Erased refl ← synEqTerm (TVar j) (TVar (⟨ x ⟩ inHere))
+  Just (_ , i , B.start Γ x u a i)
+replay-body Γ x u a i (TApp f v) = do
+  g ← replay-body Γ x u a i f
+  replay-step v g (supply (CtxLet Γ x u a) v)
+replay-body _ _ _ _ _ _ = Nothing
 
 local-run Γ i h (TVar j) = do
   Erased refl ← synEqTerm (TVar j) (TVar i)
