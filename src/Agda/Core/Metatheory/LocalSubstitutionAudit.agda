@@ -27,6 +27,8 @@ import Agda.Core.Metatheory.SubstitutionSearch as Search
 open import Agda.Core.Metatheory.AuditSupport using (ok; fuel; extract)
 open import Agda.Core.Checkers.Unifier using (checkIsCtxVar)
 import Agda.Core.Metatheory.LocalSearch as LS
+import Agda.Core.Metatheory.EquationConversion as EC
+open import Agda.Core.Checkers.Converter using (synEqType)
 open import Agda.Core.TCM.TCM using (runTCM; MkTCEnv)
 open import Agda.Core.Metatheory.CoreTypingMetatheory using (ctxWk-extend)
 import Agda.Core.Metatheory.PersistentTyping as P
@@ -301,3 +303,56 @@ opaque
       (TelEq (TSCons ff TSNil) (TSCons ff TSNil) (ExtendTel QOmega "i" bool EmptyTel)))
     (MkTCEnv (sing sig) (fuel 24))) → ⊥
   solved-is-not-conflict ()
+
+opaque
+  unfolding ScopeThings RScope SC.Scoped.ScopeCheckThings sig B no yes ff tt' bool
+    test good S.Fits Search.search dependent specialize subExtScope extScope subToSubst
+    substExtScopeKeep
+
+  -- A case can be a substitution image, even though the stronger
+  -- SubstDirectTy property was refuted for good above.
+  @0 known-case : ok (runTCM (Search.from-typing good) (MkTCEnv (sing sig) (fuel 0)))
+  known-case = tt
+
+  -- Inference for a bare constructor scrutinee requires an annotation.
+  @0 case-image : CtxEmpty ⊢ test (TAnn ff bool) ∶ bool
+  case-image = extract (runTCM
+    (LS.apply-images CtxEmpty (SNil ▹ "x" ↦ test (TAnn ff bool))
+      (TyTVar {Γ = CtxExtend CtxEmpty "x" bool} {x = ⟨ "x" ⟩ inHere}))
+    (MkTCEnv (sing sig) (fuel 24))) tt
+
+  @0 wrong-case : ok (runTCM (Search.inspect CtxEmpty (test (TAnn tt' bool)) bool)
+    (MkTCEnv (sing sig) (fuel 24))) → ⊥
+  wrong-case ()
+
+  -- A is neutral in the source. The annotation blocks syntax equality
+  -- even after A becomes Level. Conversion must actually reduce it.
+  @0 A : Term (mempty ▸ "A" ▸ "v")
+  A = TVar (⟨ "A" ⟩ inThere inHere)
+
+  @0 annotated : ∀ {@0 α} → Term α → Type α
+  annotated u = El levelSort (TAnn u (sortType levelSort))
+
+  @0 cv : dependent ⊢ El levelSort A ≅ᵀ annotated A
+  cv = CType CSortRefl (CTRedR (⟨ sing sig ⟩ (fuel 2 ⟨ refl ⟩)) CTRefl)
+
+  @0 nonstructural : EC.TypesOK cv → ⊥
+  nonstructural (_ , () , _)
+
+  @0 syntactically-distinct : synEqType levelType (annotated {mempty} TLevel) ≡ Nothing
+  syntactically-distinct = refl
+
+  @0 converted : CtxEmpty ⊢ TLZero ∶ annotated TLevel
+  converted = extract (runTCM (LS.apply-images CtxEmpty specialize
+    (TyConv (TyTVar {x = ⟨ "v" ⟩ inHere}) cv))
+    (MkTCEnv (sing sig) (fuel 24))) tt
+
+  @0 conversion-needs-fuel : ok (runTCM (Solver.cast LS.solver specialize CtxEmpty cv)
+    (MkTCEnv (sing sig) (fuel 0))) → ⊥
+  conversion-needs-fuel ()
+
+opaque
+  unfolding indexed B0.unified
+  @0 unification-excluded : ok (runTCM (Search.from-typing indexed)
+    (MkTCEnv (sing sig) (fuel 24))) → ⊥
+  unification-excluded ()

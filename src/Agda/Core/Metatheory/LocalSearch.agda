@@ -8,7 +8,7 @@ open import Agda.Core.Rules.Conversion
 open import Agda.Core.Rules.Typing
 open import Agda.Core.TCM.Instances
 open import Agda.Core.Checkers.Unifier using (unify; UnifySolved; UnifyAbsurd; UnifyStuck)
-open import Agda.Core.Checkers.Converter using (synEqType)
+open import Agda.Core.Checkers.Converter using (convertType)
 open import Agda.Core.Metatheory.CoreSubjectReduction using (CtxSubst)
 open import Agda.Core.Metatheory.LocalSubstitution
 open import Agda.Core.Metatheory.EquationInspection using (inspect-types)
@@ -26,9 +26,13 @@ private
     (cv : Γ ⊢ a ≅ᵀ b) → TCM (Cast σ Δ cv)
   check-cast {a = a} {b} σ Δ cv with inspect-types cv
   ... | Just h = return (structural h)
-  ... | Nothing with synEqType (substType σ a) (substType σ b)
-  ...   | Just (Erased eq) = return (same eq)
-  ...   | Nothing = tcError "Cast needs additional conversion evidence"
+  -- convertType tries syntactic equality before running the converter.
+  ... | Nothing = MkTCM run
+    where
+    @0 run : TCEnv → Either TCError (Cast σ Δ cv)
+    run env with runTCM (convertType Δ (substType σ a) (substType σ b)) env in eq
+    ... | Left err = Left err
+    ... | Right p = Right (rechecked env eq)
 
 -- Each leaf must justify the original rule. Stuck never witnesses a
 -- conflict and a conflict never supplies a reachable branch body.

@@ -5,6 +5,7 @@ open import Agda.Core.Name
 open import Agda.Core.Syntax
 open import Agda.Core.Reduce
 open import Agda.Core.TCM.Instances
+open import Agda.Core.Checkers.Converter using (convertType)
 open import Agda.Core.Rules.Conversion
 open import Agda.Core.Rules.Unification
 open import Agda.Core.Metatheory.CoreSyntaxAlgebra using (substTerm-comp; substType-comp)
@@ -30,6 +31,10 @@ data Cast {α β : Scope Name} (σ : α ⇒ β) (Δ : Context β) {Γ : Context 
     ∀ {a b} → Γ ⊢ a ≅ᵀ b → Set where
   structural : ∀ {a b} {cv : Γ ⊢ a ≅ᵀ b} → C.TypesOK cv → Cast σ Δ cv
   same : ∀ {a b} {cv : Γ ⊢ a ≅ᵀ b} → substType σ a ≡ substType σ b → Cast σ Δ cv
+  -- A local check can recover a conversion after substitution changes a head.
+  rechecked : ∀ {a b} {cv : Γ ⊢ a ≅ᵀ b} (env : TCEnv)
+    {p : Δ ⊢ substType σ a ≅ᵀ substType σ b} →
+    runTCM (convertType Δ (substType σ a) (substType σ b)) env ≡ Right p → Cast σ Δ cv
   resume : ∀ {s t u v w} {cv : Γ ⊢ El s u ≅ᵀ El t v} →
     (p : Γ ⊢ s ≅ˢ t) → C.SortsOK p → R.Chain u v →
     ReducesTo Δ (substTerm σ u) w → Cast σ Δ cv
@@ -40,6 +45,7 @@ data Cast {α β : Scope Name} (σ : α ⇒ β) (Δ : Context β) {Γ : Context 
 @0 convert : ∀ {σ : α ⇒ β} {Γ Δ a b} → CtxSubst σ Γ Δ →
   (cv : Γ ⊢ a ≅ᵀ b) → Cast σ Δ cv → Δ ⊢ substType σ a ≅ᵀ substType σ b
 convert cs cv (structural ok) = C.types (equations (from-context cs)) cv ok
+convert cs cv (rechecked _ {p} _) = p
 convert {σ = σ} {Δ = Δ} {a} cs cv (same e) =
   transport (λ b → Δ ⊢ substType σ a ≅ᵀ b) e CTypeRefl
 convert {σ = σ} cs cv (resume p ok ch r) =
