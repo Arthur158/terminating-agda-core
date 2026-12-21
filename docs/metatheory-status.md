@@ -508,7 +508,17 @@ at `Level` and use the entire let as a level argument. The local lookup type can
 
 [PolyMovingComplete](../src/Agda/Core/Metatheory/PolyMovingComplete.agda) proves recognition of the local variable, extension by supported arguments and acceptance by the level recognizer. These compose with the existing result agreement theorem for the enclosing call. Separately, `convert-run` extends the argument path to ordinary terms with a recognized run and the required type formation evidence. This includes a polymorphic identity application computing a type that serves as a later function domain.
 
-[PolyRunLetAudit](../src/Agda/Core/Metatheory/PolyRunLetAudit.agda) checks exact rebinding, level arithmetic, local function use, dependent arguments, invalid values and fuel exhaustion. It also distinguishes checking from inference. The worker infers the type of the displayed let, while the certificate wrapper still misses standalone inference. The checking proof uses the expected type from the outer context. Inference needs formation of the substituted result in that context.
+[PolyRunLetAudit](../src/Agda/Core/Metatheory/PolyRunLetAudit.agda) checks exact rebinding, level arithmetic, local function use, dependent arguments, invalid values and fuel exhaustion. It now certifies standalone inference of the displayed let, preserving its stored universe level. The checking proof uses the expected type from the outer context. Inference needs formation of the substituted result in that context.
+
+### Standalone inference after a local call
+
+With `k = let t = 0 in t` and `partial-id = let l = k in id l`, the result of `let f = partial-id in f Level 0` is exactly `El (STyp k) TLevel`. The conversion to `levelType` is needed only for a later check. The formation proof for the inferred result must live outside the definition of f.
+
+[PolyRecognition](../src/Agda/Core/Metatheory/PolyRecognition.agda) now passes the binding's evidence to local applications during inference. It first tries to recover the substituted type's full argument count. For a level binding it can instead instantiate the original family in the body context when the worker supplies the binding's typing under weakening. [escape-level](../src/Agda/Core/Metatheory/PolyMovingComplete.agda) proves this path succeeds for every recognized source family, independently of the search budget.
+
+For other supported types `El (STyp l) v`, [PolyEscape](../src/Agda/Core/Metatheory/PolyEscape.agda) checks l at Level and v at Set l in the outer context. The level typing and the type image together give formation under every weakening. The lemma `recheck-hit` proves that with the required recognition witnesses, two successful checks suffice. This last path proves formation with zero tracked arguments. It uses a separate search budget of 48. Exhaustion leaves the expression unrecognized by this path. The original worker still uses its caller's budget.
+
+[PolyEscapeAudit](../src/Agda/Core/Metatheory/PolyEscapeAudit.agda) separates a failed outer search, an incompatible stored sort, a bad value and an exhausted worker. The second positive example binds the successor of a local call, returns an identity function with two remaining arguments and applies both. General substitution of arbitrary conversion derivations remains open.
 
 ### Universe levels in explicit annotations
 
@@ -1366,16 +1376,18 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `PolyResidual.agda` | 74 | Remaining argument and formation evidence under weakening |
 | `PolyResidualAudit.agda` | 132 | Computed level substitution outside the family grammar |
 | `PolyMobileChain.agda` | 160 | Certified applications and conversion under weakening |
+| `PolyEscape.agda` | 57 | Formation of an inferred result in the outer context |
+| `PolyEscapeAudit.agda` | 77 | Outer formation, search fuel and remaining arguments |
 | `PolyRunLet.agda` | 139 | Inference-dependent let proofs and argument conversion |
-| `PolyRunLetAudit.agda` | 133 | Rebinding, local applications and computed type arguments |
-| `PolyMovingComplete.agda` | 183 | Recognition of returned functions used in level arguments |
+| `PolyRunLetAudit.agda` | 135 | Rebinding, local applications and computed type arguments |
+| `PolyMovingComplete.agda` | 193 | Recognition of returned functions used in level arguments |
 | `PolyMobility.agda` | 100 | Certified polymorphic typing under weakening |
 | `PolyLevels.agda` | 177 | Exact let inference, checking and nested levels |
 | `PolyLetAudit.agda` | 123 | Dependent results, higher-rank uses and additional arguments after substitution |
 | `PolyLevelsAudit.agda` | 134 | Nested bindings, stored levels and fuel-sensitive calls |
 | `PolyComputedArguments.agda` | 194 | Converted arguments, residual advancement and computed targets |
 | `PolyComputedAudit.agda` | 131 | Computed calls, retained levels and nested polymorphic uses |
-| `PolyRecognition.agda` | 632 | Bidirectional body recognition and certified public results |
+| `PolyRecognition.agda` | 687 | Bidirectional body recognition and certified public results |
 | `PolyRecognitionComplete.agda` | 317 | Recognition completeness and preservation of checker output |
 | `PolyRecognitionAudit.agda` | 96 | Automatic certificates, annotation boundaries and misses |
 | `PolyCheckingAudit.agda` | 105 | Open, computed, higher-order and rejected calls |
