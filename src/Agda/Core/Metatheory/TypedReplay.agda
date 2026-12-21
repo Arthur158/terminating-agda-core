@@ -17,6 +17,7 @@ open import Agda.Core.Metatheory.ReductionSubst using (Equations; equations)
 import Agda.Core.Metatheory.NeutralImages as N
 import Agda.Core.Metatheory.ReverseDomain as R
 import Agda.Core.Metatheory.ReplaySuccess as S
+import Agda.Core.Metatheory.ReplayInference as Search
 
 module Agda.Core.Metatheory.TypedReplay
   {{@0 globals : Globals}} {{@0 sig : Signature}} where
@@ -99,30 +100,10 @@ module Budget (@0 limit : Fuel) where
     intro (TLMax _ _) = yes-test
     intro _ = no-test
 
-    @0 arithmetic : ∀ {i} (p : Γ ⊢ u +[ i ]≤ˡ v) → Maybe (S.Arithmetic p)
-    arithmetic LLRefl = Just tt
-    arithmetic LLZero = Just tt
-    arithmetic (LLSucL p) = arithmetic p
-    arithmetic (LLSucR p) = arithmetic p
-    arithmetic (LLSucBoth p) = arithmetic p
-    arithmetic (LLMaxL p q) = witness (both (test _ (arithmetic p)) (test _ (arithmetic q)))
-    arithmetic (LLMaxR1 p) = arithmetic p
-    arithmetic (LLMaxR2 p) = arithmetic p
-    arithmetic (LLRedL _ p) = arithmetic p
-    arithmetic (LLRedR _ p) = arithmetic p
-    arithmetic (LLNeu _) = Nothing
+    open Search using (arithmetic; sorts)
 
     @0 pair : ∀ {i j} → Γ ⊢ u +[ i ]≤ˡ v → Γ ⊢ v +[ j ]≤ˡ u → Test
     pair p q = both (test (S.Arithmetic p) (arithmetic p)) (test (S.Arithmetic q) (arithmetic q))
-
-    @0 sorts : ∀ {s t} (p : Γ ⊢ s ≅ˢ t) → Maybe (S.SortFit p)
-    sorts (CSortTyp p q) = witness (pair p q)
-    sorts (CSortProp p q) = witness (pair p q)
-    sorts (CSortSSet p q) = witness (pair p q)
-    sorts CSortRefl = Just tt
-    sorts (CSortInf _ _ _) = Just tt
-    sorts (CSortPropInf _ _ _) = Just tt
-    sorts (CSortSSetInf _ _ _) = Just tt
 
     @0 spine : Γ ⊢ u ~ v ∶ a → Test
     @0 arg : Γ ⊢ u ≅ v ∶ a → Test
@@ -301,11 +282,24 @@ module Budget (@0 limit : Fuel) where
     Just (_ , d , h)
 
   -- Prepare a reusable guarantee without running reverse conversion.
-  @0 prepare : ∀ {t} (p : Γ ⊢ a ≅ᵀ b) → Γ ⊢ unType b ∶ t → Maybe (B.Guaranteed p)
-  prepare p d = do
+  @0 from-typing : ∀ {t} (p : Γ ⊢ a ≅ᵀ b) → Γ ⊢ unType b ∶ t → Maybe (B.Guaranteed p)
+  from-typing p d = do
     i ← witness (fragment p)
     h ← endpoint d
     Just (guaranteed p i h)
+
+  -- Preserve the direct typing proof when available. A changed product
+  -- can invalidate its exact index, so infer the actual index on failure.
+  @0 prepare : ∀ {t} (p : Γ ⊢ a ≅ᵀ b) → Γ ⊢ unType b ∶ t → Maybe (B.Guaranteed p)
+  prepare p d with from-typing p d
+  ... | Just h = Just h
+  ... | Nothing = Search.Budget.prepare limit p
+
+  @0 prepare-ok : ∀ {t} (p : Γ ⊢ a ≅ᵀ b) (d : Γ ⊢ unType b ∶ t) →
+    B.Guaranteed p → S.Found (prepare p d)
+  prepare-ok p d cert with from-typing p d
+  ... | Just _ = tt
+  ... | Nothing = Search.Budget.prepare-ok limit p cert
 
 open Budget None public hiding (backward)
 
@@ -334,6 +328,10 @@ function-cost d = threshold d
 @0 plan : ∀ {t} (p : Γ ⊢ a ≅ᵀ b) (d : Γ ⊢ unType b ∶ t) →
   Maybe (S.Budget.Guaranteed (threshold d) p)
 plan p d = Budget.prepare (threshold d) p d
+
+@0 plan-ok : ∀ {t} (p : Γ ⊢ a ≅ᵀ b) (d : Γ ⊢ unType b ∶ t) →
+  S.Budget.Guaranteed (threshold d) p → S.Found (plan p d)
+plan-ok p d = Budget.prepare-ok (threshold d) p d
 
 @0 replay-above : ∀ {t} (p : Γ ⊢ a ≅ᵀ b) (d : Γ ⊢ unType b ∶ t) →
   S.Found (plan p d) → (env : TCEnv) → threshold d ≤F tcFuel env →
