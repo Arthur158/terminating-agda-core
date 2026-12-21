@@ -30,7 +30,7 @@ See the [progress tracker](progress.md) for estimates by research area and chang
 | Universe-level arithmetic & `SLeq` | **Proved (unconditional)** | [`CoreTypingMetatheory.agda`](../src/Agda/Core/Metatheory/CoreTypingMetatheory.agda) | None |
 | Canonical forms (`TLam`, `TDataCon`, `TRecCon`, `TLit`) | **Proved (unconditional)** | [`CoreSubjectReduction.agda`](../src/Agda/Core/Metatheory/CoreSubjectReduction.agda) | None |
 | [Substitution with local evidence](#substitution-with-local-evidence) | **Proved conditionally** | [LocalSubstitution](../src/Agda/Core/Metatheory/LocalSubstitution.agda) | All term and branch rules. Casts, solved branches and conflicts have obligations for the chosen substitution. |
-| Full typing substitution (all 25/25 `TyTerm` constructors, **including `TyCase`**) | **Vacuous under current hypotheses** | [`ConversionSubst.agda`](../src/Agda/Core/Metatheory/ConversionSubst.agda) (`TyTerm-subst-full`) | `CoreMetaHyp` (conversion substitution & open unification substitution) |
+| Full typing substitution (all 26 `TyTerm` constructors, **including `TyCase`**) | **Vacuous under current hypotheses** | [`ConversionSubst.agda`](../src/Agda/Core/Metatheory/ConversionSubst.agda) (`TyTerm-subst-full`) | `CoreMetaHyp` (conversion substitution & open unification substitution) |
 | Krivine-machine soundness of big-step `EvalC` (`EvalC u v → ReducesTo CtxEmpty u v`) | **Proved (unconditional)** | [`ConversionSubst.agda`](../src/Agda/Core/Metatheory/ConversionSubst.agda) (`evalC-reduces`, `evalC-ksteps`) | None (discharges `ConvInvHyp.ci-evalC-reduces`!) |
 | Unrestricted closed subject reduction for declarative typing | **Open** | [BranchAudit.agda](../src/Agda/Core/Metatheory/BranchAudit.agda) | The former derivation is blocked by `wrong-index-impossible`. |
 | Closed subject reduction on validated entries | **Proved** | [CheckedReduction.agda](../src/Agda/Core/Metatheory/CheckedReduction.agda) and [ReductionExamples.agda](../src/Agda/Core/Metatheory/ReductionExamples.agda) | Evaluation search and type validation must succeed. All five example entry points pass. |
@@ -554,6 +554,12 @@ The sort of a dependent function can discard one of its component levels. For ex
 [PiSortAudit](../src/Agda/Core/Metatheory/PiSortAudit.agda) excludes an invalid domain under an infinite codomain and an invalid codomain under an infinite domain. Neither expression has a raw typing at any type. Public checking and inference reject both at every fuel budget. The audit also accepts a reducible level with a well-typed unused binding and a codomain whose level refers to the bound variable.
 
 The extracted `TyPi` proof format changed. Regenerate extracted sources and any stored certificates. Both Haskell verification paths replay all four premises. Universe reflection checks the two sorts when constructing `tokPi` and translates those witnesses into the two level proofs.
+
+### Reusable proof interfaces
+
+See the [proof reuse guide](proof-reuse.md) for what to supply when adding a substitution interpretation, a derivation property, a logical relation, a unification trace, a recursive postcondition or a compiler target. The two existing substitution interpretations share one environment construction. The two termination interpreters for mixed arities share one accessibility proof. The two supported backend targets consume a common theorem about erased observations.
+
+For a fixed pair of unification traces, [BranchFactor.Compare](../src/Agda/Core/Metatheory/BranchFactor.agda) computes the only possible exact factor in any target scope. Its `complete` theorem obtains the reconstruction and typing obligations from any typed factor satisfying the same equation. Its `build` theorem produces a square from those obligations. The open test in LocalSubstitutionAudit retains a free variable while the trace changes from a solution to a deletion. Automatic selection of a suitable trace and proof of typing for the factor remain open.
 
 ### Substitution with local evidence
 
@@ -1160,7 +1166,7 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `ErasureCertificate.agda` | 127 | Structural certificate synthesis and preservation of deep observations |
 | `Examples.agda` | 1,288 | Five compiler theorem instantiations and positive and negative certification checks |
 | `Conservative.agda` | 215 | Full-arity translation and simulation |
-| `TotalCompiler.agda` | 137 | Total compilation and optional validated entries |
+| `TotalCompiler.agda` | 164 | Total compilation and optional validated entries |
 | `PersistentTyping.agda` | 143 | Reusable typed equality, substitutions and guarded branches |
 | `StableConversion.agda` | 255 | Typed comparison and substitution-safe cast replay |
 | `DependentTransport.agda` | 237 | Typed argument comparison, stable casts, computed results and projections |
@@ -1174,7 +1180,8 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `BinderAudit.agda` | 202 | Changed domains, annotations, guard paths and open telescope checks |
 | `GuardChain.agda` | 83 | Finite guard search with typed composite equalities |
 | `BodyReplay.agda` | 134 | Guard endpoint reuse and structural replay of closed branch bodies |
-| `TraceFactor.agda` | 227 | Exact instance characterization, residual uniqueness and local reconstruction |
+| `BranchFactor.agda` | 47 | Necessary and sufficient obligations for fixed unification traces |
+| `TraceFactor.agda` | 232 | Exact instance characterization, residual uniqueness and local reconstruction |
 | `UnificationReplay.agda` | 105 | Guard generation and verification of unifier substitutions |
 | `CheckedReduction.agda` | 559 | Dependent beta and let contraction, evaluation and validation |
 | `ProofObservationAudit.agda` | 109 | Certificate coverage and proof irrelevance regressions |
@@ -1183,7 +1190,8 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `RuntimeIRCorrectness.agda` | 518 | Unconditional big-step & deep observable preservation (`lowerToR-sim`, `lowerToR-preserves-obs`) |
 | `CoreHaskell.agda` | 193 | Unscoped, flat integer-tag Core-Haskell AST (`HExpr`, `HAlt`, `HSig`, `HEnv`, `HVal`, `lowerToH`, `lowerSigToH`) |
 | `CoreHaskellCorrectness.agda` | 423 | Unconditional scope-erasure round-trip, big-step simulation (`lowerToH-sim`), deep observable preservation (`lowerToH-preserves-obs`, `eTerm-to-core-haskell-preserves-obs`) |
-| `Normalization.agda` | 331 | Unconditional Tait reducibility normalization, adequacy & consistency for STLC + Gödel System T (`Bool`, `Nat`, `RedNat-elim`) + `⊥` |
+| `SemanticFunction.agda` | 35 | Function interpretation shared by normalization and level evaluation |
+| `Normalization.agda` | 329 | Unconditional Tait reducibility normalization, adequacy & consistency for STLC + Gödel System T (`Bool`, `Nat`, `RedNat-elim`) + `⊥` |
 | `Reflection.agda` | 721 | Bidirectional MetaAgda (`quoteToRawMacro`, `unquoteFromRawMacro`, `simplifyAndUnquoteMacro`, `quoteDefinitionTC`, `quoteDefMacro`, `compileToCoreHaskell`, `runVerifiedPass`) |
 | `Reflection/Checked.agda` | 109 | [Checked revisions](checked-reflection.md), dependency registration and unquotation |
 | `Reflection/Queries.agda` | 83 | Closed inference, checking and conversion under a checked signature |
@@ -1263,7 +1271,7 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `PredicativityAudit.agda` | 88 | Local certification versus whole-signature termination |
 | `CallAccessibility.agda` | 191 | Well-foundedness of the non-strict calls used by level constants |
 | `LevelCalls.agda` | 130 | Recover call edges under application spines and local bindings |
-| `LevelTermination.agda` | 188 | Evaluation and depth for named levels with higher-order local computation |
+| `LevelTermination.agda` | 190 | Evaluation and depth for named levels with higher-order local computation |
 | `GlobalLevels.agda` | 36 | Extract evaluation from whole-signature termination |
 | `GlobalLevelsAudit.agda` | 108 | Checked higher-order example and rejection of an indirect cycle |
 | `SizeDomain.agda` | 98 | Well-founded size domains, natural numbers and path orders |
@@ -1284,9 +1292,9 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `UnaryTermination.agda` | 288 | Shared body traversal and unary group certification |
 | `BinaryTermination.agda` | 162 | Binary group certification using both argument heights |
 | `FamilyShapes.agda` | 211 | Uniform datatype heads and inline case expressions |
-| `MixedTermination.agda` | 383 | Heterogeneous arguments and structural case splits |
+| `MixedTermination.agda` | 405 | Heterogeneous arguments and structural case splits |
 | `MixedTerminationAudit.agda` | 155 | Flag, growing counter, list descent and mismatched input rejection |
-| `ResultTermination.agda` | 347 | Declared result families, nested calls and recursive let bindings |
+| `ResultTermination.agda` | 351 | Declared result families, nested calls and recursive let bindings |
 | `CheckedCalls.agda` | 80 | Ordinary head check to graph membership and semantic call plan |
 | `LetReplay.agda` | 73 | Bounded substitution for nullary definitions with leading lets |
 | `AcceptanceAudit.agda` | 155 | Accepted level, stuck axiom application and automatic closed let recovery |
@@ -1384,10 +1392,11 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `ComputedFamilies.agda` | 145 | Formation and repeated instantiation with mobile level images |
 | `ComputedSpines.agda` | 75 | Computed level arguments at every position |
 | `ComputedSpinesAudit.agda` | 81 | Open beta redex and let arguments under repeated binders |
-| `PolyImages.agda` | 111 | Type and level images under context weakening |
+| `ImageEnvironment.agda` | 62 | Substitution environments from variables and weakening |
+| `PolyImages.agda` | 79 | Type and level images under context weakening |
 | `PolyFamilies.agda` | 137 | Formation and substitution through mixed binders |
 | `PolyStrengthening.agda` | 97 | Recovery of polymorphic types from weakening |
-| `PolySubstitution.agda` | 128 | Simultaneous substitution with a new result arity |
+| `PolySubstitution.agda` | 96 | Simultaneous substitution with a new result arity |
 | `PolyClosureAudit.agda` | 85 | Function-valued specialization and open level arguments |
 | `PolyChecking.agda` | 303 | Recursive checker certificates for polymorphic calls |
 | `PolyIdentity.agda` | 113 | Exact specialization of universe-polymorphic identity |
@@ -1434,9 +1443,9 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `SortValidityAudit.agda` | 67 | All-budget rejection of the malformed annotation |
 | `PiSortAudit.agda` | 90 | All-budget rejection of malformed domain and codomain levels |
 | `ExpectedSortAudit.agda` | 40 | All-budget exclusion of a malformed expected or inferred type |
-| `RecursiveValidity.agda` | 310 | Local characterization and certified premise selection |
+| `RecursiveValidity.agda` | 377 | Local characterization and certified premise selection |
 | `BinderValidity.agda` | 77 | Hereditary validity of open and instantiated types |
-| `RecursiveValidityAudit.agda` | 85 | Cast depth, let contexts, Pi inversion and public inference |
+| `RecursiveValidityAudit.agda` | 99 | Cast depth, let contexts, Pi inversion and public inference |
 | `IntrinsicInversion.agda` | 102 | Constructor, lambda and let introduction and inversion |
 | `IntrinsicSubstitution.agda` | 180 | Stable typed images, composition, weakening and substitution |
 | `IntrinsicLets.agda` | 235 | Equation-respecting environments, composition, contraction and type aliases |
@@ -1450,7 +1459,7 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `LocalSubstitution.agda` | 339 | Typed substitution through casts and dependent branches |
 | `LocalContraction.agda` | 60 | Open beta and zeta with local evidence |
 | `LocalEvidence.agda` | 50 | Structural evidence synthesis and persistent typing |
-| `LocalSubstitutionAudit.agda` | 140 | Positive and negative substitution tests across all branch rules |
+| `LocalSubstitutionAudit.agda` | 173 | Positive and negative substitution tests across all branch rules |
 | `StructuralSubstitution.agda` | 191 | Mutual derivation of stability for terms and arguments |
 | `IntrinsicSpineAudit.agda` | 172 | Indexed constructor, record and malformed hidden parameter |
 | `IntrinsicLetAudit.agda` | 136 | Retained and inlined aliases, incompatible same-universe replacement and open annotation |
