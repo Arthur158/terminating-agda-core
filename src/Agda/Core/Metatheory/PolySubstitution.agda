@@ -67,43 +67,11 @@ as-type (variable′ i) e h = zero , ref h e
 as-type (level _) () h
 as-type (type-image {n = n} p) refl h = n , p
 
-@0 Env : (σ : α ⇒ β) → Context α → Context β → Set
-Env {α} σ Γ Δ = ∀ {@0 w} (k : w ∈ α) →
-  Image Δ (lookupSubst σ w k) (substType σ (lookupVar Γ (⟨ w ⟩ k)))
+import Agda.Core.Metatheory.ImageEnvironment as E
+open E.For Image variable′ push public
 
 @0 levels : ∀ {σ : α ⇒ β} → Env σ Γ Δ → Images σ Γ Δ
 levels {σ = σ} h {⟨ w ⟩ k} s = as-level (h k) (cong (substType σ) (slot-type s))
-
-@0 identity : (Γ : Context α) → Env (idSubst (singScope Γ)) Γ Γ
-identity Γ {w} k rewrite substTerm-id (singScope Γ) (TVar (⟨ w ⟩ k))
-  | substType-id (singScope Γ) (lookupVar Γ (⟨ w ⟩ k)) = variable′ (⟨ w ⟩ k)
-
-opaque
-  unfolding ScopeThings
-  @0 extend : ∀ {σ : α ⇒ β} {v} → Env σ Γ Δ → Image Δ v (substType σ a) →
-    Env (σ ▹ x ↦ v) (Γ , x ∶ a) Δ
-  extend {Δ = Δ} {a = a} {x = x} {σ} {v} h m (Zero ⟨ IsZero refl ⟩) =
-    transport (Image Δ v) (sym (substType-weaken-drop {x = x} σ v a)) m
-  extend {Γ = Γ} {Δ = Δ} {a = a} {x = x} {σ} {v} h m {w} (Suc n ⟨ IsSuc k ⟩) =
-    let j = n ⟨ k ⟩
-        e = trans (sym (substType-weaken-drop {x = x} σ v (lookupVar Γ (⟨ w ⟩ j))))
-              (cong (substType (σ ▹ x ↦ v)) (sym (inBindCase-there j _ _)))
-    in transport (Image Δ _) e (transport (λ u → Image Δ u _)
-         (sym (lookupSubst-cons-there-c {y = x} σ v w j)) (h j))
-
-  @0 lift : ∀ {σ : α ⇒ β} → Env σ Γ Δ →
-    Env (liftBindSubst σ) (Γ , x ∶ a) (Δ , x ∶ substType σ a)
-  lift {β = β} {Γ = Γ} {Δ = Δ} {x = x} {a} {σ} h =
-    extend {Γ = Γ} {a = a} {x = x} {σ = weakenSubst p σ} old fresh
-    where
-    @0 p : β ⊆ (β ▸ x)
-    p = subBindDrop {y = x} subRefl
-    @0 old : Env (weakenSubst p σ) Γ (Δ , x ∶ substType σ a)
-    old {w} k = transport (Image _ _) (weakenType-subst p σ (lookupVar Γ (⟨ w ⟩ k)))
-      (transport (λ u → Image _ u (weakenType p (substType σ (lookupVar Γ (⟨ w ⟩ k))))) (weakenTerm-subst p σ (TVar (⟨ w ⟩ k)))
-        (push (ctxWk-extend Δ (substType σ a)) (h k)))
-    @0 fresh : Image (Δ , x ∶ substType σ a) (TVar (⟨ x ⟩ inHere)) (substType (weakenSubst p σ) a)
-    fresh = transport (Image _ _) (weakenType-subst p σ a) (variable′ (⟨ x ⟩ inHere))
 
 -- Substituting a function type for A can increase the arity of A.
 -- Recompute it at references and propagate it through codomains.
