@@ -19,10 +19,14 @@ import Agda.Core.Metatheory.LocalContraction as L
 import Agda.Core.Metatheory.BranchFactor as BF
 import Agda.Core.Metatheory.TraceFactor as TF
 import Agda.Core.Metatheory.UnificationReplay as UR
-import Agda.Core.Metatheory.BinderTransport as BT
 import Agda.Core.Metatheory.BranchAudit as B0
 
-open import Agda.Core.Metatheory.LocalEvidence
+open import Agda.Core.Metatheory.ProofAutomation
+import Agda.Core.Metatheory.SubstitutionImages as S
+import Agda.Core.Metatheory.SubstitutionSearch as Search
+open import Agda.Core.Metatheory.AuditSupport using (ok; fuel)
+open import Agda.Core.TCM.TCM using (runTCM; MkTCEnv)
+open import Agda.Core.Metatheory.CoreTypingMetatheory using (ctxWk-extend)
 import Agda.Core.Metatheory.PersistentTyping as P
 module Agda.Core.Metatheory.LocalSubstitutionAudit where
 
@@ -60,7 +64,7 @@ opaque
     (TyDataCon TyNil)
 
   @0 changed : CtxEmpty ⊢ select tt' ∶ bool
-  changed = L.beta {u = tt'} (TyDataCon TyNil) source tt auto
+  changed = L.beta {u = tt'} (TyDataCon TyNil) source auto auto
 
   -- Inlining a type alias removes the only cast obligation, even
   -- when the term being cast is an ambient variable.
@@ -72,7 +76,7 @@ opaque
   local = TyConv TyTVar (alias-conversion inHere refl tt)
 
   @0 open-zeta : outer ⊢ TVar (⟨ "y" ⟩ inHere) ∶ levelType
-  open-zeta = L.zeta TyLevel local tt (tt , same refl)
+  open-zeta = L.zeta TyLevel local auto auto
 
   -- The open branch from BranchAudit.open-unify-refuted. Its source
   -- solution fixes x to no. Substituting no changes solution to deletion.
@@ -149,7 +153,7 @@ opaque
 opaque
   unfolding ScopeThings RScope SC.Scoped.ScopeCheckThings sig B no ff bool
     B0.right-solution B0.two-fields B0.right-eq telescopeDrop shrinkFromCut
-    shrinkContext idShrinkSubst UR.shrink TF.Open.Solved
+    shrinkContext idShrinkSubst UR.shrink TF.Open.Solved S.Fits Search.search yes tt'
 
   @0 ambient : Context (mempty ▸ "y")
   ambient = CtxExtend CtxEmpty "y" bool
@@ -167,7 +171,73 @@ opaque
 
   @0 open-square : Square mapping (unifStepsSubst (singScope B0.two-fields) B0.right-solution)
     ambient ambient fixed
-  open-square = OpenCase.build ((refl , tt) , BT.identity ambient)
+  open-square = OpenCase.build auto
 
   @0 retains-variable : OpenCase.candidate ≡ idSubst (singScope ambient)
   retains-variable = refl
+
+  @0 automatic-open : ok (runTCM OpenCase.synthesize (MkTCEnv (sing sig) (fuel 24)))
+  automatic-open = tt
+
+  module @0 Mistyped = BF.Compare B0.right-solution ((SNil ▹ "y" ↦ TLZero) ▹ "x" ↦ ff) deletion
+  module @0 Disagrees = BF.Compare B0.right-solution
+    ((SNil ▹ "y" ↦ TVar (⟨ "y" ⟩ inHere)) ▹ "x" ↦ tt') deletion
+
+  @0 bad-image : ok (runTCM Mistyped.synthesize (MkTCEnv (sing sig) (fuel 24))) → ⊥
+  bad-image ()
+
+  @0 bad-index : ok (runTCM Disagrees.synthesize (MkTCEnv (sing sig) (fuel 24))) → ⊥
+  bad-index ()
+
+opaque
+  unfolding ScopeThings RScope SC.Scoped.ScopeCheckThings sig B D no ff bool
+    B0.wrap B0.box B0.declared ix S.Fits Search.search good test
+
+  @0 dependent : Context (mempty ▸ "A" ▸ "v")
+  dependent = CtxExtend (CtxExtend CtxEmpty "A" (sortType levelSort))
+    "v" (El levelSort (TVar (⟨ "A" ⟩ inHere)))
+
+  @0 specialize : (mempty ▸ "A" ▸ "v") ⇒ mempty
+  specialize = (SNil ▹ "A" ↦ TLevel) ▹ "v" ↦ TLZero
+
+  @0 dependent-result : CtxEmpty ⊢ TLZero ∶ levelType
+  dependent-result = instantiate CtxEmpty specialize
+    (TyTVar {Γ = dependent} {x = ⟨ "v" ⟩ inHere})
+
+  @0 checked-dependent : ok (runTCM (Search.validate CtxEmpty dependent specialize)
+    (MkTCEnv (sing sig) (fuel 24)))
+  checked-dependent = tt
+
+  @0 alias : Context (mempty ▸ "x")
+  alias = CtxLet CtxEmpty "x" TLZero levelType
+
+  @0 let-result : CtxEmpty ⊢ TLZero ∶ levelType
+  let-result = instantiate CtxEmpty (SNil ▹ "x" ↦ TLZero) (TyTVar {Γ = alias} {x = ⟨ "x" ⟩ inHere})
+
+  @0 alias-ok : ok (runTCM (Search.validate CtxEmpty alias (SNil ▹ "x" ↦ TLZero))
+    (MkTCEnv (sing sig) (fuel 24)))
+  alias-ok = tt
+
+  @0 alias-wrong : ok (runTCM (Search.validate CtxEmpty alias (SNil ▹ "x" ↦ TLSuc TLZero))
+    (MkTCEnv (sing sig) (fuel 24))) → ⊥
+  alias-wrong ()
+
+  @0 lifted-case : CtxEmpty , "x" ∶ bool ⊢ test ff ∶ bool
+  lifted-case = weaken-typing (ctxWk-extend {x = "x"} CtxEmpty bool) good
+
+  @0 packed-case : S.Image CtxEmpty (test ff) bool
+  packed-case = given good
+
+  private
+    instance
+      @0 boolean-image : Build (S.Image CtxEmpty ff bool)
+      boolean-image = supply (construct CtxEmpty no TSNil TSNil)
+
+  @0 boxed : S.Image CtxEmpty (B0.box ff) B0.declared
+  boxed = construct CtxEmpty B0.wrap TSNil (TSCons ff TSNil)
+
+  -- The second field checks against the type given by the first.
+  @0 dependent-fields : Fields CtxEmpty (TSCons TLevel (TSCons TLZero TSNil))
+    (ExtendTel QOmega "A" (sortType levelSort)
+      (ExtendTel QOmega "v" (El levelSort (TVar (⟨ "A" ⟩ inHere))) EmptyTel))
+  dependent-fields = auto
