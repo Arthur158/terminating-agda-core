@@ -520,6 +520,16 @@ For other supported types `El (STyp l) v`, [PolyEscape](../src/Agda/Core/Metathe
 
 [PolyEscapeAudit](../src/Agda/Core/Metatheory/PolyEscapeAudit.agda) separates a failed outer search, an incompatible stored sort, a bad value and an exhausted worker. The second positive example binds the successor of a local call, returns an identity function with two remaining arguments and applies both. General substitution of arbitrary conversion derivations remains open.
 
+### Applying a function after leaving a let
+
+Consider `(let f = partial-id in f Level) 0` with the computed level k above. The worker already accepts this expression. The certificate for the intermediate result must retain the arrow from Level to Level, including the stored sort `STyp k`. A proof that the intermediate type is well formed on its own does not license the next application.
+
+[PolyReplay](../src/Agda/Core/Metatheory/PolyReplay.agda) pairs a worker certificate inside the let with stability of the substituted type outside it. Both carry the same remaining argument count. At the bound variable, substituting into the weakened type recovers the original type. For each application, `advance` consumes the inner argument and uses the outer domain's formation proof to obtain an image of the substituted argument. Commutation of substitution with top substitution aligns the two resulting codomains. Closing the let keeps the resulting count.
+
+[PolyMovingComplete](../src/Agda/Core/Metatheory/PolyMovingComplete.agda) proves recognition at the variable and after each application given successful inner supply and outer image search. [PolyRecognition](../src/Agda/Core/Metatheory/PolyRecognition.agda) attempts this path after earlier routes miss. It covers application chains headed by the current binding. Outer checks use the separate 48-unit search budget. The proof does not give unrestricted substitution for conversion or completeness for every worker success.
+
+[PolyReplayAudit](../src/Agda/Core/Metatheory/PolyReplayAudit.agda) compares applying the type argument inside and outside the let. Both placements preserve the exact stored result. It also checks a wrong universe, a wrong final argument, an unrelated head and exhausted worker fuel.
+
 ### Universe levels in explicit annotations
 
 [AnnotationValidity](../src/Agda/Core/Metatheory/AnnotationValidity.agda) recovers `WfSort Γ (typeSort a)` and `WfType Γ a` from any typing of `TAnn u a`, even through outer conversions. The first premise of `TyAnn` checks the level expression in `Set`, `Prop` or `SSet` at `Level`. Infinite sorts carry a natural number tag and use zero as a uniform trivial witness. The new premise participates in weakening, substitution, certificate traversal, erasure and completeness. The latter accounts for its own recursive budget and conversion sites.
@@ -1378,16 +1388,18 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `PolyMobileChain.agda` | 160 | Certified applications and conversion under weakening |
 | `PolyEscape.agda` | 57 | Formation of an inferred result in the outer context |
 | `PolyEscapeAudit.agda` | 77 | Outer formation, search fuel and remaining arguments |
+| `PolyReplay.agda` | 82 | Preserve argument counts across substitution in local calls |
+| `PolyReplayAudit.agda` | 110 | Partial applications across a let and negative cases |
 | `PolyRunLet.agda` | 139 | Inference-dependent let proofs and argument conversion |
 | `PolyRunLetAudit.agda` | 135 | Rebinding, local applications and computed type arguments |
-| `PolyMovingComplete.agda` | 193 | Recognition of returned functions used in level arguments |
+| `PolyMovingComplete.agda` | 214 | Recognition of returned functions used in level arguments |
 | `PolyMobility.agda` | 100 | Certified polymorphic typing under weakening |
 | `PolyLevels.agda` | 177 | Exact let inference, checking and nested levels |
 | `PolyLetAudit.agda` | 123 | Dependent results, higher-rank uses and additional arguments after substitution |
 | `PolyLevelsAudit.agda` | 134 | Nested bindings, stored levels and fuel-sensitive calls |
 | `PolyComputedArguments.agda` | 194 | Converted arguments, residual advancement and computed targets |
 | `PolyComputedAudit.agda` | 131 | Computed calls, retained levels and nested polymorphic uses |
-| `PolyRecognition.agda` | 687 | Bidirectional body recognition and certified public results |
+| `PolyRecognition.agda` | 727 | Bidirectional body recognition and certified public results |
 | `PolyRecognitionComplete.agda` | 317 | Recognition completeness and preservation of checker output |
 | `PolyRecognitionAudit.agda` | 96 | Automatic certificates, annotation boundaries and misses |
 | `PolyCheckingAudit.agda` | 105 | Open, computed, higher-order and rejected calls |
