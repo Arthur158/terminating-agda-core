@@ -17,6 +17,7 @@ open import Agda.Core.Metatheory.IntrinsicLets using (alias-conversion)
 open import Agda.Core.Metatheory.LocalSubstitution
 import Agda.Core.Metatheory.LocalContraction as L
 import Agda.Core.Metatheory.BranchFactor as BF
+import Agda.Core.Metatheory.FreshSolution as F
 import Agda.Core.Metatheory.TraceFactor as TF
 import Agda.Core.Metatheory.UnificationReplay as UR
 import Agda.Core.Metatheory.BranchAudit as B0
@@ -108,9 +109,16 @@ opaque
   branch = TyBBranchUnify only (test xvar)
     (UStepsCons (USolutionR inHere IsVarHere ff refl refl) UStepsNil) good
 
+  -- Supplying x = no deletes the equation in any target context.
+  @0 filled : ∀ {@0 β} (Δ : Context β) → NeedsBranch (SNil ▹ "x" ↦ ff) Δ branch
+  filled Δ = F.discharge ff ctxSubst-empty , auto
+
   @0 compatible : NeedsBranch (SNil ▹ "x" ↦ ff) CtxEmpty branch
-  compatible = extract (runTCM (LS.solve (planBranch (SNil ▹ "x" ↦ ff) CtxEmpty branch))
-    (MkTCEnv (sing sig) (fuel 24))) tt
+  compatible = filled CtxEmpty
+
+  @0 computed-compatible : ok (runTCM (LS.solve (planBranch (SNil ▹ "x" ↦ ff) CtxEmpty branch))
+    (MkTCEnv (sing sig) (fuel 24)))
+  computed-compatible = tt
 
   @0 conflict-in-live : ok (runTCM (LS.solve (planBranch (SNil ▹ "x" ↦ tt') CtxEmpty branch))
     (MkTCEnv (sing sig) (fuel 24))) → ⊥
