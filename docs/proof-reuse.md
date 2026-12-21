@@ -82,6 +82,22 @@ Use [FreshSolution](../src/Agda/Core/Metatheory/FreshSolution.agda) when the equ
 
 In WeakeningImagesAudit, `Open` solves y = x in the context y, x. After inserting z between them, `skips-z` verifies that the target solution for x is still y. `specialize` also substitutes a constant for y. These proofs do not establish typing of an arbitrary proposed solution or replay of multi-equation traces.
 
+## Composing dependent replay proofs
+
+Use [TraceComposition](../src/Agda/Core/Metatheory/TraceComposition.agda) when later equations depend on the result of earlier ones. For a trace p write I(p) for its induced substitution. The theorem `append` gives
+
+```agda
+induced (appendSteps p q) ≡ composeSubst (induced p) (induced q)
+```
+
+A `Replay` records a target trace and exact commutation with the source segment. The end context, remaining equations and factor must match the next segment. Use `chain` to combine two segments. If you already have a square for the suffix q, use `prepend prefix q sq`. Only the final factor needs typing evidence for the body. Projecting it from the result reduces to projecting it from sq, even when sq is opaque.
+
+[DependentReplay.Head](../src/Agda/Core/Metatheory/DependentReplay.agda) constructs the prefix for a non-Prop equation solving the newest binder in either orientation. Supply the left and right argument lists and the remaining telescope, which can depend on both the field and the head index. The head solution determines `rest`. Instantiate `At` with the ambient substitution and context. Use `At.continue` with a trace solving rest and a square for that trace. The proof handles both substitutions, one for the solved field and one for the dropped index in the telescope.
+
+[TraceCompositionAudit](../src/Agda/Core/Metatheory/TraceCompositionAudit.agda) has two examples. In `concrete`, the selector is an older variable, so `across` explicitly supplies the first replay. The payload proof then uses `F.replay`. In `all-contexts`, the selector is newest. The second equation has a type computed by case analysis on the first index. `specializes` checks the resulting problem and `Select.At.continue` reuses `Value.substitute` for every ambient context.
+
+This interface combines proofs of declarative traces. It does not choose an executable unifier path or establish that arbitrary source equations survive substitution.
+
 ## Building substitution evidence
 
 For fixed traces, use `OpenCase.build auto` when the obligations reduce in Agda. For computed inputs, `OpenCase.discover` attempts both obligations in TCM and `OpenCase.synthesize` returns the square on success. A failure can reflect insufficient fuel, incomplete syntactic comparison or a limitation of the typing inspector. Images can contain ordinary cases and branches justified by scrutinee reduction. Use LocalSearch for automatic trace selection and conflict detection.

@@ -567,6 +567,10 @@ For a fixed pair of unification traces, [BranchFactor.Compare](../src/Agda/Core/
 
 [FreshSolution.Field](../src/Agda/Core/Metatheory/FreshSolution.agda) constructs a source trace and replays its equation after lifting any typed substitution through the newest variable. The single non-Prop equation may put that variable on either side. Its solution may mention the entire older context. The target trace returns exactly the substituted solution and leaves the ambient substitution as the typed factor. Weakening follows by specialization. A separate deletion lemma handles a substitution that already supplies the solution. This result certifies declarative traces for this family. It does not assert that the executable unifier chooses them or solve arbitrary sequences of equations.
 
+[TraceComposition](../src/Agda/Core/Metatheory/TraceComposition.agda) proves that appending any two compatible unification traces induces the composition of their substitutions. The proof accounts for the identity and final-step optimizations. Given replay proofs for adjacent segments, `chain` composes their exact equations. The `prepend` theorem reuses the typed factor of a solved suffix.
+
+[DependentReplay](../src/Agda/Core/Metatheory/DependentReplay.agda) constructs the prefix proof for a newest-variable solution with a remaining dependent telescope. [TraceCompositionAudit](../src/Agda/Core/Metatheory/TraceCompositionAudit.agda) transports the original two-step computed-index case into an extended context with an explicit older-variable prefix. With newest-first binder order, the audit derives both steps for arbitrary ambient contexts. These results leave automatic prefix construction for general traces open.
+
 ### Substitution with local evidence
 
 Given a derivation `h : Γ ⊢ u ∶ a`, [TyTerm-local](../src/Agda/Core/Metatheory/LocalSubstitution.agda) takes a typed substitution `CtxSubst σ Γ Δ` and evidence `NeedsTerm σ Δ h`. It produces `Δ ⊢ substTerm σ u ∶ substType σ a`. Mutual induction covers terms, argument lists, individual branches and branch lists. It lifts σ under binders, into the motive and through field telescopes. No global conversion or open unification assumption occurs in the statement. This is a raw typing theorem. The older unrestricted claim remains blocked.
@@ -1464,7 +1468,10 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `IntrinsicApplicationAudit.agda` | 84 | Dependent application and cast boundaries |
 | `LocalSearch.agda` | 68 | Proof search for casts, refined branches and conflicts |
 | `LocalSubstitution.agda` | 416 | Typed substitution through casts and dependent branches |
-| `FreshSolution.agda` | 200 | Replay a newest-variable equation across typed substitutions |
+| `TraceComposition.agda` | 109 | Induced substitution of appended traces and composition of replay proofs |
+| `DependentReplay.agda` | 108 | Replay a fresh solution with a dependent suffix |
+| `TraceCompositionAudit.agda` | 123 | Transport a computed payload case and replay two dependent solutions |
+| `FreshSolution.agda` | 219 | Replay a newest-variable equation across typed substitutions |
 | `WeakeningImages.agda` | 129 | Stable substitution images and preservation of let equations |
 | `WeakeningImagesAudit.agda` | 105 | Indexed substitution and contraction under a binder |
 | `LocalContraction.agda` | 71 | Open beta and zeta with local evidence |
