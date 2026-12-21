@@ -847,12 +847,13 @@ relaxOnce (MkPosEdge src dst isStrict ∷ es) pr =
 {-# COMPILE AGDA2HS relaxOnce #-}
 
 relaxPosRanks : List Nat → List PosEdge → PosRanks → Either String PosRanks
-relaxPosRanks [] edges pr =
-  case relaxOnce edges pr of λ where
-    (True  , _)   → Left "mutual non-strictly-positive datatype/record cycle detected"
-    (False , pr') → Right pr'
-relaxPosRanks (_ ∷ rest) edges pr =
-  case relaxOnce edges pr of λ where
-    (False , pr') → Right pr'
-    (True  , pr') → relaxPosRanks rest edges pr'
+relaxPosRanksStep : List Nat → List PosEdge → Bool × PosRanks → Either String PosRanks
+
+relaxPosRanksStep []       _     (True  , _)   = Left "mutual non-strictly-positive datatype/record cycle detected"
+relaxPosRanksStep []       _     (False , pr') = Right pr'
+relaxPosRanksStep (_ ∷ _)  _     (False , pr') = Right pr'
+relaxPosRanksStep (_ ∷ rs) edges (True  , pr') = relaxPosRanks rs edges pr'
+{-# COMPILE AGDA2HS relaxPosRanksStep #-}
+
+relaxPosRanks fuel edges pr = relaxPosRanksStep fuel edges (relaxOnce edges pr)
 {-# COMPILE AGDA2HS relaxPosRanks #-}
