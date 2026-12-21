@@ -38,7 +38,9 @@ Use `ReverseDomain.backward` for type comparisons. If a later proof needs the in
 
 Use [ReplaySuccess.backward-ok](../src/Agda/Core/Metatheory/ReplaySuccess.agda) with a single `Guaranteed p` witness and any checker environment. For a proof under substitution, use `succeeds` with equations and free-variable preservation. For a neutral result whose exact type matters, use `At.Run.success`. Its `Fits` premise records the target product at each application and its `Accepts` premise checks the argument at that domain.
 
-The [all-budgets example](../src/Agda/Core/Metatheory/NeutralReplayAudit.agda) unfolds `N.lift` to compute the destination lookup. The certificate is sufficient. Failure to build it gives no evidence that reverse conversion fails.
+For an existing forward comparison `p` and a typing derivation `d` of its right endpoint, try [TypedReplay.prepare](../src/Agda/Core/Metatheory/TypedReplay.agda) first. It derives `Guaranteed p` without executing the reverse solver. Supply the returned witness to `ReplaySuccess.backward-ok` at any budget. For symbolic proofs use `TypedReplay.backward` with `Fragment` and `Surface`, or `At.fits` for the inferred result of a neutral application.
+
+The [all-budgets example](../src/Agda/Core/Metatheory/NeutralReplayAudit.agda) uses the results of `convertType` and `checkType` directly. The certificate is sufficient. Failure to build it gives no evidence that reverse conversion fails.
 
 ## Reusing comparisons across telescopes
 

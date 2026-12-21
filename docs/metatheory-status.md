@@ -645,7 +645,17 @@ This is a partial procedure producing evidence on success. The converter can sti
 
 The proof follows nested products through the same change of binder as the algorithm. It permits recorded reductions on either side, reflexivity, Level, sort arithmetic without neutral inequality leaves, and variable or definition heads with arbitrarily many applications. Each target prefix must have an exposed product type. The proof predicts the dependent result by substituting the new left argument and checks the next prefix against this result. Arguments can themselves contain such spines. Proof irrelevance requires a proposition in the target.
 
-[NeutralReplayAudit.all-budgets](../src/Agda/Core/Metatheory/NeutralReplayAudit.agda) instantiates the theorem with different binder names and distinct level arguments. Computed products, projections and cases can succeed operationally but are outside this sufficient condition. Deriving suitable compatibility from well-typedness remains open.
+[NeutralReplayAudit.all-budgets](../src/Agda/Core/Metatheory/NeutralReplayAudit.agda) instantiates the theorem with different binder names and distinct level arguments. Computed products, projections and cases can succeed operationally but are outside this sufficient condition. The following result derives compatibility for a restricted class of typing derivations.
+
+### Deriving replay compatibility from typing
+
+[TypedReplay.backward](../src/Agda/Core/Metatheory/TypedReplay.agda) takes a forward comparison in `Fragment` and a typing derivation for the right endpoint satisfying `Surface`. It guarantees a reverse comparison at every checker budget. A caller no longer needs to supply lookup equations, application domains or dependent results. Inverting the right application typing gives exactly the target product and the argument used for instantiation. Inverting a product formation derivation gives the two component typings. Cancellation of the paired binder renamings puts the codomain derivation in the context required for replay.
+
+Outer conversions can be discarded because the theorem only needs some type for the right endpoint. Inside the inspected application and product tree, conversion steps must preserve the type exactly. The checker inserts a reduction cast for functions even at a visible product. Determinism proves that this cast preserves the product. Recorded argument type reductions are handled by replaying the inner evidence at the actual target domain, with fresh checking still available on failure.
+
+The comparison fragment permits reflexivity, nested products, supported sorts, left reductions, right reductions with unchanged endpoints and neutral applications. Arguments include nested neutral comparisons and arithmetic comparisons whose right endpoint introduces a level. The direct typing condition still excludes casts that genuinely change internal types. Projections, cases and general typed symmetry remain outside this theorem.
+
+[NeutralReplayAudit](../src/Agda/Core/Metatheory/NeutralReplayAudit.agda) obtains both the comparison and target typing from the ordinary checker at fuel 32. Preparing the certificate once proves reverse success at every budget, including zero. A type annotation hiding a product fails the internal cast test and is accepted as an outer conversion.
 
 ### Operational conversion under substitution
 
@@ -1522,9 +1532,10 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `NeutralImages.agda` | 122 | Completed reductions under substitutions preserving free variables and local equations |
 | `NeutralImagesAudit.agda` | 58 | Pending application, negative lambda image and dependent universe replay |
 | `CaseReplayAudit.agda` | 123 | Indexed case reversal under changed binders, field reductions and rejected scrutinees |
-| `NeutralReplayAudit.agda` | 102 | Reversed dependent index, changed function and rejected non-function |
-| `ReplaySuccess.agda` | 219 | Structural sufficient conditions for reverse conversion at every fuel budget |
-| `ReverseDomain.agda` | 361 | Reverse domain comparisons by replay or a checked fallback |
+| `NeutralReplayAudit.agda` | 127 | Reversed dependent index, changed function and rejected non-function |
+| `TypedReplay.agda` | 269 | Derive replay compatibility from endpoint typing and recognize supported checker derivations |
+| `ReplaySuccess.agda` | 222 | Structural sufficient conditions for reverse conversion at every fuel budget |
+| `ReverseDomain.agda` | 367 | Reverse domain comparisons by replay or a checked fallback |
 | `CastBeta.agda` | 107 | Open beta contraction through function casts |
 | `CastBetaAudit.agda` | 202 | Polymorphic identity under casts and a nested function domain |
 | `TypedCastHeads.agda` | 65 | Head transport and dependent function inversion through typed casts |
