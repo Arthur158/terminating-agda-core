@@ -4,6 +4,7 @@ open import Agda.Core.Prelude
 open import Agda.Core.Name
 open import Agda.Core.Syntax
 open import Agda.Core.Reduce
+open import Agda.Core.TCM.Instances
 open import Agda.Core.Rules.Conversion
 open import Agda.Core.Rules.Unification
 open import Agda.Core.Metatheory.CoreSyntaxAlgebra using (substTerm-comp; substType-comp)
@@ -66,16 +67,142 @@ record Square {α β γ : Scope Name} {r : RScope Name}
     @0 typed : CtxSubst factor Ξ target
     @0 commutes : composeSubst τ factor ≡ composeSubst δ (unifStepsSubst (singScope Θ) steps)
 
+-- A solver may fail at any leaf. It can only succeed by producing
+-- the same proof a caller would supply by hand.
+record Solver : Set₁ where
+  field
+    @0 cast : ∀ {α β} {Γ : Context α} {a b} (σ : α ⇒ β) (Δ : Context β)
+      (cv : Γ ⊢ a ≅ᵀ b) → TCM (Cast σ Δ cv)
+    @0 conflict : ∀ {α r} (Θ : Context α) (eqs : TelescopicEq α r) →
+      TCM (UnificationStops Θ eqs)
+    @0 refine : ∀ {α β γ r s} {Γ : Context α} {Ξ : Context γ} {e : TelescopicEq α r}
+      (source : UnificationSteps Γ e Ξ (TelEq TSNil TSNil EmptyTel))
+      (δ : α ⇒ β) (Θ : Context β) (eqs : TelescopicEq β s) →
+      TCM (Square δ (unifStepsSubst (singScope Γ) source) Ξ Θ eqs)
+
+record Goal : Set₁ where
+  constructor goal
+  field
+    @0 Evidence : Set
+    @0 attempt : Solver → TCM Evidence
+open Goal public
+
+private
+  @0 done : Goal
+  done = goal ⊤ (λ _ → return tt)
+
+  infixr 4 _and-goal_
+  @0 _and-goal_ : Goal → Goal → Goal
+  p and-goal q = goal (Evidence p × Evidence q) λ solver → do
+    l ← attempt p solver
+    r ← attempt q solver
+    return (l , r)
+
+  -- The body goal depends on the selected target scope and factor.
+  @0 after : ∀ {A : Set} → (Solver → TCM A) → (A → Goal) → Goal
+  after first next = goal (Σ[ x ∈ _ ] Evidence (next x)) λ solver → do
+    x ← first solver
+    h ← attempt (next x) solver
+    return (x , h)
+
 -- Compute obligations from the derivation, lifting the substitution
 -- under each binder. Casts and open unification require local
 -- evidence. The target trace need not repeat the source steps.
+@0 planTerm :
+    (σ : α ⇒ β) (Δ : Context β) {Γ : Context α} {u : Term α} {a : Type α}
+  → Γ ⊢ u ∶ a → Goal
+@0 planTermS :
+    (σ : α ⇒ β) (Δ : Context β) {Γ : Context α}
+    {us : TermS α rβ} {tel : Telescope α rβ}
+  → Γ ⊢ˢ us ∶ tel → Goal
+@0 planBranch :
+    {@0 d : NameData} {@0 c : NameDataCon d} {@0 x : Name}
+    (σ : α ⇒ β) (Δ : Context β) {Γ : Context α}
+    {pars : TermS α (dataParScope d)}
+    {ixs : TermS α (dataIxScope d)} {u : Term α}
+    {rt : Type (α ◂▸ dataIxScope d ▸ x)}
+    {b : Branch α c}
+  → TyBranch Γ (sigData sig d) pars ixs u rt b → Goal
+@0 planBranches :
+    {@0 d : NameData} {@0 cs : RScope (NameDataCon d)} {@0 x : Name}
+    (σ : α ⇒ β) (Δ : Context β) {Γ : Context α}
+    {pars : TermS α (dataParScope d)}
+    {ixs : TermS α (dataIxScope d)} {u : Term α}
+    {rt : Type (α ◂▸ dataIxScope d ▸ x)}
+    {bs : Branches α d cs}
+  → TyBranches Γ (sigData sig d) pars ixs u rt bs → Goal
+
+planTerm σ Δ TyTVar = done
+planTerm σ Δ TyDef = done
+planTerm σ Δ (TyData tp ti) = planTermS σ Δ tp and-goal planTermS σ Δ ti
+planTerm σ Δ (TyRec tp) = planTermS σ Δ tp
+planTerm σ Δ (TyDataCon tu) = planTermS σ Δ tu
+planTerm σ Δ (TyRecCon ta) = planTermS σ Δ ta
+planTerm σ Δ (TyLam {x = x} {a = a} tu) =
+  planTerm (liftBindSubst σ) (Δ , x ∶ substType σ a) tu
+planTerm σ Δ (TyApp tu tv) = planTerm σ Δ tu and-goal planTerm σ Δ tv
+planTerm σ Δ (TyCase {x = x} {d = d} {pars = pars} _ tm tbs tu) =
+  planTerm (liftBindSubst (substExtScopeKeep (sing (dataIxScope d)) σ))
+    (caseMotiveCtx Δ d (sigData sig d) (sing (dataIxScope d)) (substTermS σ pars) x) tm and-goal
+  (planBranches σ Δ tbs and-goal planTerm σ Δ tu)
+planTerm σ Δ (TyProj _ _ tr) = planTerm σ Δ tr
+planTerm σ Δ {u = TPi q x a b} (TyPi lu lv tu tv) =
+  let τ = liftBindSubst {x = x} {y = x} σ
+      Θ = Δ , x ∶ substType σ a
+  in planTerm σ Δ lu and-goal (planTerm τ Θ lv and-goal (planTerm σ Δ tu and-goal planTerm τ Θ tv))
+planTerm σ Δ (TyType tl) = planTerm σ Δ tl
+planTerm σ Δ (TyProp tl) = planTerm σ Δ tl
+planTerm σ Δ (TySSet tl) = planTerm σ Δ tl
+planTerm σ Δ TyInf = done
+planTerm σ Δ TyPropInf = done
+planTerm σ Δ TySSetInf = done
+planTerm σ Δ TyLevel = done
+planTerm σ Δ TyLZero = done
+planTerm σ Δ (TyLSuc tu) = planTerm σ Δ tu
+planTerm σ Δ (TyLMax tu tv) = planTerm σ Δ tu and-goal planTerm σ Δ tv
+planTerm σ Δ (TyPrimTy _) = done
+planTerm σ Δ (TyLit _) = done
+planTerm σ Δ {u = TLet x u _} (TyLet {a = a} tu tv) =
+  planTerm σ Δ tu and-goal planTerm (liftBindSubst σ) (CtxLet Δ x (substTerm σ u) (substType σ a)) tv
+planTerm σ Δ (TyAnn dl ta tu) = planTerm σ Δ dl and-goal (planTerm σ Δ ta and-goal planTerm σ Δ tu)
+planTerm σ Δ (TyConv tu cv) = planTerm σ Δ tu and-goal goal (Cast σ Δ cv) (λ solver → Solver.cast solver σ Δ cv)
+
+planTermS σ Δ TyNil = done
+planTermS σ Δ (TyCons tu tus) = planTerm σ Δ tu and-goal planTermS σ Δ tus
+
+planBranch {d = d} σ Δ {pars = pars} (TyBBranch c _ tr) =
+  planTerm (substExtScopeKeep (sing (dataFieldScope c)) σ)
+    (branchCtx Δ (sigCons sig d c) (substTermS σ pars)) tr
+planBranch σ Δ (TyBBranchRed _ _ _ tr) = planTerm σ Δ tr
+planBranch σ Δ (TyBAbsurdRed _ _ _ _) = done
+planBranch {d = d} σ Δ {Γ} {pars} {ixs} (TyBBranchUnify c _ {Γ' = Ξ} steps h) =
+  let con = sigCons sig d c
+      rf = sing (dataFieldScope c)
+      Θ = branchCtx Δ con (substTermS σ pars)
+      eqs = branchIndexEq Δ (sigData sig d) con rf (substTermS σ pars) (substTermS σ ixs)
+  in after (λ solver → Solver.refine solver steps (substExtScopeKeep rf σ) Θ eqs)
+       (λ sq → planTerm (Square.factor sq) (Square.target sq) h)
+planBranch {d = d} σ Δ {pars = pars} {ixs} (TyBAbsurd c _) =
+  let con = sigCons sig d c
+      ps = substTermS σ pars
+      Θ = branchCtx Δ con ps
+      eqs = branchIndexEq Δ (sigData sig d) con (sing (dataFieldScope c)) ps (substTermS σ ixs)
+  in goal (UnificationStops Θ eqs) (λ solver → Solver.conflict solver Θ eqs)
+
+planBranches σ Δ TyBsNil = done
+planBranches σ Δ (TyBsCons tb tbs) = planBranch σ Δ tb and-goal planBranches σ Δ tbs
+
 @0 NeedsTerm :
     (σ : α ⇒ β) (Δ : Context β) {Γ : Context α} {u : Term α} {a : Type α}
   → Γ ⊢ u ∶ a → Set
+NeedsTerm σ Δ h = Evidence (planTerm σ Δ h)
+
 @0 NeedsTermS :
     (σ : α ⇒ β) (Δ : Context β) {Γ : Context α}
     {us : TermS α rβ} {tel : Telescope α rβ}
   → Γ ⊢ˢ us ∶ tel → Set
+NeedsTermS σ Δ h = Evidence (planTermS σ Δ h)
+
 @0 NeedsBranch :
     {@0 d : NameData} {@0 c : NameDataCon d} {@0 x : Name}
     (σ : α ⇒ β) (Δ : Context β) {Γ : Context α}
@@ -84,6 +211,8 @@ record Square {α β γ : Scope Name} {r : RScope Name}
     {rt : Type (α ◂▸ dataIxScope d ▸ x)}
     {b : Branch α c}
   → TyBranch Γ (sigData sig d) pars ixs u rt b → Set
+NeedsBranch σ Δ h = Evidence (planBranch σ Δ h)
+
 @0 NeedsBranches :
     {@0 d : NameData} {@0 cs : RScope (NameDataCon d)} {@0 x : Name}
     (σ : α ⇒ β) (Δ : Context β) {Γ : Context α}
@@ -92,66 +221,8 @@ record Square {α β γ : Scope Name} {r : RScope Name}
     {rt : Type (α ◂▸ dataIxScope d ▸ x)}
     {bs : Branches α d cs}
   → TyBranches Γ (sigData sig d) pars ixs u rt bs → Set
+NeedsBranches σ Δ h = Evidence (planBranches σ Δ h)
 
-NeedsTerm σ Δ TyTVar = ⊤
-NeedsTerm σ Δ TyDef = ⊤
-NeedsTerm σ Δ (TyData tp ti) = NeedsTermS σ Δ tp × NeedsTermS σ Δ ti
-NeedsTerm σ Δ (TyRec tp) = NeedsTermS σ Δ tp
-NeedsTerm σ Δ (TyDataCon tu) = NeedsTermS σ Δ tu
-NeedsTerm σ Δ (TyRecCon ta) = NeedsTermS σ Δ ta
-NeedsTerm σ Δ (TyLam {x = x} {a = a} tu) =
-  NeedsTerm (liftBindSubst σ) (Δ , x ∶ substType σ a) tu
-NeedsTerm σ Δ (TyApp tu tv) = NeedsTerm σ Δ tu × NeedsTerm σ Δ tv
-NeedsTerm σ Δ (TyCase {x = x} {d = d} {pars = pars} _ tm tbs tu) =
-  NeedsTerm (liftBindSubst (substExtScopeKeep (sing (dataIxScope d)) σ))
-    (caseMotiveCtx Δ d (sigData sig d) (sing (dataIxScope d)) (substTermS σ pars) x) tm ×
-  (NeedsBranches σ Δ tbs × NeedsTerm σ Δ tu)
-NeedsTerm σ Δ (TyProj _ _ tr) = NeedsTerm σ Δ tr
-NeedsTerm σ Δ {u = TPi q x a b} (TyPi lu lv tu tv) =
-  let τ = liftBindSubst {x = x} {y = x} σ
-      Θ = Δ , x ∶ substType σ a
-  in NeedsTerm σ Δ lu × (NeedsTerm τ Θ lv × (NeedsTerm σ Δ tu × NeedsTerm τ Θ tv))
-NeedsTerm σ Δ (TyType tl) = NeedsTerm σ Δ tl
-NeedsTerm σ Δ (TyProp tl) = NeedsTerm σ Δ tl
-NeedsTerm σ Δ (TySSet tl) = NeedsTerm σ Δ tl
-NeedsTerm σ Δ TyInf = ⊤
-NeedsTerm σ Δ TyPropInf = ⊤
-NeedsTerm σ Δ TySSetInf = ⊤
-NeedsTerm σ Δ TyLevel = ⊤
-NeedsTerm σ Δ TyLZero = ⊤
-NeedsTerm σ Δ (TyLSuc tu) = NeedsTerm σ Δ tu
-NeedsTerm σ Δ (TyLMax tu tv) = NeedsTerm σ Δ tu × NeedsTerm σ Δ tv
-NeedsTerm σ Δ (TyPrimTy _) = ⊤
-NeedsTerm σ Δ (TyLit _) = ⊤
-NeedsTerm σ Δ {u = TLet x u _} (TyLet {a = a} tu tv) =
-  NeedsTerm σ Δ tu × NeedsTerm (liftBindSubst σ) (CtxLet Δ x (substTerm σ u) (substType σ a)) tv
-NeedsTerm σ Δ (TyAnn dl ta tu) = NeedsTerm σ Δ dl × (NeedsTerm σ Δ ta × NeedsTerm σ Δ tu)
-NeedsTerm σ Δ (TyConv tu cv) = NeedsTerm σ Δ tu × Cast σ Δ cv
-
-NeedsTermS σ Δ TyNil = ⊤
-NeedsTermS σ Δ (TyCons tu tus) = NeedsTerm σ Δ tu × NeedsTermS σ Δ tus
-
-NeedsBranch {d = d} σ Δ {pars = pars} (TyBBranch c _ tr) =
-  NeedsTerm (substExtScopeKeep (sing (dataFieldScope c)) σ)
-    (branchCtx Δ (sigCons sig d c) (substTermS σ pars)) tr
-NeedsBranch σ Δ (TyBBranchRed _ _ _ tr) = NeedsTerm σ Δ tr
-NeedsBranch σ Δ (TyBAbsurdRed _ _ _ _) = ⊤
-NeedsBranch {d = d} σ Δ {Γ} {pars} {ixs} (TyBBranchUnify c _ {Γ' = Ξ} steps h) =
-  let con = sigCons sig d c
-      rf = sing (dataFieldScope c)
-      Θ = branchCtx Δ con (substTermS σ pars)
-      eqs = branchIndexEq Δ (sigData sig d) con rf (substTermS σ pars) (substTermS σ ixs)
-      τ = unifStepsSubst (singScope (branchCtx Γ con pars)) steps
-  in Σ[ sq ∈ Square (substExtScopeKeep rf σ) τ Ξ Θ eqs ]
-       NeedsTerm (Square.factor sq) (Square.target sq) h
-NeedsBranch {d = d} σ Δ {pars = pars} {ixs} (TyBAbsurd c _) =
-  let con = sigCons sig d c
-      ps = substTermS σ pars
-  in UnificationStops (branchCtx Δ con ps)
-       (branchIndexEq Δ (sigData sig d) con (sing (dataFieldScope c)) ps (substTermS σ ixs))
-
-NeedsBranches σ Δ TyBsNil = ⊤
-NeedsBranches σ Δ (TyBsCons tb tbs) = NeedsBranch σ Δ tb × NeedsBranches σ Δ tbs
 
 -- The algebra for motives, projections and branch results follows
 -- ConversionSubst. No global conversion or unification record is used.
