@@ -633,7 +633,11 @@ The two instances of `EquationConversion.Transport` share the rules for levels, 
 
 [NeutralReplayAudit](../src/Agda/Core/Metatheory/NeutralReplayAudit.agda) checks a family sending each level ℓ to a type in Set ℓ. Reversing the applications to zero and max(zero, zero) gives the latter universe index. After rebinding the family to a function from levels to levels the result is Level. Rebinding it to a level makes the application fail. Reversal under a renamed binder succeeds at zero converter fuel where direct conversion fails.
 
-This is a partial procedure producing evidence on success. Case eliminations still need the fallback. General symmetry and algorithmic completeness remain open.
+For a case, replay recovers the datatype, parameters and indices from the rebuilt scrutinee. It checks datatype identity and uses the new parameters to instantiate the index and constructor field telescopes. The same binder lemma handles product codomains and motives. Each ordinary branch is compared at the result type computed from the new left motive. Absurd branches retain their shape. The final type instantiates that motive with the new scrutinee and indices.
+
+[CaseReplayAudit](../src/Agda/Core/Metatheory/CaseReplayAudit.agda) changes the index from zero to its successor and renames both binders. The reversed comparison preserves the new left annotation and the new index. The test checks both endpoints independently with the ordinary checker. Replay uses zero additional fuel for this example and rejects both Level and a distinct datatype with the same index telescope.
+
+This is a partial procedure producing evidence on success. The converter can still be needed for motive and argument comparisons and to expose a computed head. General symmetry and algorithmic completeness remain open.
 
 ### Operational conversion under substitution
 
@@ -1509,8 +1513,9 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `ConversionHeads.agda` | 105 | Reduction of either endpoint and unconditional head preservation |
 | `NeutralImages.agda` | 122 | Completed reductions under substitutions preserving free variables and local equations |
 | `NeutralImagesAudit.agda` | 58 | Pending application, negative lambda image and dependent universe replay |
+| `CaseReplayAudit.agda` | 123 | Indexed case reversal under changed binders, field reductions and rejected scrutinees |
 | `NeutralReplayAudit.agda` | 75 | Reversed dependent index, changed function and rejected non-function |
-| `ReverseDomain.agda` | 294 | Reverse domain comparisons by replay or a checked fallback |
+| `ReverseDomain.agda` | 353 | Reverse domain comparisons by replay or a checked fallback |
 | `CastBeta.agda` | 107 | Open beta contraction through function casts |
 | `CastBetaAudit.agda` | 202 | Polymorphic identity under casts and a nested function domain |
 | `TypedCastHeads.agda` | 65 | Head transport and dependent function inversion through typed casts |

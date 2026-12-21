@@ -34,6 +34,12 @@ Use `ReverseDomain.backward` for type comparisons. If a later proof needs the in
 
 `Target.argument` reuses reflexivity, completed reductions, supported level comparisons at Level and recursively reconstructed neutrals. For type-sensitive rules such as proof irrelevance it requests conversion at the actual target domain. An exposed product or record costs no fresh reduction fuel.
 
+## Reusing comparisons across telescopes
+
+Use `ReverseDomain.Target.telescope` to lift equations and free-variable preservation through two telescopes sharing a field scope. Field types can change with the parameters. This lemma gives no typing judgment for the resulting substitution.
+
+Use `Target.binder` when the source compares a body against the other body renamed into the first scope. Supply both scope witnesses and the environment before the final binder. The result puts the second body on the left in the destination context. Products and case motives share this operation. For branches pass the new `branchReturnType` to `Target.argument`. See [CaseReplayAudit](../src/Agda/Core/Metatheory/CaseReplayAudit.agda).
+
 ## Contracting an application through casts
 
 Use [CastBeta.At](../src/Agda/Core/Metatheory/CastBeta.agda) with the ambient context, lambda body and actual argument. Pass `LocalSearch.solver` and the complete application derivation to `contract`. A successful result already includes outer casts. For an argument with a separate weakening proof, use `beta` with the function derivation, a reduction to a product and the stable argument. See [the open example](../src/Agda/Core/Metatheory/CastBetaAudit.agda).
