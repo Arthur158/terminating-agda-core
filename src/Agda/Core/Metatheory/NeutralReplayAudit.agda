@@ -2,11 +2,12 @@
 open import Agda.Core.Prelude
 open import Agda.Core.Name
 open import Agda.Core.Syntax
+open import Agda.Core.Metatheory.CheckerCompleteness using (_≤F_)
 open import Agda.Core.Rules.Conversion
 open import Agda.Core.Rules.Typing
 open import Agda.Core.Checkers.TypeCheck using (checkType)
 import Agda.Core.Metatheory.TypedReplay as T
-open import Agda.Core.TCM.TCM using (runTCM; MkTCEnv; TCEnv; TCM)
+open import Agda.Core.TCM.TCM using (runTCM; MkTCEnv; TCEnv; TCM; tcFuel)
 open import Agda.Core.Metatheory.AuditSupport using (fuel; extract; ok)
 open import Agda.Core.Metatheory.CoreSubjectReduction using (ReducesTo-refl-Pi)
 open import Agda.Core.Metatheory.ReductionSubst using (equations)
@@ -88,6 +89,69 @@ opaque
   -- The very same cast is harmless at the outermost endpoint.
   @0 outer-accepted : S.Found (T.endpoint hidden)
   outer-accepted = tt
+
+  -- The function itself is free, but its declared type must reduce
+  -- before replay can instantiate its dependent codomain.
+  @0 Θ : Context (mempty ▸ "F")
+  Θ = CtxExtend CtxEmpty "F" (El (SInf 0) (TAnn (unType family) (sortType (SInf 0))))
+
+  @0 applied : Term (mempty ▸ "F") → Type (mempty ▸ "F")
+  applied l = El (STyp l) (app "F" l)
+
+  @0 computed : Θ ⊢ applied TLZero ≅ᵀ applied z
+  computed = extract (runTCM (convertType Θ (applied TLZero) (applied z))
+    (MkTCEnv (sing sig) (fuel 32))) tt
+
+  @0 target : Θ ⊢ unType (applied z) ∶ sortType (STyp z)
+  target = extract (runTCM (checkType Θ (app "F" z) (sortType (STyp z)))
+    (MkTCEnv (sing sig) (fuel 32))) tt
+
+  @0 needs-fuel : ok (runTCM (R.backward computed) env) → ⊥
+  needs-fuel ()
+
+  @0 no-free-certificate : S.Found (T.prepare computed target) → ⊥
+  no-free-certificate ()
+
+  @0 cutoff : T.threshold target ≡ fuel 2
+  cutoff = refl
+
+  @0 above : (ρ : TCEnv) → fuel 2 ≤F tcFuel ρ →
+    Σ[ q ∈ (Θ ⊢ applied z ≅ᵀ applied TLZero) ] runTCM (R.backward computed) ρ ≡ Right q
+  above = T.replay-above computed target tt
+
+  @0 one-too-small : ok (runTCM (R.backward computed) (MkTCEnv (sing sig) (fuel 1))) → ⊥
+  one-too-small ()
+
+  -- Two separate reductions use the same environment. The outer
+  -- annotation costs two observations and the inner pair costs three.
+  @0 hide : ∀ {@0 α} → Term α → Term α
+  hide t = TAnn t (sortType (SInf 0))
+
+  @0 chain-context : Context (mempty ▸ "F")
+  chain-context = CtxExtend CtxEmpty "F" (El (SInf 0) (hide
+    (TPi QOmega "k" levelType (El (SInf 0) (hide (hide
+      (TPi QOmega "l" levelType (sortType (STyp (TVar (⟨ "l" ⟩ inHere)))))))))))
+
+  @0 twice : Term (mempty ▸ "F") → Type (mempty ▸ "F")
+  twice l = El (STyp l) (TApp (app "F" TLZero) l)
+
+  @0 chain-forward : chain-context ⊢ twice TLZero ≅ᵀ twice z
+  chain-forward = extract (runTCM (convertType chain-context (twice TLZero) (twice z))
+    (MkTCEnv (sing sig) (fuel 32))) tt
+
+  @0 chain-target : chain-context ⊢ unType (twice z) ∶ sortType (STyp z)
+  chain-target = extract (runTCM (checkType chain-context (unType (twice z)) (sortType (STyp z)))
+    (MkTCEnv (sing sig) (fuel 32))) tt
+
+  @0 chain-cutoff : T.threshold chain-target ≡ fuel 3
+  chain-cutoff = refl
+
+  @0 chain-above : (ρ : TCEnv) → fuel 3 ≤F tcFuel ρ →
+    Σ[ q ∈ (chain-context ⊢ twice z ≅ᵀ twice TLZero) ] runTCM (R.backward chain-forward) ρ ≡ Right q
+  chain-above = T.replay-above chain-forward chain-target tt
+
+  @0 two-too-small : ok (runTCM (R.backward chain-forward) (MkTCEnv (sing sig) (fuel 2))) → ⊥
+  two-too-small ()
 
   @0 fresh-fails : ok (runTCM (convertType CtxEmpty (productAt "G" z)
     (productAt "F" TLZero)) env) → ⊥
