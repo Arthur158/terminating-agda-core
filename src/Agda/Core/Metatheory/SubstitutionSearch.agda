@@ -3,12 +3,13 @@
 open import Agda.Core.Prelude
 open import Agda.Core.Name
 open import Agda.Core.Syntax
+open import Agda.Core.Rules.Typing
 open import Agda.Core.Metatheory.SubstitutionImages
 open import Agda.Core.TCM.Instances
 open import Agda.Core.Checkers.TypeCheck using (checkType)
 open import Agda.Core.Checkers.Converter using (synEqTerm)
 open import Agda.Core.Metatheory.CoreSubjectReduction using (CtxSubst)
-import Agda.Core.Metatheory.CheckedReduction as CR
+open import Agda.Core.Metatheory.DirectInspection using (decideDirectTy)
 
 module Agda.Core.Metatheory.SubstitutionSearch
   {{@0 globals : Globals}} {{@0 sig : Signature}} where
@@ -16,11 +17,17 @@ module Agda.Core.Metatheory.SubstitutionSearch
 private variable
   @0 α β : Scope Name
 
+-- Already typed images need no syntax-directed inference.
+@0 from-typing : ∀ {Δ : Context β} {u a} → Δ ⊢ u ∶ a → TCM (Image Δ u a)
+from-typing t =
+  ifDec (decideDirectTy t)
+    (λ {{d}} → return (image t d))
+    (λ {{_}} → tcError "Image typing requires a unification branch without direct weakening evidence")
+
 @0 inspect : (Δ : Context β) (u : Term β) (a : Type β) → TCM (Image Δ u a)
 inspect Δ u a = do
   t ← checkType Δ u a
-  d , _ ← CR.inspect-typing t
-  return (image t d)
+  from-typing t
 
 opaque
   unfolding ScopeThings Fits
