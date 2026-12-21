@@ -6,7 +6,7 @@ open import Agda.Core.Reduce using (ReducesTo)
 import Agda.Core.Metatheory.NeutralImages as N
 open import Agda.Core.Rules.Conversion
 open import Agda.Core.TCM.Instances
-open import Agda.Core.Checkers.Converter using (convertType; synEqTerm)
+open import Agda.Core.Checkers.Converter using (convertType; synEqTerm; neutralLookup; reduceToPi; reduceToRec; convertTermCheck)
 open import Agda.Core.Metatheory.ConversionConfluence using (convSort-sym; renameTopType-refl)
 open import Agda.Core.Metatheory.CoreSyntaxAlgebra
 open import Agda.Core.Metatheory.ReductionSubst using (Law; Equations; equations; IsStableWHNF)
@@ -15,7 +15,7 @@ open import Agda.Core.Metatheory.IntrinsicLets using (compose-law)
 open import Agda.Core.Metatheory.StableConversion using (canonical)
 open import Agda.Core.Metatheory.DeclarativeConversionMetatheory using (renameTop-substitution)
 import Agda.Core.Metatheory.EquationConversion as C
-open import Agda.Core.Metatheory.CoreSubjectReduction using (eqPrimType-sound)
+open import Agda.Core.Metatheory.CoreSubjectReduction using (eqPrimType-sound; ReducesTo-refl-Pi; ReducesTo-refl-Rec)
 
 module Agda.Core.Metatheory.ReverseDomain
   {{@0 globals : Globals}} {{@0 sig : Signature}} where
@@ -171,6 +171,102 @@ module Under (m : Mode) where
 open Under arbitrary public
 module Rename = Under rigid
 
+-- A free variable can acquire a different type on rebinding. Rebuild the
+-- spine from its new root and instantiate each codomain with the new left
+-- argument. The original neutral result index is deliberately discarded.
+module Target where
+  private open module @0 G = Globals globals
+  @0 expose : (Δ : Context β) (v : Term β) →
+    TCM (Σ[ q ∈ Qty ] Σ0[ x ∈ Name ]
+      ∃[ (d , e) ∈ Type β × Type (β ▸ x) ] ReducesTo Δ v (TPi q x d e))
+  expose Δ (TPi q x d e) = return (q , (⟨ x ⟩ ((d , e) ⟨ ReducesTo-refl-Pi ⟩)))
+  expose Δ v = reduceToPi Δ v "replay expected a function"
+
+  @0 record-head : (Δ : Context β) (v : Term β) →
+    TCM (Σ[ rn ∈ NameRec ] ∃[ ps ∈ TermS β (recParScope rn) ] ReducesTo Δ v (TRec rn ps))
+  record-head Δ (TRec rn ps) = return (rn , ps ⟨ ReducesTo-refl-Rec ⟩)
+  record-head Δ v = reduceToRec Δ v "replay expected a record"
+
+  @0 root : (Δ : Context β) (t : Term β) → TCM (Σ[ a ∈ Type β ] Δ ⊢ t ~ t ∶ a)
+  root Δ (TVar x) = neutralLookup Δ x (lookupLet Δ (proj₂ x)) refl
+  root Δ _ = tcError "replay expected a variable"
+
+  @0 rebuild : ∀ {σ : α ⇒ β} {Γ Δ u v a} → Env rigid σ Γ Δ → Γ ⊢ u ~ v ∶ a →
+    TCM (Σ[ b ∈ Type β ] Δ ⊢ substTerm σ v ~ substTerm σ u ∶ b)
+  @0 argument : ∀ {σ : α ⇒ β} {Γ Δ u v a} → Env rigid σ Γ Δ → Γ ⊢ u ≅ v ∶ a →
+    (b : Type β) → TCM (Δ ⊢ substTerm σ v ≅ substTerm σ u ∶ b)
+
+  rebuild {σ = σ} {Δ = Δ} h (CNVar {x} _) = root Δ (substTerm σ (TVar x))
+  rebuild h (CNDef e) = return (_ , CNDef e)
+  rebuild {Δ = Δ} h (CNApp n _ p) = do
+    t , spine ← rebuild h n
+    _ , (⟨ x ⟩ ((d , e) ⟨ r ⟩)) ← expose Δ (unType t)
+    arg ← argument h p d
+    return (_ , CNApp spine r arg)
+  rebuild {Δ = Δ} h (CNProj {rn = rn} fields n _) = do
+    t , spine ← rebuild h n
+    rn′ , ps ⟨ r ⟩ ← record-head Δ (unType t)
+    ifDec (decNamesIn rn rn′)
+      (λ where {{refl}} → return (_ , CNProj fields spine r))
+      (tcError "replay found a different record")
+  rebuild _ _ = tcError "unsupported neutral elimination"
+
+  argument h CRefl b = return CRefl
+  argument h (CRedL r p) b = CRedR (reduce rigid h r tt) <$> argument h p b
+  argument h (CRedR r p) b = CRedL (reduce rigid h r tt) <$> argument h p b
+  argument h (CNeu n) b = do
+    _ , p ← rebuild h n
+    return (CNeu p)
+  argument h (CLevel p q) (El _ TLevel)
+    with Rename.Check.inspect-levels q | Rename.Check.inspect-levels p
+  ... | Just i | Just j = return (CLevel (Rename.Push.levels h q i) (Rename.Push.levels h p j))
+  ... | _ | _ = tcError "unsupported level comparison"
+  argument {σ = σ} {Δ = Δ} {u} {v} _ _ b = do
+    I {{fl}} ← tcmFuel
+    convertTermCheck Δ (substTerm σ v) (substTerm σ u) b
+  @0 types : ∀ {σ : α ⇒ β} {Γ Δ a b} → Env rigid σ Γ Δ → Γ ⊢ a ≅ᵀ b →
+    TCM (Δ ⊢ substType σ b ≅ᵀ substType σ a)
+  @0 terms : ∀ {σ : α ⇒ β} {Γ Δ u v} → Env rigid σ Γ Δ → Γ ⊢ u ≅ᵀᵐ v →
+    TCM (Δ ⊢ substTerm σ v ≅ᵀᵐ substTerm σ u)
+
+  types h CTypeRefl = return CTypeRefl
+  types h (CType s p) with Rename.Check.inspect-sorts (convSort-sym s)
+  ... | Nothing = tcError "unsupported sort comparison"
+  ... | Just ok = CType (Rename.Push.sorts h (convSort-sym s) ok) <$> terms h p
+
+  terms h (CTNeu n) = do
+    _ , p ← rebuild h n
+    return (CTNeu p)
+  terms h (CTRedL r p) = CTRedR (reduce rigid h r tt) <$> terms h p
+  terms h (CTRedR r p) = CTRedL (reduce rigid h r tt) <$> terms h p
+  terms {σ = σ} {Γ} {Δ} {TPi _ x d e} {TPi _ y d′ e′} h (CTPi dom cod) = do
+    u ← types h dom
+    let r = singScope Γ
+        l = liftBindSubst {x = x} {y = y} (idSubst r)
+        τ = liftBindSubst {x = y} {y = y} σ
+        first = lift rigid {x = x} {y = y} {σ = idSubst r} {Γ} {Γ} d d′ (identity rigid Γ)
+        next = lift rigid {x = y} {y = y} d′ (substType σ d′) h
+        left = trans (sym (substType-comp l τ (renameTopType r e′)))
+          (cong (substType τ) (cancel {x = x} r e′))
+        right = trans (sym (substType-comp l τ e))
+          (renameTop-substitution {x = y} σ r (singScope Δ) e)
+    v ← types (chain rigid first next) cod
+    return (CTPi u (transport (λ a → _ ⊢ a ≅ᵀ _) left
+      (transport (λ b → _ ⊢ _ ≅ᵀ b) right v)))
+  terms h p with Rename.portable-head p
+  ... | Just k = return (Rename.run k h)
+  ... | Nothing = tcError "unsupported type head"
+
+  @0 reverse-type : Γ ⊢ a ≅ᵀ b → TCM (Γ ⊢ b ≅ᵀ a)
+  reverse-type {Γ = Γ} {a} {b} p = do
+    k ← types (identity rigid Γ) p
+    let r = singScope Γ
+    return (transport (λ u → Γ ⊢ u ≅ᵀ a) (substType-id r b)
+      (transport (λ v → Γ ⊢ _ ≅ᵀ v) (substType-id r a) k))
+
+
+
+
 -- Recursively reverse both components before transporting the codomain.
 @0 replay : Γ ⊢ a ≅ᵀ b → Maybe (Γ ⊢ b ≅ᵀ a)
 @0 heads : Γ ⊢ u ≅ᵀᵐ v → Maybe (Γ ⊢ v ≅ᵀᵐ u)
@@ -195,4 +291,4 @@ heads {u = u} {v} _ with synEqTerm u v
 @0 backward : Γ ⊢ a ≅ᵀ b → TCM (Γ ⊢ b ≅ᵀ a)
 backward {Γ = Γ} {a} {b} cv with replay cv
 ... | Just p = return p
-... | Nothing = convertType Γ b a
+... | Nothing = tryTCM (Target.reverse-type cv) (convertType Γ b a)
