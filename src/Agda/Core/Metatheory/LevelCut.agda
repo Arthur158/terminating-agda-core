@@ -23,16 +23,29 @@ private variable
   @0 i j : Index
 
 -- Atoms can be arbitrary terms. Only reflexivity compares opaque atoms.
+data Requirement : Set where
+  persistent local-only : Requirement
+
+@0 accepts : Requirement → Term α → Set
+accepts persistent v = IsStableWHNF v
+accepts local-only _ = ⊤
+
 data Mode (@0 α : Scope Name) : Set where
   plain : Mode α
-  computed : Context α → Mode α
+  reducing : Requirement → Context α → Mode α
+
+-- Composition only needs determinism. Stability is a separate condition
+-- for moving a result into another context without replaying a reduction.
+computed here-only : Context α → Mode α
+computed = reducing persistent
+here-only = reducing local-only
 
 private variable
   @0 m : Mode α
 
 data Step {@0 α : Scope Name} : Mode α → Term α → Term α → Set where
-  reduce-step : ∀ {Γ : Context α} {u v} → ReducesTo Γ u v → IsStableWHNF v →
-    Step (computed Γ) u v
+  reduce-step : ∀ {Γ : Context α} {P : Requirement} {u v} → ReducesTo Γ u v → accepts P v →
+    Step (reducing P Γ) u v
 
 data By {@0 α : Scope Name} (m : Mode α) : Term α → Index → Term α → Set where
   ident : By m u Zero u
@@ -169,7 +182,7 @@ module Output {@0 α} {m : Mode α} {Γ : Context α}
 module PlainOut {@0 α} {Γ : Context α} = Output {m = plain} {Γ} (λ ())
 open PlainOut public
 
-@0 forget-step : Step (computed Γ) u v → ReducesTo Γ u v
+@0 forget-step : ∀ {P : Requirement} {Γ : Context α} {u v} → Step (reducing P Γ) u v → ReducesTo Γ u v
 forget-step (reduce-step h _) = h
 
 module ComputedOut {@0 α} {Γ : Context α} = Output {m = computed Γ} {Γ} forget-step
@@ -266,3 +279,11 @@ accept-step {v = v} h = reduce-step h <$> canonical v
 
 module ComputedRead {@0 α} {Γ : Context α} = Read {Γ = Γ} {computed Γ} accept-step
 open ComputedRead public renaming (inspect to inspect-computed; read-sort to read-computed-sort)
+
+-- Ordinary reduction witnesses suffice after the last substitution.
+module LocalOut {@0 α} {Γ : Context α} = Output {m = here-only Γ} {Γ} forget-step
+open LocalOut public renaming (emit to emit-local; emit-sort to emit-local-sort)
+
+module LocalRead {@0 α} {Γ : Context α} =
+  Read {Γ = Γ} {here-only Γ} (λ h → Just (reduce-step h tt))
+open LocalRead public renaming (inspect to inspect-local; read-sort to read-local-sort)
