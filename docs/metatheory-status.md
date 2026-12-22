@@ -707,6 +707,14 @@ Given a derivation `h : Γ ⊢ u ∶ a`, [TyTerm-local](../src/Agda/Core/Metathe
 
 [LocalEvidence](../src/Agda/Core/Metatheory/LocalEvidence.agda) builds units, pairs, reflexive equalities and structurally supported casts by Agda instance search. For transparent derivations, `persistent h (λ _ → auto)` can establish validity under all typed substitutions. Search can get stuck on opaque terms or residual obligations. [LocalSearch](../src/Agda/Core/Metatheory/LocalSearch.agda) can also attempt these obligations given the source derivation and substitution. A single traversal in LocalSubstitution computes both the proof type and the search procedure. When unification solves the target equations, BranchFactor checks exact reconstruction and image typing before search enters the refined body. An absurd branch needs a certified conflict. Stuck outcomes supply neither proof. The search is partial and uses the existing typing rules. [LocalContraction](../src/Agda/Core/Metatheory/LocalContraction.agda) gives open beta and zeta substitution for weakening-stable arguments and bodies with the corresponding local evidence.
 
+### Automatic discharge after specialization
+
+[ReplayImages.replay-images](../src/Agda/Core/Metatheory/ReplayImages.agda) takes a derivation, a target context, a substitution and a fuel budget. Success supplies intrinsic typing under every further environment respecting the target equations. Search checks each image against its declared type after applying the preceding images. At a let binder it also checks literal agreement with the instantiated definition. The resulting mapping preserves equations and extends every future environment, even when no identity environment for the target is supplied.
+
+[ReplayDischarge.after](../src/Agda/Core/Metatheory/ReplayDischarge.agda) first tries structural transport. Otherwise it specializes the pending obligation of a supported cast chain, reduces its shared term and checks that the resulting head survives further substitution. A neutral variable alone cannot discharge this obligation. For a fixed obligation with a run to a stable head, `complete` proves success of `finish` at every budget at least as large as the witnessed run. Image checking and cast recovery have separate conditions.
+
+[ReplayDischargeAudit](../src/Agda/Core/Metatheory/ReplayDischargeAudit.agda) checks a three-cast derivation with a type variable replaced by an annotated Level and a value replaced by an ambient variable. The resulting proof can be instantiated again at zero. Negative tests cover insufficient fuel, a neutral head, an ill-typed image and a well-typed image that violates its let equation.
+
 ### Uniform replay of intrinsic casts
 
 [UniformReplay](../src/Agda/Core/Metatheory/UniformReplay.agda) turns a supported chain of casts into a single reduction obligation. For every environment σ from Γ to Δ respecting the local equations, `Under Γ t a b` takes any completed reduction of σ(t) and returns intrinsic typing of σ(a) at σ(b). The first replay step selects t. Each later step transfers the completed run from its source to its target using ReductionReplay.transfer. Adjacent casts can expose different intermediate terms. Each cast separately requires sort transport and formation of its target.
@@ -1967,6 +1975,9 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `EquationConversion.agda` | 235 | Operational conversion under let equations |
 | `IntrinsicApplication.agda` | 137 | Formation of dependent application results |
 | `IntrinsicApplicationAudit.agda` | 84 | Dependent application and cast boundaries |
+| `ReplayDischarge.agda` | 92 | Recognize stable heads and prove eventual discharge |
+| `ReplayDischargeAudit.agda` | 88 | Check open specialization, further substitution and rejected images |
+| `ReplayImages.agda` | 79 | Build persistent substitutions from checked images |
 | `UniformReplay.agda` | 105 | Intrinsic cast chains under one shared reduction obligation |
 | `UniformReplayAudit.agda` | 106 | Dependent specialization and negative formation tests |
 | `LocalSearch.agda` | 118 | Proof search for casts, refined branches and conflicts |

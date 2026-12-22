@@ -2,6 +2,10 @@
 
 The useful test for an abstraction is what a new proof author must supply. This guide lists the existing clients and the parts a new client still has to prove. All source links refer to modules under `src/Agda/Core/Metatheory`.
 
+## When a substitution exposes a stable head
+
+Use `ReplayImages.replay-images f Δ σ d` and project `DeclarationFamilies.Persistent.typing` on success. In a concrete proof unfold `ReplayImages.search` and `ReplayImages.image` along with the source derivation. To diagnose failure, inspect the prefix with `search`, then the cast with `UniformReplay.recover`. If the law and persistent images are already proved, call `ReplayDischarge.after` directly. A neutral pivot can be carried to another specialization with `UniformReplay.specialize`. Increasing fuel only helps when the run was incomplete.
+
 ## When the cast must survive further substitutions
 
 Try `UniformReplay.recover d` on the cast derivation. A successful result gives a term t, a continuation for the current endpoint and an `Under` proof. Use `discharge` with `ResumedConversion.Ready Γ t`. If t is an unconstrained variable, use `specialize` with a let law and persistent images first. Prove readiness for the specialized term only. A run at a single environment gives only that instance of intrinsic typing. See `UniformReplayAudit.pending`, `specialized` and `one-run`.
