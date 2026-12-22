@@ -6,6 +6,7 @@ open import Agda.Core.Rules.Typing
 open import Agda.Core.Rules.Intrinsic
 open import Agda.Core.Rules.Conversion using (CTypeRefl)
 import Agda.Core.Metatheory.MobileFormation as M
+import Agda.Core.Metatheory.MobileInstantiation as R
 import Agda.Core.Metatheory.TypeReadback as T
 open import Agda.Core.Metatheory.SimpleFormation using (lev; prim; formed)
 open import Agda.Core.Metatheory.IntrinsicUniverses using (Kind; sort-formed)
@@ -23,10 +24,7 @@ private variable
   @0 u : Term α
   @0 a : Type α
 
-record Witness (Γ : Context α) (u : Term α) (a : Type α) : Set where
-  constructor witness
-  field
-    @0 later : W.Mobile Γ u a
+open import Agda.Core.Metatheory.MobileImages public using (Witness; witness)
 
 private
   @0 written : ∀ {Γ : Context α} {s} → Kind Γ s → Γ ⊢ⁱ TSort s ∶ sortType (sucSort s)
@@ -48,15 +46,15 @@ infer {Γ = Γ} (TyLam {x = x} {a = b} {b = c} {q = q} t) = do
   k ← M.kinds Γ (piSort (typeSort b) (typeSort c))
   witness m ← infer t
   Just (witness (W.General.lambda {x = x} {q} h k m))
-infer {Γ = Γ} {a = a} (TyApp {x = x} {c = c} f t) = do
-  h ← M.recognize Γ a
+infer (TyApp {x = x} {c = c} f t) = do
   witness m ← infer f
   witness n ← infer t
+  h ← R.result {x = x} n c
   Just (witness (W.General.apply {x = x} {b = c} h m n))
-infer {Γ = Γ} {a = a} (TyLet {x = x} {b = c} t b) = do
-  h ← M.recognize Γ a
+infer (TyLet {x = x} {b = c} t b) = do
   witness m ← infer t
   witness n ← infer b
+  h ← R.result {x = x} m c
   Just (witness (W.General.let-in′ {x = x} {b = c} h m n))
 infer (TyAnn _ _ t) = do
   witness m ← infer t
