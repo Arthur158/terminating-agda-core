@@ -16,7 +16,7 @@ import Agda.Core.Metatheory.ResumedConversionAudit as R
 import Agda.Core.Metatheory.ComputingApplication as A
 open import Agda.Core.Metatheory.AuditSupport
 open import Agda.Core.Metatheory.CheckerCompleteness using (EventuallyOkGen; EventuallyOk)
-open import Agda.Core.Metatheory.TypedLevelEvaluation using (local-kind)
+open import Agda.Core.Metatheory.TypedLevelEvaluation using (local-kind; shape)
 open import Agda.Core.Metatheory.TypedOpenLevels using (Levels; slot; module In)
 open import Agda.Core.Metatheory.CoreSyntaxAlgebra using
   (substTerm-id; substTerm-ext; substTerm-comp; lookup-composeSubst; lookupSubst-cons-there-c)
@@ -42,7 +42,13 @@ private
     (MkRawDefEntry "inc" QOmega endo (RFunctionDef (RLam (RLSuc (RVar 0)))) ∷
      MkRawDefEntry "twice" QOmega twiceTy
        (RFunctionDef (RLam (RLam (RApp (RVar 1) (RApp (RVar 1) (RVar 0)))))) ∷
-     MkRawDefEntry "opaqueFn" QOmega endo RAxiomDef ∷ []) [] []
+     MkRawDefEntry "opaqueFn" QOmega endo RAxiomDef ∷
+     MkRawDefEntry "four" QOmega endo
+       (RFunctionDef (RLam (RApp (RDef 4) (RApp (RDef 4) (RVar 0))))) ∷
+     MkRawDefEntry "double" QOmega endo
+       (RFunctionDef (RLam (RApp (RApp (RDef 1) (RDef 0)) (RVar 0)))) ∷
+     MkRawDefEntry "blocked" QOmega endo
+       (RFunctionDef (RLam (RApp (RDef 2) (RVar 0)))) ∷ []) [] []
   open SC.Scoped raw
   instance
     @0 ig : Globals
@@ -133,3 +139,49 @@ opaque
   recovered = witness (fst <$> F.Check.At.recover raw ctx checked levels
     (equations (from-context cs)) (sing sig) source C.exact
     (TyApp partial (TyLMax TyLZero TyLZero)) (TyApp partial TyLZero))
+
+  -- four refers forward to double twice. Each branch calls twice on
+  -- the earlier inc. The shared dependency must be available to both.
+  @0 fourName : NameIn (Globals.defScope ig)
+  fourName = ⟨ "four" ⟩ inThere (inThere (inThere inHere))
+
+  @0 four blocked : Term (mempty ▸ "i" ▸ "j")
+  four = TDef fourName
+  blocked = TDef (⟨ "blocked" ⟩ inThere (inThere (inThere (inThere (inThere inHere)))))
+
+  @0 tf : ctx ⊢ four ∶ R.fn
+  tf = TyDef
+  @0 tb : ctx ⊢ blocked ∶ R.fn
+  tb = TyDef
+  @0 chain : ctx ⊢ TApp four i ∶ levelType
+  chain = TyApp tf ti
+  @0 through-axiom : ctx ⊢ TApp blocked i ∶ levelType
+  through-axiom = TyApp tb ti
+
+  @0 shared : EventuallyOkGen (sing sig)
+    (λ fl → convertTermCheck {{fl = fl}} ctx (TApp four i) (TLSuc (TLSuc (TLSuc (TLSuc i)))) levelType)
+  shared = witness (fst <$> F.Check.At.classify raw ctx checked levels (sing sig)
+    chain (TyLSuc (TyLSuc (TyLSuc (TyLSuc ti)))))
+
+  @0 distinct : ctx ⊢ TApp four i ≅ result ∶ levelType → ⊥
+  distinct = witness (fst <$> F.Check.At.classify raw ctx checked levels (sing sig) chain run)
+
+  @0 hidden-axiom : F.Check.At.spine raw ctx checked levels through-axiom ≡ Nothing
+  hidden-axiom = refl
+
+  -- Simulate entering four with inc already on the path.
+  @0 back-edge : F.Check.At.descend raw ctx checked levels (rawDefs raw)
+    (λ i → i == 0) fourName (shape (R.fn {α = mempty})) ≡ Nothing
+  back-edge = refl
+
+  @0 four-subst : CtxSubst (SNil ▹ "f" ↦ four) R.ctx ctx
+  four-subst = ctxSubst-cons-extend {a = R.fn} ctxSubst-empty tf tt
+
+  @0 original : ∀ {t} → R.ctx ⊢ t ∶ levelType → R.ctx ⊢ TApp R.f t ∶ levelType
+  original = TyApp {x = "x"} {c = levelType} {q = QOmega} {b = levelType} TyTVar
+
+  @0 from-source : EventuallyOk (sing sig)
+    (λ _ → A.recover {σ = SNil ▹ "f" ↦ four} {Δ = ctx} (equations (from-context four-subst)) source)
+  from-source = witness (fst <$> F.Check.At.recover-source raw ctx checked levels
+    four-subst (sing sig) source C.exact
+    (original (TyLMax TyLZero TyLZero)) (original TyLZero))
