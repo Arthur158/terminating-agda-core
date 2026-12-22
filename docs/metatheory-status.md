@@ -675,6 +675,16 @@ Given two closed typings at Level, `classify` returns one of three outcomes. Out
 
 [TypedLevelEvaluationAudit](../src/Agda/Core/Metatheory/TypedLevelEvaluationAudit.agda) obtains the typing of a higher-order application from the checker. Applying successor twice to zero converts to two and cannot convert to one. The nested identity application also receives a recovery bound without supplied runs or inequalities. These results concern weak-head evaluation and numeric comparison in a closed fragment. They leave termination of arbitrary typed terms and general strong normalization open.
 
+### Mixed contexts and symbolic search
+
+`TypedGlobalLevels.Check.classify-mixed` and `recover-mixed` allow arbitrary target declarations. Only free computational occurrences in recognized local programs request an interpretation. For a requested level variable the classifier inspects its declared type and searches for a symbolic value. A context let may expose a computation. Only a variable with no let binding and a relevant type reducing to Level may become an atomic leaf. A free function used as a function still lies outside this interpretation.
+
+[LevelTreeSearch](../src/Agda/Core/Metatheory/LevelTreeSearch.agda) reads the production evaluator's weak-head result at each node. A successor or maximum prompts recursive searches of its children. The depth budget decreases at each descent. The reduction budget bounds each individual machine run and each leaf type inspection. The theorem `complete` takes a symbolic tree and evidence that each free leaf has a relevant type reducing to Level. It gives separate thresholds for the two budgets. At or above both thresholds the search returns a tree with the same symbolic result.
+
+[LevelSearchRecovery](../src/Agda/Core/Metatheory/LevelSearchRecovery.agda) combines these searches for arbitrary endpoint syntax. A successful decision provides eventual checker success or refutes conversion. The theorems `classify-ok` and `At.recover-ok` guarantee a decision for sufficiently large search budgets given the trees, leaf conditions and type exposure. Recovery also needs the two functions to reduce to lambdas. These premises describe finite computations. They do not prove normalization from well-typedness. An exhausted budget or unsupported head yields no decision.
+
+[MixedLevelAudit](../src/Agda/Core/Metatheory/MixedLevelAudit.agda) checks a context containing i at Level, an unrelated function g and a local definition z = suc i. Recovery handles a lambda capturing z. The checked global inc takes one argument. Direct search proves that inc i converts to z, refutes conversion to i and supplies a recovery bound when inc replaces a neutral function. Tests also cover insufficient fuel, insufficient depth and rejection of g as an atomic level.
+
 ### Recovery at computed level types
 
 [ComputedLevelType](../src/Agda/Core/Metatheory/ComputedLevelType.agda) checks that the result type reduces to Level and that its sort is computationally relevant. The sort check matters because proof irrelevance can admit conversion independently of the values being compared. A different head, a proposition sort or insufficient inspection fuel yields no decision. The theorem `inspect-ok` shows that any successful exposure supplies a threshold for all larger inspection budgets.
@@ -1535,13 +1545,16 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `PredicativityAudit.agda` | 88 | Local certification versus whole-signature termination |
 | `CallAccessibility.agda` | 191 | Well-foundedness of the non-strict calls used by level constants |
 | `LevelCalls.agda` | 130 | Recover call edges under application spines and local bindings |
-| `TypedGlobalLevels.agda` | 300 | Resolve level definitions from checked body typings and graph accessibility. |
+| `TypedGlobalLevels.agda` | 364 | Resolve level definitions from checked body typings and graph accessibility. |
 | `TypedGlobalLevelsAudit.agda` | 204 | Audit multi-hop conversion, inequality and direct and indirect opaque dependencies. |
 | `ComputedLevelType.agda` | 139 | Transfer level comparison through type reduction. |
 | `ComputedLevelTypeAudit.agda` | 119 | Verify computed dependent codomains and inconclusive cases. |
 | `OpenLevelRecovery.agda` | 65 | Recover applications from typed open computations and refute unequal results. |
+| `LevelTreeSearch.agda` | 127 | Search symbolic trees with separate reduction and depth thresholds. |
+| `LevelSearchRecovery.agda` | 95 | Derive comparison and application recovery decisions from bounded search. |
+| `MixedLevelAudit.agda` | 136 | Check aliases, unrelated declarations and a global function applied to a level. |
 | `LevelTree.agda` | 189 | Reflect declarative comparisons and rebuild symbolic checker paths. |
-| `TypedOpenLevels.agda` | 202 | Interpret supported Core typings with free level variables. |
+| `TypedOpenLevels.agda` | 214 | Interpret supported Core typings with free level variables. |
 | `TypedOpenLevelsAudit.agda` | 82 | Check higher-order calls and independent free variables. |
 | `TypedLevelEvaluation.agda` | 214 | Extract numeric evaluation and conversion bounds from supported Core typings. |
 | `TypedLevelEvaluationAudit.agda` | 86 | Check higher-order computation, unequal heights, local bindings and the global boundary. |
