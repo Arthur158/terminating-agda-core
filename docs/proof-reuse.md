@@ -2,6 +2,10 @@
 
 The useful test for an abstraction is what a new proof author must supply. This guide lists the existing clients and the parts a new client still has to prove. All source links refer to modules under `src/Agda/Core/Metatheory`.
 
+## When a certified term denotes a type
+
+Use `TypeReadback.readback` to form El s u from intrinsic typing at sortType s. Check `align` on the boundary first. Use `mobile-formation` when the typing survives weakening, or `mobile-image` for a finite Set parameter inside a telescope. Under general substitution use `stable-family` with alignment at each image. A source variable can become a sort, so its original alignment alone is insufficient. For a written sort use `written-family` to recover canonical formation through any certified conversions.
+
 ## When the result depends on a binder
 
 Use `IntrinsicApplication.instantiate` with `argument` or `binding` for a single substitution. Use `at-identity` in a valid context with an already certified argument. Use `result-at` when you can establish argument stability and need the result under later substitutions. A stable body supplies a family via `from-body`.

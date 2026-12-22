@@ -273,6 +273,14 @@ The extracted workers now check data and record parameters, both parts of an exp
 
 The [audit](../src/Agda/Core/Metatheory/RecursiveValidityAudit.agda) constructs a valid let, rejects an alternative proof of the same term beneath any number of casts, inverts a twice-cast Pi type, and derives local evidence from successful public level inference. The public bridges still require `Checks` or `Covered`. General public success gives formation of the result and its sort. The function type rule now records both component levels. Deriving recursive evidence for all workers remains open.
 
+### From certified terms to types
+
+[TypeReadback](../src/Agda/Core/Metatheory/TypeReadback.agda) proves that a certified Γ ⊢ u ∶ sortType s yields formation of El s u when its boundary is aligned. For a written universe u = TSort k the condition is s = sucSort k. The proof follows conversions back to the introduction to recover the levels of k and constructs fresh canonical evidence. All other heads have trivial alignment. This proves existence of formation evidence without asserting that the original derivation satisfies the stricter boundary test.
+
+Weakening preserves alignment. Thus a typing preserved by weakening yields formation under every weakening and, for finite Set, a polymorphic image. Arbitrary substitution can replace a variable by a universe. The general family theorem requires alignment of the images. For a written universe, a stable typing at any assigned type gives a family at the canonical successor.
+
+[ResultFormation](../src/Agda/Core/Metatheory/ResultFormation.agda) uses this result directly for the newest variable after comparing the actual domain with the instantiated universe. Under additional binders it uses the existing argument recognizer to obtain mobility. [The audit](../src/Agda/Core/Metatheory/TypeReadbackAudit.agda) checks a let computing Level as A and inside A → A, mismatches and arbitrarily long reflexive conversion chains.
+
 ### Instantiating dependent results
 
 [IntrinsicApplication](../src/Agda/Core/Metatheory/IntrinsicApplication.agda) now treats a function parameter and a local definition as two sites of one substitution theorem. Given an open family C stable under intrinsic environments, an environment σ and a certified image σv at σA, `instantiate` proves formation of σ(C[v/x]). The let environment also records the equation for x. At identity, context validity and the argument's actual certificate suffice. Stability of the argument lets the result itself travel through future substitutions.
@@ -1783,7 +1791,9 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `SortValidityAudit.agda` | 67 | All-budget rejection of the malformed annotation |
 | `PiSortAudit.agda` | 90 | All-budget rejection of malformed domain and codomain levels |
 | `ExpectedSortAudit.agda` | 40 | All-budget exclusion of a malformed expected or inferred type |
-| `ResultFormation.agda` | 123 | Recognize result families for dependent applications and lets. |
+| `TypeReadback.agda` | 116 | Recover type formation from aligned intrinsic typing, including under weakening. |
+| `TypeReadbackAudit.agda` | 91 | Test computed type arguments, negative cases and unbounded conversion chains. |
+| `ResultFormation.agda` | 144 | Recognize result families for dependent applications and lets. |
 | `ResultFormationAudit.agda` | 96 | Check zero-depth certification, sort alignment and substitution under a binder. |
 | `FormationObligations.agda` | 264 | Reconstruct exact certificates from reduced local obligations and search for the remaining evidence. |
 | `FormationObligationsAudit.agda` | 85 | Verify dependent checking, constant search depth under casts and rejection of hidden invalidity. |
