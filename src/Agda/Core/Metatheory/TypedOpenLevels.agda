@@ -103,6 +103,11 @@ module In {@0 δ : Scope Name} (@0 Δ : Context δ) where
     -- Share the traversal between total environments and partial lookup.
     module Collect (F : Set → Set) (unit : ∀ {X} → X → F X)
       (pair : ∀ {X Y} → F X → F Y → F (X × Y)) where
+      @0 under : ∀ {@0 x} (P : Policy L) → (∀ {i K} (j : Lookup L i K) → F (P j)) →
+        ∀ {i K} (j : Lookup (push {x = x} L A) i K) → F (lift P j)
+      under P get here = unit tt
+      under P get (there j) = get j
+
       @0 collect : (P : Policy L) → (∀ {i A} (j : Lookup L i A) → F (P j)) →
         (d : Program selected L u A) → F (Needs P d)
       collect P get base = unit tt
@@ -111,13 +116,13 @@ module In {@0 δ : Scope Name} (@0 Δ : Context δ) where
       collect P get (global i) = unit tt
       collect P get (ann a) = collect P get a
       collect P get (var j) = get j
-      collect P get (lam d) = collect (lift P) (λ where here → unit tt ; (there j) → get j) d
+      collect P get (lam d) = collect (lift P) (under P get) d
       collect P get (app a b) = pair (collect P get a) (collect P get b)
       collect P get (let-in a b) = pair (collect P get a)
-        (collect (lift P) (λ where here → unit tt ; (there j) → get j) b)
+        (collect (lift P) (under P get) b)
 
-    open Collect Maybe Just (λ a b → _,_ <$> a <*> b) public renaming (collect to ask)
-    open Collect (λ X → X) (λ x → x) _,_ renaming (collect to covered)
+    open Collect Maybe Just (λ a b → _,_ <$> a <*> b) public renaming (collect to ask; under to ask-under)
+    open Collect (λ X → X) (λ x → x) _,_ using () renaming (collect to covered)
 
     @0 run : (P : Policy L) → (d : Program selected L u A) → Needs P d →
       Partial L P ρ → Red A (substTerm ρ u)
