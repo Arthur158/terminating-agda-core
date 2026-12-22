@@ -63,8 +63,7 @@ module Check {{@0 sig : Signature}} where
   leaves (Left h) t = Just (declared h t)
   leaves (Right i) t = S.leaves i t
 
-  module WithTarget (@0 Δ : Context α) (@0 wf : WfFullSignature sig)
-    (@0 target : GL.Check.At.Target raw Δ) where
+  module Definitions (@0 Δ : Context α) (@0 wf : WfFullSignature sig) where
     private
       @0 Value : NameIn defScope → Kind → Set
       Value f K = In.Red Δ K (TDef f)
@@ -95,6 +94,14 @@ module Check {{@0 sig : Signature}} where
 
     @0 definition : (f : NameIn defScope) (K : Kind) → Maybe (In.Red Δ K (TDef f))
     definition = descend (rawDefs raw) (λ _ → False)
+
+  module WithTarget (@0 Δ : Context α) (@0 wf : WfFullSignature sig)
+    (@0 target : GL.Check.At.Target raw Δ) where
+    open module @0 Defs = Definitions Δ wf public
+    private
+      @0 Value : NameIn defScope → Kind → Set
+      Value f K = In.Red Δ K (TDef f)
+      module @0 Run = In.Indexed Δ Value (λ _ _ p → p)
 
     @0 move : ∀ {t} (A B : Kind) → In.Red Δ A t → Maybe (In.Red Δ B t)
     move A B p = do

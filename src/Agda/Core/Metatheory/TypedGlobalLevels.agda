@@ -179,17 +179,17 @@ module Check {{@0 sig : Signature}} where
       (@0 supply : ∀ f K → P f K → In.Red Δ K (TDef f)) where
       private module @0 Eval = In.Indexed Δ P supply
 
+      @0 obtain : Fuel → ∀ {i K} → Lookup (context Δ) i K →
+        Maybe (In.Red Δ K (substTerm (idSubst (singScope Δ)) (TVar i)))
+      obtain fuel {i} {K} _ =
+        transport (In.Red Δ K) (sym (substTerm-id (singScope Δ) (TVar i))) <$> atom fuel i K
+
       @0 run : ∀ {t A} → Target → Program P (context Δ) t A → Maybe (In.Red Δ A t)
       run {t} {A} (Left h) p = Just (transport (In.Red Δ A) (substTerm-id (singScope Δ) t)
         (Eval.fundamental {ρ = idSubst (singScope Δ)} p (identity-env {Γ = Δ} h)))
       run {t} {A} (Right fuel) p = do
-        v ← Eval.attempt {ρ = idSubst (singScope Δ)} obtain p
+        v ← Eval.attempt {ρ = idSubst (singScope Δ)} (obtain fuel) p
         Just (transport (In.Red Δ A) (substTerm-id (singScope Δ) t) v)
-        where
-        @0 obtain : ∀ {i K} → Lookup (context Δ) i K →
-          Maybe (In.Red Δ K (substTerm (idSubst (singScope Δ)) (TVar i)))
-        obtain {i} {K} _ =
-          transport (In.Red Δ K) (sym (substTerm-id (singScope Δ) (TVar i))) <$> atom fuel i K
 
     @0 run-in : ∀ {t A} → Target → LocalTerm Value (context Δ) t A → Maybe (In.Red Δ A t)
     run-in = Execute.run (Ground Value) (λ where _ _ (constant v) → v)
