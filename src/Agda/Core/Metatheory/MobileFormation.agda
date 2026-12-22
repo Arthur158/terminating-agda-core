@@ -184,7 +184,7 @@ module WithFuel (@0 fl : Fuel) where
   recover prove Γ (El s (TVar i)) = as-type prove Γ discover s i
   recover _ Γ a = computed Γ a
 
-open WithFuel default-fuel public using (level; kinds; kinds-in; module Search)
+open WithFuel default-fuel public using (level; level-in; kinds; kinds-in; module Search)
 
 @0 recognize : Provider
 recognize = WithFuel.Search.recognize None (λ _ _ → Nothing)

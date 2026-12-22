@@ -66,12 +66,12 @@ replay {Γ = Γ} env (TyLam {x = x} {a = b} {b = c} {q = q} t) = do
 replay env (TyApp {x = x} {c = c} f t) = do
   witness m ← replay env f
   witness n ← replay env t
-  h ← R.result {x = x} n c
+  h ← R.result-in {x = x} env n c
   Just (witness (W.General.apply {x = x} {b = c} h m n))
 replay env (TyLet {x = x} {b = c} t b) = do
   witness m ← replay env t
   witness n ← replay (local env m) b
-  h ← R.result {x = x} m c
+  h ← R.result-in {x = x} env m c
   Just (witness (W.General.let-in′ {x = x} {b = c} h m n))
 replay env (TyAnn _ _ t) = do
   witness m ← replay env t
