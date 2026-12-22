@@ -13,6 +13,7 @@ open import Agda.Core.Metatheory.ReductionReplay using (Connected; reverse-edge)
 open import Agda.Core.Metatheory.ReductionSubst using (Equations)
 open import Agda.Core.Metatheory.CoreSubjectReduction using (substFrame)
 open import Agda.Core.Metatheory.ConversionArguments using (Argument; arg-ok)
+import Agda.Core.Metatheory.ComputedLevelType as C
 import Agda.Core.Metatheory.ConversionFragment as F
 import Agda.Core.Metatheory.LambdaTransport as L
 import Agda.Core.Metatheory.ComputingApplication as A
@@ -142,6 +143,10 @@ data Computes (Γ : Context α) (u v : Term α) (k l : Frame α) : Type α → S
     Evaluation Γ (unFrame k u) s p → Evaluation Γ (unFrame l v) t q →
     Argument Γ p q a → Computes Γ u v k l a
 
+  level-runs : ∀ {s t p q a} → Fires Γ u k s → Fires Γ v l t →
+    Evaluation Γ (unFrame k u) s p → Evaluation Γ (unFrame l v) t q →
+    C.LevelAt Γ a → Argument Γ p q levelType → Computes Γ u v k l a
+
   type-runs : ∀ {s t p q j} → Fires Γ u k s → Fires Γ v l t →
     Evaluation Γ (unFrame k u) s p → Evaluation Γ (unFrame l v) t q →
     F.Fragment Γ (El j p) (El j q) → Computes Γ u v k l (sortType j)
@@ -150,6 +155,7 @@ data Computes (Γ : Context α) (u v : Term α) (k l : Frame α) : Type α → S
   EventuallyOk rs (λ _ → A.frames Γ u v k l a)
 complete {Γ = Γ} rs (runs f g p q arg) = frames-ok rs f g p q (arg-ok rs Γ arg)
 
+complete rs (level-runs f g p q h arg) = frames-ok rs f g p q (C.complete rs h arg)
 complete rs (type-runs f g p q proof) = frames-ok rs f g p q (type-ok rs proof)
 
 @0 fallback : ∀ {B : Set} {rs : Singleton sig} (m : TCM B) {n : TCM B} →

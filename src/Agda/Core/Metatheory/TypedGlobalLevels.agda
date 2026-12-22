@@ -10,6 +10,7 @@ open import Agda.Core.Rules.Conversion
 open import Agda.Core.Metatheory.ReductionSubst using (Equations; equations; from-context)
 open import Agda.Core.Metatheory.CoreSubjectReduction using (CtxSubst; ctxSubst-apply)
 import Agda.Core.Metatheory.OpenLevelRecovery as R
+import Agda.Core.Metatheory.ComputedLevelType as C
 open import Agda.Core.Rules.WellFormed using (WfDef; MkWfFunDef; MkWfAxiomDef)
 open import Agda.Core.Checkers.ScopeCheck as SC
 open import Agda.Core.Checkers.Converter using (convertTermCheck)
@@ -174,18 +175,38 @@ module Check {{@0 sig : Signature}} where
         refl ← agree (shape (substType σ (lookupVar Γ i))) A
         interpret wf h (ctxSubst-apply cs (proj₂ i))
 
-    @0 substituted : ∀ {@0 β} {Γ : Context β} {σ f u} → WfFullSignature sig →
-      In.Env Δ (context Γ) σ → Γ ⊢ TApp f u ∶ levelType →
+    -- A computed result type may have a different syntactic head.
+    -- Check the program shape separately from the type's reduction.
+    @0 ground : ∀ {@0 β} {Γ : Context β} {t a} → WfFullSignature sig →
+      Γ ⊢ t ∶ a → Maybe (LocalTerm Value (context Γ) t lvl)
+    ground wf d = Recognize.derive Value (resolve wf) d >>= Recognize.move Value (resolve wf) lvl
+
+    @0 substituted : ∀ {@0 β} {Γ : Context β} {σ f u a} → WfFullSignature sig →
+      In.Env Δ (context Γ) σ → Γ ⊢ TApp f u ∶ a →
       Maybe (Application Δ (substTerm σ f) (substTerm σ u))
     substituted {σ = σ} wf env d = do
-      p ← Recognize.derive Value (resolve wf) d
+      p ← ground wf d
       Just (From.substituted Δ Value (λ _ v → v) {σ = σ} env p)
 
-    @0 application : ∀ {f t} → WfFullSignature sig → Levels Δ →
-      Δ ⊢ TApp f t ∶ levelType → Maybe (Application Δ f t)
+    @0 application : ∀ {f t a} → WfFullSignature sig → Levels Δ →
+      Δ ⊢ TApp f t ∶ a → Maybe (Application Δ f t)
     application wf h d = do
-      p ← Recognize.derive Value (resolve wf) d
+      p ← ground wf d
       Just (From.call Δ Value (λ _ v → v) h p)
+
+    @0 tree : ∀ {t a} → WfFullSignature sig → Levels Δ →
+      Δ ⊢ t ∶ a → Maybe (In.Red Δ lvl t)
+    tree wf h d = From.run Δ Value (λ _ v → v) h <$> ground wf d
+
+  @0 classify-computed : ∀ {a} (rs : Singleton sig) → Fuel → WfFullSignature sig → Levels Γ →
+    Γ ⊢ u ∶ a → Γ ⊢ v ∶ a →
+    Maybe (Either (EventuallyOkGen rs (λ i → convertTermCheck {{fl = i}} Γ u v a))
+      (Γ ⊢ u ≅ v ∶ a → ⊥))
+  classify-computed {Γ = Γ} {a = a} rs fuel wf h d e = do
+    exposed ← C.inspect rs fuel Γ a
+    _ , l ← At.tree Γ wf h d
+    _ , r ← At.tree Γ wf h e
+    Just (C.compare-at rs exposed l r)
 
   @0 classify : (rs : Singleton sig) → WfFullSignature sig → Levels Γ →
     Γ ⊢ u ∶ levelType → Γ ⊢ v ∶ levelType →
@@ -209,15 +230,21 @@ module Check {{@0 sig : Signature}} where
       r ← At.application Δ wf h e
       Just (R.At.recover eq rs n same l r)
 
+    @0 under-at : ∀ {f g x y a b} (rs : Singleton sig)
+      (n : Γ ⊢ TApp f x ~ TApp g y ∶ a) → C.LevelAt Δ (substType σ a) →
+      WfFullSignature sig → Maybe (At.Ready Δ (context Γ) σ) →
+      Γ ⊢ TApp f x ∶ a → Γ ⊢ TApp g y ∶ b → Maybe (R.At.Outcome eq rs n)
+    under-at rs n exposed wf input d e = do
+      At.ready ρ ← input
+      l ← At.substituted Δ {σ = σ} wf ρ d
+      r ← At.substituted Δ {σ = σ} wf ρ e
+      Just (R.At.computed eq rs n exposed l r)
+
     @0 under : ∀ {f g x y} (rs : Singleton sig)
       (n : Γ ⊢ TApp f x ~ TApp g y ∶ levelType) →
       WfFullSignature sig → Maybe (At.Ready Δ (context Γ) σ) →
       Γ ⊢ TApp f x ∶ levelType → Γ ⊢ TApp g y ∶ levelType → Maybe (R.At.Outcome eq rs n)
-    under rs n wf input d e = do
-      At.ready ρ ← input
-      l ← At.substituted Δ {σ = σ} wf ρ d
-      r ← At.substituted Δ {σ = σ} wf ρ e
-      Just (R.At.recover eq rs n refl l r)
+    under rs n = under-at rs n C.exact
 
     @0 from-source : ∀ {f g x y} (rs : Singleton sig)
       (n : Γ ⊢ TApp f x ~ TApp g y ∶ levelType) →
@@ -233,3 +260,13 @@ module Check {{@0 sig : Signature}} where
     Maybe (R.At.Outcome (equations (from-context cs)) rs n)
   recover-typed {Δ = Δ} cs rs n wf h =
     Recovery.under (equations (from-context cs)) rs n wf (At.from-typing Δ wf h cs)
+
+  @0 recover-computed : ∀ {@0 β γ} {σ : β ⇒ γ} {Γ Δ f g x y a b}
+    (cs : CtxSubst σ Γ Δ) (rs : Singleton sig)
+    (n : Γ ⊢ TApp f x ~ TApp g y ∶ a) →
+    Fuel → WfFullSignature sig → Levels Δ →
+    Γ ⊢ TApp f x ∶ a → Γ ⊢ TApp g y ∶ b →
+    Maybe (R.At.Outcome (equations (from-context cs)) rs n)
+  recover-computed {σ = σ} {Δ = Δ} {a = a} cs rs n fuel wf h d e = do
+    exposed ← C.inspect rs fuel Δ (substType σ a)
+    Recovery.under-at (equations (from-context cs)) rs n exposed wf (At.from-typing Δ wf h cs) d e
