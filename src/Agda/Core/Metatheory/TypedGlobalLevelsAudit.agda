@@ -7,7 +7,7 @@ open import Agda.Core.Rules.Typing
 open import Agda.Core.Rules.Conversion
 open import Agda.Core.Checkers.ScopeCheck as SC
 open import Agda.Core.Checkers.Converter using (convertTermCheck)
-open import Agda.Core.Metatheory.CoreSubjectReduction using (CtxSubst; ctxSubst-cons-extend; ctxSubst-empty)
+open import Agda.Core.Metatheory.CoreSubjectReduction using (inBindCase-there; CtxSubst; ctxSubst-cons-extend; ctxSubst-empty)
 open import Agda.Core.Metatheory.CoreSyntaxAlgebra using (weakenTerm-id; weakenType-id; weakenType-subst)
 open import Agda.Core.Metatheory.CoreTypingMetatheory using (ctxWk-refl; weaken-getType)
 open import Agda.Core.Metatheory.ReductionSubst using (Equations; equations; from-context)
@@ -56,8 +56,8 @@ private
 
 opaque
   unfolding ScopeThings RScope ScopeCheckThings extScope subExtScope subToSubst
-    ctxSubst-cons-extend ctxSubst-empty weakenTerm-id weakenType-id ctxWk-refl weaken-getType weakenType-subst
-    R.fn R.f R.ctx local-kind consume-agree slot In.extend O.decide coerce-subRefl coerce-subBindKeep-id
+    inBindCase-there ctxSubst-cons-extend ctxSubst-empty weakenTerm-id weakenType-id ctxWk-refl weaken-getType weakenType-subst
+    R.fn R.f R.ctx R.ident R.image-typed local-kind consume-agree slot In.extend O.decide coerce-subRefl coerce-subBindKeep-id
     substTerm-id substTerm-ext substTerm-comp lookup-composeSubst lookupSubst-cons-there-c
     composeSubst-liftBind-cons G.lookup-calls PC.WithRawSig.wfFullSig-defs PC.WithRawSig.lookupWfDefTab
 
@@ -161,3 +161,44 @@ opaque
     (λ _ → A.recover {σ = SNil ▹ "f" ↦ fn} {Δ = ctx} (equations (from-context typed-substitution)) source)
   typed-recovery = witness (GL.Check.recover-typed raw typed-substitution (sing sig) source checked
     (refl , tt) (original (TyLMax TyLZero TyLZero)) (original TyLZero))
+
+  -- The older slot is opaque. Requiring a total environment would
+  -- reject both comparisons even though only one refers to that slot.
+  @0 larger : Context (mempty ▸ "z" ▸ "f")
+  larger = CtxExtend (CtxExtend CtxEmpty "z" levelType) "f" R.fn
+  @0 func bound outer : Term (mempty ▸ "z" ▸ "f")
+  func = TVar (⟨ "f" ⟩ inHere)
+  bound = TLet "y" TLZero (TVar (⟨ "y" ⟩ inHere))
+  outer = TLet "y" TLZero (TVar (⟨ "z" ⟩ inThere (inThere inHere)))
+
+  @0 images₂ : (mempty ▸ "z" ▸ "f") ⇒ mempty
+  images₂ = (SNil ▹ "z" ↦ unknown) ▹ "f" ↦ R.ident
+  @0 cs : CtxSubst images₂ larger CtxEmpty
+  cs = ctxSubst-cons-extend {a = R.fn}
+    (ctxSubst-cons-extend {a = levelType} ctxSubst-empty typed-unknown tt) R.image-typed tt
+
+  @0 all-required : GL.Check.At.from-typing raw CtxEmpty checked tt cs ≡ Nothing
+  all-required = refl
+
+  @0 compare-self : ∀ t → larger ⊢ TApp func t ~ TApp func t ∶ levelType
+  compare-self t = CNApp (CNVar refl) ReducesTo-refl-Pi CRefl
+
+  @0 call : ∀ {t} → larger ⊢ t ∶ levelType → larger ⊢ TApp func t ∶ levelType
+  call = TyApp {x = "x"} {c = levelType} {q = QOmega} {b = levelType} TyTVar
+  @0 local-arg : larger ⊢ TApp func bound ∶ levelType
+  local-arg = call (TyLet TyLZero TyTVar)
+  @0 outer-arg : larger ⊢ TApp func outer ∶ levelType
+  outer-arg = call (TyLet TyLZero TyTVar)
+
+  @0 compare-bound : larger ⊢ TApp func bound ~ TApp func TLZero ∶ levelType
+  compare-bound = CNApp (CNVar refl) ReducesTo-refl-Pi
+    (CRedL (⟨ sing sig ⟩ (fuel 6 ⟨ refl ⟩)) CRefl)
+
+  @0 skips-opaque : EventuallyOk (sing sig)
+    (λ _ → A.recover {σ = images₂} {Δ = CtxEmpty} (equations (from-context cs)) compare-bound)
+  skips-opaque = witness (GL.Check.recover-typed raw cs (sing sig) compare-bound
+    checked tt local-arg (call TyLZero))
+
+  @0 needs-opaque : GL.Check.recover-typed raw cs (sing sig) (compare-self outer)
+    checked tt outer-arg outer-arg ≡ Nothing
+  needs-opaque = refl
