@@ -378,25 +378,51 @@ checkSpineCallsF {{More {{fl}}}} g caller ar _ env eqs (_ ∷ _) t =
   SCSDrop <$> checkTermCallsF {{fl}} g caller ar OUn env eqs t
 {-# COMPILE AGDA2HS checkSpineCallsF #-}
 
+checkDefHeadCallFBody : {{fl : Fuel}} → (g : List CallEdge) (caller : Nat) (ar : Index)
+                      → (gd : Order) (env : SizeEnv α) (eqs : List (PatEq α))
+                      → (@0 t : Term α) (h : NameIn defScope) (args : List (Term α))
+                      → @0 unAppSpine t ≡ (TDef h , args)
+                      → (defn : SigDefinition) → @0 getDefinition sig h ≡ defn
+                      → TCM (TermCallsCovered g caller ar gd env eqs t)
+checkDefHeadCallFBody {{fl}} g caller ar gd env eqs t h args ueq (FunctionDef hBody) heq =
+  let e = MkCallEdge caller (Suc ar) (nameInNat h) (buildCallMat gd ar (funArity hBody) env eqs args)
+  in ifDec (((edgeInBool e g) == True) ⟨ isEquality (edgeInBool e g) True ⟩)
+       (λ where {{ein}} → do
+         dargs ← checkListCallsF {{fl}} g caller ar env eqs args
+         return (tcFunCall' h hBody heq args ueq ein dargs))
+       (tcError "call edge missing from termination call graph")
+checkDefHeadCallFBody {{fl}} g caller ar gd env eqs t h args ueq AxiomDef heq = do
+  dargs ← checkListCallsF {{fl}} g caller ar env eqs args
+  return (tcAxiomCall' h heq args ueq dargs)
+{-# COMPILE AGDA2HS checkDefHeadCallFBody #-}
+
 checkDefHeadCallF : {{fl : Fuel}} → (g : List CallEdge) (caller : Nat) (ar : Index)
                   → (gd : Order) (env : SizeEnv α) (eqs : List (PatEq α))
                   → (@0 t : Term α) (h : NameIn defScope) (args : List (Term α))
                   → @0 unAppSpine t ≡ (TDef h , args)
                   → TCM (TermCallsCovered g caller ar gd env eqs t)
 checkDefHeadCallF {{fl}} g caller ar gd env eqs t h args ueq = do
-  dres ← tcmGetDefinition h
-  case dres of λ where
-    ((FunctionDef hBody) ⟨ heq ⟩) → do
-      let e = MkCallEdge caller (Suc ar) (nameInNat h) (buildCallMat gd ar (funArity hBody) env eqs args)
-      ifDec (((edgeInBool e g) == True) ⟨ isEquality (edgeInBool e g) True ⟩)
-        (λ where {{ein}} → do
-          dargs ← checkListCallsF {{fl}} g caller ar env eqs args
-          return (tcFunCall' h hBody heq args ueq ein dargs))
-        (tcError "call edge missing from termination call graph")
-    (AxiomDef ⟨ heq ⟩) → do
-      dargs ← checkListCallsF {{fl}} g caller ar env eqs args
-      return (tcAxiomCall' h heq args ueq dargs)
+  defn ⟨ heq ⟩ ← tcmGetDefinition h
+  checkDefHeadCallFBody {{fl}} g caller ar gd env eqs t h args ueq defn heq
 {-# COMPILE AGDA2HS checkDefHeadCallF #-}
+
+checkAppCallsF : {{fl : Fuel}} → (g : List CallEdge) (caller : Nat) (ar : Index)
+               → (gd : Order) (env : SizeEnv α) (eqs : List (PatEq α))
+               → (u v : Term α) → (sp : Term α × List (Term α))
+               → @0 unAppSpine (TApp u v) ≡ sp
+               → TCM (TermCallsCovered g caller ar gd env eqs (TApp u v))
+checkAppCallsF {{fl}} g caller ar gd env eqs u v (TDef h , args) ueq =
+  checkDefHeadCallF {{fl}} g caller ar gd env eqs (TApp u v) h args ueq
+checkAppCallsF {{fl}} g caller ar gd env eqs u v (h , args) ueq =
+  if isSpineHead h
+    then (do
+      dargs ← checkListCallsF {{fl}} g caller ar env eqs args
+      dh ← checkSpineCallsF {{fl}} g caller ar gd env eqs (map (termSizeRow ar env eqs) args) h
+      return (tcSpine' h args ueq dargs dh))
+    else
+      TCApp <$> checkTermCallsF {{fl}} g caller ar OUn env eqs u
+            <*> checkTermCallsF {{fl}} g caller ar OUn env eqs v
+{-# COMPILE AGDA2HS checkAppCallsF #-}
 
 inspectSpine : (t : Term α) → ∃ (Term α × List (Term α)) (λ p → unAppSpine t ≡ p)
 inspectSpine t = unAppSpine t ⟨ refl ⟩
@@ -423,18 +449,8 @@ checkTermCallsF {{More {{fl}}}} g caller ar gd env eqs (TLam _ body) =
               (weakenPatEqs (subBindDrop subRefl) eqs)
               body
 checkTermCallsF {{More {{fl}}}} g caller ar gd env eqs (TApp u v) =
-  case inspectSpine (TApp u v) of λ where
-    ((TDef h , args) ⟨ ueq ⟩) →
-      checkDefHeadCallF {{fl}} g caller ar gd env eqs (TApp u v) h args ueq
-    ((h , args) ⟨ ueq ⟩) →
-      if isSpineHead h
-        then (do
-          dargs ← checkListCallsF {{fl}} g caller ar env eqs args
-          dh ← checkSpineCallsF {{fl}} g caller ar gd env eqs (map (termSizeRow ar env eqs) args) h
-          return (tcSpine' h args ueq dargs dh))
-        else
-          TCApp <$> checkTermCallsF {{fl}} g caller ar OUn env eqs u
-                <*> checkTermCallsF {{fl}} g caller ar OUn env eqs v
+  let (sp ⟨ ueq ⟩) = inspectSpine (TApp u v)
+  in checkAppCallsF {{fl}} g caller ar gd env eqs u v sp ueq
 checkTermCallsF {{More {{fl}}}} g caller ar _ env eqs (TProj u f) =
   TCProj f <$> checkTermCallsF {{fl}} g caller ar OUn env eqs u
 checkTermCallsF {{More {{fl}}}} g caller ar gd env eqs (TCase d r (TVar v) bs m) =
@@ -489,16 +505,21 @@ checkPeelCallsF {{fl}} g caller totalAr _   env body =
   PLBody <$> checkTermCallsF {{fl}} g caller totalAr OLe env [] body
 {-# COMPILE AGDA2HS checkPeelCallsF #-}
 
+checkDefCallsBody : {{fl : Fuel}} → (g : List CallEdge) → (f : NameIn defScope)
+                  → (defn : SigDefinition) → @0 getDefinition sig f ≡ defn
+                  → TCM (DefCallsCovered g f)
+checkDefCallsBody {{fl}} g f (FunctionDef body) eq = do
+  d ← checkPeelCallsF {{fl}} g (nameInNat f) (funArity body) Zero SEEmpty body
+  return (dccFun' f body eq d)
+checkDefCallsBody g f AxiomDef eq =
+  return (dccAxiom' f eq)
+{-# COMPILE AGDA2HS checkDefCallsBody #-}
+
 checkDefCalls : (g : List CallEdge) → (f : NameIn defScope) → TCM (DefCallsCovered g f)
 checkDefCalls g f = do
   I {{fl}} ← tcmFuel
-  dres ← tcmGetDefinition f
-  case dres of λ where
-    ((FunctionDef body) ⟨ eq ⟩) → do
-      d ← checkPeelCallsF {{fl}} g (nameInNat f) (funArity body) Zero SEEmpty body
-      return (dccFun' f body eq d)
-    (AxiomDef ⟨ eq ⟩) →
-      return (dccAxiom' f eq)
+  defn ⟨ eq ⟩ ← tcmGetDefinition f
+  checkDefCallsBody {{fl}} g f defn eq
 {-# COMPILE AGDA2HS checkDefCalls #-}
 
 checkClosedGraph : (g : List CallEdge) → TCM (Erase (isClosedGraph g ≡ True))
