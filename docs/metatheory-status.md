@@ -665,6 +665,18 @@ The application rule uses the type before the function cast to reconstruct the p
 
 [NeutralReplayAudit](../src/Agda/Core/Metatheory/NeutralReplayAudit.agda) uses forward checking at fuel 32. One hidden function needs two units, with failure at zero and one. A chain with costs two and three succeeds from three onward and fails at two. These checks do not imply global minimality. The theorem still requires a supported comparison and successful certificate preparation. It does not cover arbitrary casts between different product domains.
 
+### Conversion after a function starts computing
+
+[LambdaTransport](../src/Agda/Core/Metatheory/LambdaTransport.agda) shares a single open-body proof across two calls. Suppose f and g are connected to instances of λx.b in environments σ and τ preserving local equations. If b is connected to t under the binder, then
+
+    f u  ↔  t[σ, x ↦ u]         g v  ↔  t[τ, x ↦ v]
+
+Here ↔ is `ReductionReplay.Connected`. The two environments can differ. The proof uses `IntrinsicLets.bind-law` to install each argument and carries the open proof across both substitutions. `Calls.lift-answers` transports any relation on completed answers to the original calls. This permits different suspended fields in data and record constructors when field comparisons are available. For a body returning the parameter, `Calls.connected` transports connected arguments without requiring completed evaluation.
+
+[ComputingApplication.recover](../src/Agda/Core/Metatheory/ComputingApplication.agda) first attempts neutral transport. For a shared function that computes to a lambda it evaluates the open body once. When the body returns the parameter at the expected type, it tries to reuse the argument comparison recursively. Otherwise it can run both instantiated remainders and invoke the converter on their answers at the substituted left result type. The conclusion is term conversion. Neutrality of the substituted function is no longer required.
+
+[ComputingApplicationAudit](../src/Agda/Core/Metatheory/ComputingApplicationAudit.agda) recovers the nested example rejected by neutral transport alone. It checks delayed identity, successor and the universe family λl.Set l applied to max(0,0) and 0, including the endpoint typings. It checks rejection with insufficient fuel and a nonfunctional substitution. The algorithm is partial. Syntactic agreement of the function images, successful reduction and supported comparisons can all limit recognition. There is no general termination or completeness claim.
+
 ### Transporting distinct neutral arguments
 
 [NeutralTransport](../src/Agda/Core/Metatheory/NeutralTransport.agda) proves that a supported neutral comparison at type A transports along an equation-preserving substitution σ at exactly σA. At each application the function type may reduce to a dependent product. Replay transports that reduction and commutes substitution with instantiation by the left argument. The projection rule similarly transports the record parameters and preceding field projections.
@@ -1403,6 +1415,9 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `ClosureLookup.agda` | 166 | Resolve saved variable bindings by finite lookup chains. |
 | `ClosureMirror.agda` | 245 | Synchronize visible machine steps and preserve readback. |
 | `ClosureReplay.agda` | 133 | Transfer evaluation both ways between closures and their readbacks. |
+| `LambdaTransport.agda` | 139 | Share open body simplification and compare distinct answers. |
+| `ComputingApplication.agda` | 109 | Recover term conversion when a neutral function becomes a lambda. |
+| `ComputingApplicationAudit.agda` | 94 | Check nested calls, dependent universes and search boundaries. |
 | `NeutralTransport.agda` | 163 | Transport neutral applications and projections at the exact substituted type. |
 | `NeutralTransportAudit.agda` | 94 | Check dependent results, nested arguments, resumed reductions and the lambda boundary. |
 | `StackReplay.agda` | 266 | Transport finite prefixes through open elimination stacks. |
@@ -1624,7 +1639,7 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `RecursiveValidityAudit.agda` | 99 | Cast depth, let contexts, Pi inversion and public inference |
 | `IntrinsicInversion.agda` | 102 | Constructor, lambda and let introduction and inversion |
 | `IntrinsicSubstitution.agda` | 180 | Stable typed images, composition, weakening and substitution |
-| `IntrinsicLets.agda` | 235 | Equation-respecting environments, composition, contraction and type aliases |
+| `IntrinsicLets.agda` | 241 | Equation-respecting environments, composition, contraction and type aliases |
 | `IntrinsicSpines.agda` | 83 | Dependent argument transport and simultaneous instantiation |
 | `IntrinsicConstructors.agda` | 163 | Data and record formation from declaration evidence |
 | `ResumedConversion.agda` | 264 | Machine prefixes, shared closures and structural chains |

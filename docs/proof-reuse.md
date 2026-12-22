@@ -2,6 +2,10 @@
 
 The useful test for an abstraction is what a new proof author must supply. This guide lists the existing clients and the parts a new client still has to prove. All source links refer to modules under `src/Agda/Core/Metatheory`.
 
+## When substitution exposes a lambda
+
+Use `ComputingApplication.recover eq n` for a neutral comparison n when term conversion at the substituted result type suffices. For a proof independent of search, use `LambdaTransport.call` with an open connection from body to remainder. A finite prefix is enough. Instantiate `Calls` once for both functions. Use `connected` when the remainder is the parameter, `data-result` or `record-result` for suspended fields, or `lift-answers` for a custom relation on results.
+
 ## When the arguments differ
 
 For a neutral comparison `p`, use `NeutralTransport.At.transport-spine eq p` to preserve the exact substituted result type. Keep the neutral judgment until all dependent eliminations have been reconstructed. Applying `CTNeu` too early discards the index needed for the next application.
