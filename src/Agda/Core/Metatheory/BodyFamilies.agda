@@ -17,17 +17,7 @@ private variable
   @0 a : Type α
 
 open D public using (size; support; Persistent; persistent; Evidence; evidence; Output)
-
--- Applications of a persistent function can themselves be substituted
--- once the open codomain is certified independently of its implementation.
-@0 derive : Γ ⊢ u ∶ a → Maybe (Persistent Γ u a)
-derive {Γ = Γ} {u = TApp f v} (TyApp {x = x} {c = c} {q = q} {b = b} d t) = do
-  persistent m ← derive d
-  persistent n ← derive t
-  evidence h ← D.declared (Γ , x ∶ b) c
-  Just (persistent (A.application {x = x} {Γ} {_} {q} {b} {f} {v} {c} m n h))
-derive (TyConv t CTypeRefl) = derive t
-derive d = D.structural d
+  renaming (structural to derive)
 
 -- A family for a nested result needs only the inner argument to be
 -- stable under substitution. No substitution theorem for the entire
