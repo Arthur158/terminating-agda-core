@@ -3,14 +3,18 @@ open import Agda.Core.Prelude
 open import Agda.Core.Name
 open import Agda.Core.Syntax
 open import Agda.Core.Rules.Typing
-open import Agda.Core.Rules.Conversion using (CTypeRefl)
+open import Agda.Core.TCM.Instances
+open import Agda.Core.Checkers.TypeCheck using (checkType)
+open import Agda.Core.Rules.Conversion using (CTypeRefl; CType)
+open import Agda.Core.Metatheory.EquationInspection using (inspect-types)
 import Agda.Core.Metatheory.IntrinsicApplication as A
 import Agda.Core.Metatheory.IntrinsicLets as L
 import Agda.Core.Metatheory.StructuralSubstitution as S
 
 open import Agda.Core.Rules.Intrinsic
 open import Agda.Core.Metatheory.CoreSyntaxAlgebra using (substType-id)
-open import Agda.Core.Metatheory.CoreSubjectReduction using (subst-sortType)
+open import Agda.Core.Metatheory.CoreSubjectReduction using (subst-sortType; subst-annotationLevel)
+open import Agda.Core.Metatheory.WorkerFormation using (to-kind)
 open import Agda.Core.Metatheory.RecursiveValidity using (ValidType)
 open import Agda.Core.Metatheory.IntrinsicUniverses using (level-type)
 open import Agda.Core.Metatheory.IntrinsicSubstitution using (Formed; ContextOK)
@@ -31,62 +35,21 @@ private variable
   @0 u : Term α
   @0 a : Type α
 
--- Count the visited rules to supply the depth index of Supports.
--- This bound is local to the derivation and independent of reduction.
-@0 size : Γ ⊢ u ∶ a → Nat
-size (TyAnn l w t) = suc (size l + size w + size t)
-size (TyConv t CTypeRefl) = suc (size t)
-size (TyType l) = suc (size l)
-size (TyProp l) = suc (size l)
-size (TySSet l) = suc (size l)
-size (TyLSuc l) = suc (size l)
-size (TyLMax l k) = suc (size l + size k)
-size _ = 1
+-- Recover sort evidence directly from the declaration. This avoids
+-- inspecting a typing tree transported through identity weakening.
+private
+  record KindProof (Γ : Context α) (s : Sort α) : Set where
+    constructor kind
+    field
+      @0 holds : StableKind Γ s
 
-@0 support : (n : Nat) (d : Γ ⊢ u ∶ a) → Maybe (S.Supports n d)
-support zero _ = Nothing
-support (suc n) TyTVar = Just tt
-support (suc n) (TyAnn l w t) = do
-  i ← support n l
-  j ← support n w
-  k ← support n t
-  Just (i , j , k)
-support (suc n) (TyConv t CTypeRefl) = support n t
-support (suc n) (TyType l) = support n l
-support (suc n) (TyProp l) = support n l
-support (suc n) (TySSet l) = support n l
-support (suc n) TyInf = Just tt
-support (suc n) TyPropInf = Just tt
-support (suc n) TySSetInf = Just tt
-support (suc n) TyLevel = Just tt
-support (suc n) TyLZero = Just tt
-support (suc n) (TyLSuc l) = support n l
-support (suc n) (TyLMax l k) = do
-  i ← support n l
-  j ← support n k
-  Just (i , j)
-support (suc n) (TyPrimTy _) = Just tt
-support (suc n) (TyLit _) = Just tt
-support _ _ = Nothing
-
-record Persistent (Γ : Context α) (u : Term α) (a : Type α) : Set where
-  constructor persistent
-  field
-    @0 typing : L.Stable Γ u a
-
-@0 structural : Γ ⊢ u ∶ a → Maybe (Persistent Γ u a)
-structural d = do
-  h ← support (size d) d
-  Just (persistent (S.derive (size d) d h))
-
-record Evidence (Γ : Context α) (a : Type α) : Set where
-  constructor evidence
-  field
-    @0 family : A.Family Γ a
-
-@0 Output : Context α → Type α → Set
-Output Γ (El _ (TPi _ x a b)) = Evidence (Γ , x ∶ a) b
-Output _ _ = ⊥
+  -- One proof for all six sorts. Recover the level at the original
+  -- annotation, then commute it with the chosen substitution.
+  @0 from-level : ∀ {Γ : Context α} (s : Sort α) →
+    L.Stable Γ (annotationLevel s) levelType → KindProof Γ s
+  from-level s m = kind λ {Δ = Δ} {σ} e →
+    to-kind (substSort σ s) (transport (λ l → Δ ⊢ⁱ l ∶ levelType)
+      (subst-annotationLevel σ s) (m e))
 
 -- Read a type code back as a family only when its boundary survives
 -- every admissible substitution. A variable can acquire a sort head.
@@ -113,6 +76,120 @@ private
   ordinary (TLet _ _ _) = Just tt
   ordinary (TAnn _ _) = Just tt
 
+  @0 reserve : Nat
+  reserve = 24
+
+  @0 budget : Nat → Fuel
+  budget zero = None
+  budget (suc n) = More {{budget n}}
+
+  @0 checked : Nat → (Γ : Context α) (a : Type α) (t : Term α) → Maybe (Γ ⊢ t ∶ a)
+  checked n Γ a t with runTCM (checkType Γ t a) (MkTCEnv (sing sig) (budget n))
+  ... | Left _ = Nothing
+  ... | Right d = Just d
+
+-- Count the visited rules to supply the depth index of Supports.
+-- Extra depth is reserved separately for synthesized target proofs.
+@0 size : Γ ⊢ u ∶ a → Nat
+size (TyAnn l w t) = suc (size l + size w + size t)
+size (TyConv t _) = suc (size t)
+size (TyApp f v) = suc (size f + size v)
+size TyDef = 2
+size (TyType l) = suc (size l)
+size (TyProp l) = suc (size l)
+size (TySSet l) = suc (size l)
+size (TyLSuc l) = suc (size l)
+size (TyLMax l k) = suc (size l + size k)
+size _ = 1
+
+@0 support : (n : Nat) (d : Γ ⊢ u ∶ a) → Maybe (S.Supports n d)
+@0 target : (n : Nat) (Γ : Context α) (a : Type α) → Maybe (S.Formation n Γ a)
+@0 kinds : Nat → (Γ : Context α) (s : Sort α) → Maybe (KindProof Γ s)
+@0 by-head : (n : Nat) (Γ : Context α) {a : Type α} (h : Head a) → Maybe (S.ByHead n Γ h)
+
+-- Comparison stability and target formation are separate obligations.
+-- For an ordinary head, inspect the checker's whole typing derivation
+-- under the remaining bound, including any casts it inserted.
+kinds n Γ s with P.expression Γ (annotationLevel s)
+... | Just p = Just (from-level {Γ = Γ} s (λ e → LS.stable {Γ = Γ} p (fst e)))
+... | Nothing = do
+  d ← checked n Γ levelType (annotationLevel s)
+  h ← support n d
+  Just (from-level {Γ = Γ} s (S.derive n d h))
+
+target n Γ a = by-head n Γ (classify a)
+by-head n Γ level-head = Just tt
+by-head n Γ (sort-head s k) = do
+  Erased refl ← same-sort s (sucSort k)
+  kind h ← kinds n Γ k
+  Just (refl , h)
+by-head (suc n) Γ {El s (TPrimTy pt)} other-head = do
+  Erased refl ← same-sort s levelSort
+  Just (tt , TyPrimTy pt , tt)
+by-head n Γ {El s t} other-head = do
+  o ← ordinary t
+  d ← checked n Γ (sortType s) t
+  h ← support n d
+  Just (o , d , h)
+
+support zero _ = Nothing
+support (suc n) TyTVar = Just tt
+support {Γ = Γ} {a = a} (suc n) TyDef = target n Γ a
+support {Γ = Γ} (suc n) (TyApp {x = x} {c = c} {b = b} f v) = do
+  i ← support n f
+  j ← support n v
+  h ← target n (Γ , x ∶ b) c
+  Just (i , j , h)
+support (suc n) (TyAnn l w t) = do
+  i ← support n l
+  j ← support n w
+  k ← support n t
+  Just (i , j , k)
+support (suc n) (TyConv t CTypeRefl) = support n t
+support {Γ = Γ} {a = a} (suc n) (TyConv t cv@(CType _ _)) = do
+  i ← support n t
+  j ← inspect-types cv
+  h ← target n Γ a
+  Just (i , j , h)
+support (suc n) (TyType l) = support n l
+support (suc n) (TyProp l) = support n l
+support (suc n) (TySSet l) = support n l
+support (suc n) TyInf = Just tt
+support (suc n) TyPropInf = Just tt
+support (suc n) TySSetInf = Just tt
+support (suc n) TyLevel = Just tt
+support (suc n) TyLZero = Just tt
+support (suc n) (TyLSuc l) = support n l
+support (suc n) (TyLMax l k) = do
+  i ← support n l
+  j ← support n k
+  Just (i , j)
+support (suc n) (TyPrimTy _) = Just tt
+support (suc n) (TyLit _) = Just tt
+support _ _ = Nothing
+
+record Persistent (Γ : Context α) (u : Term α) (a : Type α) : Set where
+  constructor persistent
+  field
+    @0 typing : L.Stable Γ u a
+
+@0 structural-at : Nat → Γ ⊢ u ∶ a → Maybe (Persistent Γ u a)
+structural-at n d = do
+  h ← support n d
+  Just (persistent (S.derive n d h))
+
+@0 structural : Γ ⊢ u ∶ a → Maybe (Persistent Γ u a)
+structural d = structural-at (size d + reserve) d
+
+record Evidence (Γ : Context α) (a : Type α) : Set where
+  constructor evidence
+  field
+    @0 family : A.Family Γ a
+
+@0 Output : Context α → Type α → Set
+Output Γ (El _ (TPi _ x a b)) = Evidence (Γ , x ∶ a) b
+Output _ _ = ⊥
+
 @0 read : ValidType Γ a → Maybe (Evidence Γ a)
 read {a = El s TLevel} _ = do
   Erased refl ← same-sort s levelSort
@@ -132,42 +209,11 @@ read {Γ = Γ} {a = El s t} (d , _) = do
 certified {Γ = Γ} {x} {a = a} {b = b} f =
   read {Γ = Γ , x ∶ a} {a = b} (snd (V.function f))
 
--- Recover sort evidence directly from the declaration. This avoids
--- inspecting a typing tree transported through identity weakening.
-private
-  record KindProof (Γ : Context α) (s : Sort α) : Set where
-    constructor kind
-    field
-      @0 holds : StableKind Γ s
-
-  @0 kinds : (Γ : Context α) (s : Sort α) → Maybe (KindProof Γ s)
-  kinds Γ (STyp l) = do
-    p ← P.expression Γ l
-    Just (kind λ e → let d , n , h = LS.stable {Γ = Γ} p (fst e) in n , d , h)
-  kinds Γ (SProp l) = do
-    p ← P.expression Γ l
-    Just (kind λ e → let d , n , h = LS.stable {Γ = Γ} p (fst e) in n , d , h)
-  kinds Γ (SSSet l) = do
-    p ← P.expression Γ l
-    Just (kind λ e → let d , n , h = LS.stable {Γ = Γ} p (fst e) in n , d , h)
-  kinds Γ (SInf _) = Just (kind (λ _ → 0 , tt))
-  kinds Γ (SPropInf _) = Just (kind (λ _ → 0 , tt))
-  kinds Γ (SSSetInf _) = Just (kind (λ _ → 0 , tt))
-
--- This checks only the result family. The function is checked separately.
+-- Both declaration recovery and conversion use the same formation test.
 @0 declared : (Γ : Context α) (a : Type α) → Maybe (Evidence Γ a)
-declared Γ (El s (TSort k)) = do
-  Erased refl ← same-sort s (sucSort k)
-  kind h ← kinds Γ k
-  Just (evidence (S.by-head {Γ = Γ} 0 (sort-head (sucSort k) k) (refl , h)))
-declared Γ (El s TLevel) = do
-  Erased refl ← same-sort s levelSort
-  Just (evidence (λ _ → level-type))
-declared Γ (El s (TPrimTy pt)) = do
-  Erased refl ← same-sort s levelSort
-  Just (evidence (A.ordinary-family {Γ = Γ} {levelSort} {TPrimTy pt} tt
-    (S.derive {Γ = Γ} 1 (TyPrimTy pt) tt)))
-declared _ _ = Nothing
+declared Γ a = do
+  h ← target reserve Γ a
+  Just (evidence (S.form {Γ = Γ} {a} reserve h))
 
 @0 output : (Γ : Context α) (a : Type α) → Maybe (Output Γ a)
 output Γ (El _ (TPi _ x a b)) = declared (Γ , x ∶ a) b
