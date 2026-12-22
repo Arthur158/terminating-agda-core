@@ -2,6 +2,10 @@
 
 The useful test for an abstraction is what a new proof author must supply. This guide lists the existing clients and the parts a new client still has to prove. All source links refer to modules under `src/Agda/Core/Metatheory`.
 
+## When lookup returns a computed type
+
+Use `MobileFormation.lookup-at fl prove Γ i a h` with stable target evidence h and a provider for the declared type. The result packages a mobile typing of the variable. Use `search n fl` for formation. Each non-exact type variable lookup can recurse into its declaration with one fewer layer. Product nesting costs no layers. Level variables use the computed leaf provider directly. Both conversion paths use fl. The default `extended` uses one layer and 24 units of fuel per comparison. Search failure is inconclusive.
+
 ## When computations occur inside a product
 
 Use `MobileFormation.extended` for a type that must stay formed under weakening. To add another source of formation evidence, supply a `Provider` to `Search.recognize`. The provider handles residual leaves. The traversal owns binder extension and product sort checks. Use `ConversionFormation.independent` to package a stable target as a transfer. For a cast you still need the conversion derivation.
