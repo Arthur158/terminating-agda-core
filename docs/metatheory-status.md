@@ -675,6 +675,16 @@ Given two closed typings at Level, `classify` returns one of three outcomes. Out
 
 [TypedLevelEvaluationAudit](../src/Agda/Core/Metatheory/TypedLevelEvaluationAudit.agda) obtains the typing of a higher-order application from the checker. Applying successor twice to zero converts to two and cannot convert to one. The nested identity application also receives a recovery bound without supplied runs or inequalities. These results concern weak-head evaluation and numeric comparison in a closed fragment. They leave termination of arbitrary typed terms and general strong normalization open.
 
+### Checked global level functions
+
+[GlobalLevelFunctions](../src/Agda/Core/Metatheory/GlobalLevelFunctions.agda) interprets applications in contexts of free level variables. At a global head it obtains the closed body typing from the full signature. It recognizes that body at the requested simple shape and transfers its interpretation across one delta step. A function supplies both a reduction to a lambda and an action on every interpreted argument. Consequently a partially applied function may itself be passed to another function.
+
+The proof follows the typing derivation on both sides of each application. It checks simple shapes at conversion and after dependent instantiation. The body recognizer can use local binders and checked global constants. It still delegates global dependencies to the constant graph proof, which requires zero arity. In particular this gives no rule for arbitrary recursive calls. Axioms, unrecognized bodies and shape mismatches can yield `Nothing`.
+
+On success, `At.classify` returns the conversion decision and a threshold above which the symbolic search always returns a decision. Every variable leaf is declared at Level by induction on the target context. `At.recover` takes the substituted endpoint typings, substitution equations, source neutral comparison and result type exposure. It derives both lambda exposures and both trees, yielding the recovery decision and eventual search success. The search threshold concerns discovery of evidence. A positive decision separately supplies the production checker bound.
+
+[GlobalLevelFunctionAudit](../src/Agda/Core/Metatheory/GlobalLevelFunctionAudit.agda) checks a higher-order iterator and successor in one raw signature. It proves that twice inc i converts to suc (suc i), refutes conversion to suc i and derives eventual discovery. It also checks recovery after replacing a neutral function by twice inc and verifies that an axiom yields no decision.
+
 ### Mixed contexts and symbolic search
 
 `TypedGlobalLevels.Check.classify-mixed` and `recover-mixed` allow arbitrary target declarations. Only free computational occurrences in recognized local programs request an interpretation. For a requested level variable the classifier inspects its declared type and searches for a symbolic value. A context let may expose a computation. Only a variable with no let binding and a relevant type reducing to Level may become an atomic leaf. A free function used as a function still lies outside this interpretation.
@@ -1550,6 +1560,8 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `ComputedLevelType.agda` | 139 | Transfer level comparison through type reduction. |
 | `ComputedLevelTypeAudit.agda` | 119 | Verify computed dependent codomains and inconclusive cases. |
 | `OpenLevelRecovery.agda` | 65 | Recover applications from typed open computations and refute unequal results. |
+| `GlobalLevelFunctions.agda` | 135 | Interpret checked function spines and derive symbolic search thresholds. |
+| `GlobalLevelFunctionAudit.agda` | 135 | Check higher-order iteration, partial application, recovery and an opaque function. |
 | `LevelTreeSearch.agda` | 127 | Search symbolic trees with separate reduction and depth thresholds. |
 | `LevelSearchRecovery.agda` | 95 | Derive comparison and application recovery decisions from bounded search. |
 | `MixedLevelAudit.agda` | 136 | Check aliases, unrelated declarations and a global function applied to a level. |
