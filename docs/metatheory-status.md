@@ -675,6 +675,14 @@ Given two closed typings at Level, `classify` returns one of three outcomes. Out
 
 [TypedLevelEvaluationAudit](../src/Agda/Core/Metatheory/TypedLevelEvaluationAudit.agda) obtains the typing of a higher-order application from the checker. Applying successor twice to zero converts to two and cannot convert to one. The nested identity application also receives a recovery bound without supplied runs or inequalities. These results concern weak-head evaluation and numeric comparison in a closed fragment. They leave termination of arbitrary typed terms and general strong normalization open.
 
+### Computing with free level variables
+
+[TypedOpenLevels](../src/Agda/Core/Metatheory/TypedOpenLevels.agda) interprets supported Core typing proofs in contexts of arbitrary length whose declarations are level variables. Local lambdas, applications, annotations and lets can occur between level constructors. The interpretation of a function describes its action on every interpreted argument. Contextual replay carries this property through further applications.
+
+[LevelTree](../src/Agda/Core/Metatheory/LevelTree.agda) records a weak-head run at each node and indexes the tree by its original term and symbolic result. The proof uses reduction determinism to reflect declarative conversion into the symbolic grammar. In the other direction it reconstructs the checker's comparison paths on the original terms. Consequently a decision gives either eventual checker success or a refutation of declarative conversion.
+
+[TypedOpenLevelsAudit](../src/Agda/Core/Metatheory/TypedOpenLevelsAudit.agda) checks a higher-order call on i and a local binding of j under a maximum. Their result converts to max(j, suc(i)). Dropping j changes the result for some valuations. The theorem does not cover arbitrary globals, free function variables or unrestricted casts.
+
 ### Sufficient fuel for conversion recovery
 
 Two independent proofs give sufficient conditions for `ComputingApplication.recover` to succeed after equation-preserving substitution. For a fixed signature singleton, each produces a threshold N and a proof that every fuel budget i ≥ N yields a conversion derivation at the substituted result type. Neither requires a previous successful run of recovery.
@@ -1497,6 +1505,9 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `PredicativityAudit.agda` | 88 | Local certification versus whole-signature termination |
 | `CallAccessibility.agda` | 191 | Well-foundedness of the non-strict calls used by level constants |
 | `LevelCalls.agda` | 130 | Recover call edges under application spines and local bindings |
+| `LevelTree.agda` | 175 | Reflect declarative comparisons and rebuild symbolic checker paths. |
+| `TypedOpenLevels.agda` | 123 | Interpret supported Core typings with free level variables. |
+| `TypedOpenLevelsAudit.agda` | 71 | Check higher-order calls and independent free variables. |
 | `TypedLevelEvaluation.agda` | 208 | Extract numeric evaluation and conversion bounds from supported Core typings. |
 | `TypedLevelEvaluationAudit.agda` | 86 | Check higher-order computation, unequal heights, local bindings and the global boundary. |
 | `LevelTermination.agda` | 206 | Evaluation and depth for named levels with higher-order local computation |
