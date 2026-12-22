@@ -9,10 +9,43 @@
 open import Agda.Core.Prelude
 open import Agda.Core.Name
 open import Agda.Core.Raw
+open import Agda.Core.Syntax
+import Agda.Core.Checkers.ScopeCheck as SC
 
+open import Agda.Core.Metatheory.RawScopeCompleteness
+open import Agda.Core.Metatheory.ContextCompleteness
+open import Agda.Core.Metatheory.DeclarationCompleteness
+open import Agda.Core.Metatheory.SignatureCompleteness
+open import Agda.Core.Metatheory.DefinitionRankCompleteness
+import Agda.Core.Metatheory.DefinitionDependencies as DD
+import Agda.Core.Metatheory.SourceStructuralRecursion as SSR
+open import Agda.Core.Metatheory.StructuralSignature
+open import Agda.Core.Metatheory.IndexedDatatypeCompleteness
+open import Agda.Core.Metatheory.DependentRecordCompleteness
+open import Agda.Core.Metatheory.DependentSignatureCompleteness
 open import Agda.Core.Metatheory.ParameterizedProgramAudit
 
 module Agda.Core.Metatheory.IndexedRawBuilders where
+
+-- Transport `DependentRecursiveSignature` along `scopedSigOf sc ≡ sig`.
+@0 drs-transport : ∀ {rs} (sc : RawSignatureScoped rs)
+  (sig : Signature {{SC.buildGlobals rs}}) →
+  scopedSigOf sc ≡ sig →
+  (pe : PosRankEvidence rs sig) →
+  (∀ d → StructuralIndexedDatatype {{SC.buildGlobals rs}} {{sig}} (sing sig) d) →
+  (let pr = posRankOf pe
+   in ∀ f → StructurallyBoundedDef {{SC.buildGlobals rs}} {{sig}} pr f) →
+  (let pr = posRankOf pe
+   in ∀ d c → StructuralIndexedCon {{SC.buildGlobals rs}} {{sig}} pr d c) →
+  (let pr = posRankOf pe
+   in ∀ rn → StructuralRecord {{SC.buildGlobals rs}} {{sig}} pr rn) →
+  (∀ f → CoveredDef {{SC.buildGlobals rs}} {{sig}} (sing sig) f) →
+  (ord : DD.DefOrder rs sig) →
+  (decArg : Nat → Index) →
+  SSR.SourceRecDefs rs sig ord decArg →
+  DependentRecursiveSignature rs
+drs-transport sc .(scopedSigOf sc) refl pe dt dr cs rc df ord decArg hRec =
+  dependentRecursiveSignature sc pe dt dr cs rc df ord decArg hRec
 
 rNat0 : RawTerm
 rNat0 = RData 0 [] []

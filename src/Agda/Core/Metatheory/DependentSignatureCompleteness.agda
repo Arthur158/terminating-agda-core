@@ -202,21 +202,21 @@ record DependentRecursiveSignature (rs : RawSignature) : Set where
   constructor dependentRecursiveSignature
   field
     @0 drsScoped    : RawSignatureScoped rs
-    @0 drsPos       : GPR.GeneralStructuralPositivity rs (scopedSigOf drsScoped)
+    @0 drsPos       : PosRankEvidence rs (scopedSigOf drsScoped)
     @0 drsDatas     : let sig = scopedSigOf drsScoped
                       in ∀ (d : Globals.NameData (SC.buildGlobals rs)) →
                          StructuralIndexedDatatype {{SC.buildGlobals rs}} {{sig}} (sing sig) d
     @0 drsDefRanks  : let sig = scopedSigOf drsScoped
-                          pr  = fst (GPR.computePosRanks-general-val rs sig drsPos)
+                          pr  = posRankOf drsPos
                       in ∀ (f : NameIn (Globals.defScope (SC.buildGlobals rs))) →
                          StructurallyBoundedDef {{SC.buildGlobals rs}} {{sig}} pr f
     @0 drsCons      : let sig = scopedSigOf drsScoped
-                          pr  = fst (GPR.computePosRanks-general-val rs sig drsPos)
+                          pr  = posRankOf drsPos
                       in ∀ (d : Globals.NameData (SC.buildGlobals rs))
                            (c : Globals.NameDataCon (SC.buildGlobals rs) d) →
                          StructuralIndexedCon {{SC.buildGlobals rs}} {{sig}} pr d c
     @0 drsRecs      : let sig = scopedSigOf drsScoped
-                          pr  = fst (GPR.computePosRanks-general-val rs sig drsPos)
+                          pr  = posRankOf drsPos
                       in ∀ (rn : Globals.NameRec (SC.buildGlobals rs)) →
                          StructuralRecord {{SC.buildGlobals rs}} {{sig}} pr rn
     @0 drsDefs      : let sig = scopedSigOf drsScoped
@@ -228,29 +228,27 @@ record DependentRecursiveSignature (rs : RawSignature) : Set where
 open DependentRecursiveSignature public
 
 @0 dependentRecursive-to-sourceRecursive :
-  ∀ {rs : RawSignature} →
-  DependentRecursiveSignature rs →
+  ∀ {rs : RawSignature} (drs : DependentRecursiveSignature rs) →
+  (gsp : GPR.GeneralStructuralPositivity rs (scopedSigOf (drsScoped drs))) →
+  drsPos drs ≡ preGeneral gsp →
   SourceRecursiveSignature rs
-dependentRecursive-to-sourceRecursive {rs = rs} drs =
-  let sig = scopedSigOf (drsScoped drs)
-  in sourceRecursiveSignature
-       (drsScoped drs)
-       (drsPos drs)
-       (λ d → structuralIndexedDatatype-to-covered {{SC.buildGlobals rs}} {{sig}} (drsDatas drs d))
-       (drsDefRanks drs)
-       (λ d c → structuralIndexedCon-to-covered {{SC.buildGlobals rs}} {{sig}} (drsCons drs d c))
-       (λ rn → structuralRecord-to-covered {{SC.buildGlobals rs}} {{sig}} (drsRecs drs rn))
-       (drsDefs drs)
-       (drsOrd drs)
-       (drsDecArg drs)
-       (drsSourceRec drs)
+dependentRecursive-to-sourceRecursive {rs = rs}
+  (dependentRecursiveSignature sc .(preGeneral gsp) dts drs' cons recs defs ord dec hRec) gsp refl =
+  let sig = scopedSigOf sc
+  in sourceRecursiveSignature sc gsp
+       (λ d → structuralIndexedDatatype-to-covered {{SC.buildGlobals rs}} {{sig}} (dts d))
+       drs'
+       (λ d c → structuralIndexedCon-to-covered {{SC.buildGlobals rs}} {{sig}} (cons d c))
+       (λ rn → structuralRecord-to-covered {{SC.buildGlobals rs}} {{sig}} (recs rn))
+       defs ord dec hRec
 
 @0 dependentRecursive-to-graphStructural :
-  ∀ {rs : RawSignature} →
-  DependentRecursiveSignature rs →
+  ∀ {rs : RawSignature} (drs : DependentRecursiveSignature rs) →
+  (gsp : GPR.GeneralStructuralPositivity rs (scopedSigOf (drsScoped drs))) →
+  drsPos drs ≡ preGeneral gsp →
   GraphStructuralSignature rs
-dependentRecursive-to-graphStructural drs =
-  sourceRecursive-to-graphStructural (dependentRecursive-to-sourceRecursive drs)
+dependentRecursive-to-graphStructural drs gsp eq =
+  sourceRecursive-to-graphStructural (dependentRecursive-to-sourceRecursive drs gsp eq)
 
 @0 dependentRecursive-to-dependent :
   ∀ {rs : RawSignature} →
@@ -259,7 +257,7 @@ dependentRecursive-to-graphStructural drs =
 dependentRecursive-to-dependent drs =
   dependentStructuralSignature
     (drsScoped drs)
-    (preGeneral (drsPos drs))
+    (drsPos drs)
     (drsDatas drs)
     (drsDefRanks drs)
     (drsCons drs)
@@ -272,4 +270,4 @@ dependentRecursive-to-dependent drs =
   DependentRecursiveSignature rs →
   EventuallyDep (verify rs)
 dependentRecursive-verify-complete drs =
-  sourceRecursive-verify-complete (dependentRecursive-to-sourceRecursive drs)
+  dependent-verify-complete (dependentRecursive-to-dependent drs)
