@@ -38,20 +38,20 @@ private
   converted {Γ = Γ} {b = b} cv (witness m) with C.plan cv
   ... | Just r = Just (witness (C.move cv r m))
   ... | Nothing = do
-    h ← M.recognize Γ b
+    h ← M.extended Γ b
     Just (witness (W.General.cast cv h m))
 
 -- Reconstruct a typing after weakening from the rule and its premises.
 -- A successful reconstruction need not preserve the raw proof tree.
 @0 infer : Γ ⊢ u ∶ a → Maybe (Witness Γ u a)
 infer {Γ = Γ} {a = a} (TyTVar {x = i}) = do
-  h ← M.recognize Γ a
+  h ← M.extended Γ a
   Just (witness (W.General.variable′ i h))
 infer {Γ = Γ} {a = a} (TyDef {f = f}) = do
-  h ← M.recognize Γ a
+  h ← M.extended Γ a
   Just (witness (W.General.global f h))
 infer {Γ = Γ} (TyLam {x = x} {a = b} {b = c} {q = q} t) = do
-  h ← M.recognize Γ b
+  h ← M.extended Γ b
   k ← M.kinds Γ (piSort (typeSort b) (typeSort c))
   witness m ← infer t
   Just (witness (W.General.lambda {x = x} {q} h k m))

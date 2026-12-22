@@ -16,7 +16,7 @@ open StableKind
 open import Agda.Core.Metatheory.CoreTypingMetatheory using
   (ctxWk-keep-extend; weaken-sortType; weakenSort-piSort)
 open import Agda.Core.Metatheory.PolyRecognition using (argument)
-open import Agda.Core.Metatheory.TypeReadback using (mobile-formation)
+open import Agda.Core.Metatheory.TypeReadback using (mobile-formation; align)
 
 module Agda.Core.Metatheory.MobileFormation
   {{@0 globals : Globals}} {{@0 sig : Signature}} where
@@ -81,25 +81,43 @@ at-type (arrow {x = x} {q} {a = El s t} {b = El k u} h g j) {Δ = Δ} {p} cw
     (at-type h cw) (at-type g (ctxWk-keep-extend cw (El s t)))
     (transport (Kind Δ) (weakenSort-piSort {x = x} p s k) (at-sort j cw))
 
-@0 recognize : (Γ : Context α) (a : Type α) → Maybe (StableType Γ a)
-recognize Γ (El s TLevel) = do
-  Erased refl ← same-sort s levelSort
-  Just (stable (λ _ → level-type))
-recognize Γ (El s (TPrimTy pt)) = do
-  Erased refl ← same-sort s levelSort
-  Just (stable (λ _ → primitive-type pt))
-recognize Γ (El s (TSort k)) = do
-  Erased refl ← same-sort s (sucSort k)
-  h ← kinds Γ k
-  Just (sort-code h)
-recognize Γ (El s (TVar i)) = do
-  Erased e ← same-type (lookupVar Γ i) (sortType s)
-  h ← kinds Γ s
-  Just (reference {i = i} e h)
-recognize Γ (El s (TPi q x a b)) = do
-  Erased refl ← same-sort s (piSort (typeSort a) (typeSort b))
-  h ← recognize Γ a
-  g ← recognize (Γ , x ∶ a) b
-  j ← kinds Γ (piSort (typeSort a) (typeSort b))
-  Just (arrow {x = x} {q} h g j)
-recognize _ _ = Nothing
+-- Keep structural descent independent of the method used to certify
+-- computations at the leaves. Both children use the target telescope.
+@0 Provider : Set
+Provider = ∀ {@0 α} (Γ : Context α) (a : Type α) → Maybe (StableType Γ a)
+
+module Search (@0 leaf : Provider) where
+  @0 recognize : (Γ : Context α) (a : Type α) → Maybe (StableType Γ a)
+  recognize Γ (El s TLevel) = do
+    Erased refl ← same-sort s levelSort
+    Just (stable (λ _ → level-type))
+  recognize Γ (El s (TPrimTy pt)) = do
+    Erased refl ← same-sort s levelSort
+    Just (stable (λ _ → primitive-type pt))
+  recognize Γ (El s (TSort k)) = do
+    Erased refl ← same-sort s (sucSort k)
+    h ← kinds Γ k
+    Just (sort-code h)
+  recognize Γ (El s (TVar i)) = do
+    Erased e ← same-type (lookupVar Γ i) (sortType s)
+    h ← kinds Γ s
+    Just (reference {i = i} e h)
+  recognize Γ (El s (TPi q x a b)) = do
+    Erased refl ← same-sort s (piSort (typeSort a) (typeSort b))
+    h ← recognize Γ a
+    g ← recognize (Γ , x ∶ a) b
+    j ← kinds Γ (piSort (typeSort a) (typeSort b))
+    Just (arrow {x = x} {q} h g j)
+  recognize Γ a = leaf Γ a
+
+@0 recognize : Provider
+recognize = Search.recognize (λ _ _ → Nothing)
+
+@0 computed : Provider
+computed Γ (El s v) = do
+  ok ← align (boundary (El s v))
+  _ , m ← argument Γ v (sortType s)
+  Just (stable (mobile-formation {s = s} {u = v} ok m))
+
+@0 extended : Provider
+extended = Search.recognize computed

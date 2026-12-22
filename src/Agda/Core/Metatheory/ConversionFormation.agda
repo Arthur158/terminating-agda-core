@@ -8,14 +8,13 @@ open import Agda.Core.Rules.Intrinsic
 open import Agda.Core.Metatheory.IntrinsicSubstitution using (Formed; formed; cast)
 open import Agda.Core.Metatheory.IntrinsicFormation using (formation)
 open import Agda.Core.Metatheory.IntrinsicUniverses using (Kind; sort-formed)
-open import Agda.Core.Metatheory.SimpleWeakening using (Mobile; StableKind)
+open import Agda.Core.Metatheory.SimpleWeakening using (Mobile; StableKind; StableType; stable)
 open import Agda.Core.Metatheory.CoreTypingMetatheory using
   (CtxWk; ctxWk-refl; ConvSort-wk; ConvType-wk)
 open import Agda.Core.Metatheory.CoreSyntaxAlgebra using (weakenType-id)
 open import Agda.Core.Metatheory.ComputedSyntax using (same-term; same-sort)
 import Agda.Core.Metatheory.TypeReadback as T
 import Agda.Core.Metatheory.MobileFormation as M
-open import Agda.Core.Metatheory.PolyRecognition using (argument)
 
 module Agda.Core.Metatheory.ConversionFormation
   {{@0 globals : Globals}} {{@0 sig : Signature}} where
@@ -83,11 +82,14 @@ private
 
 -- If reduction changes the expression, require a separate mobile
 -- typing of the actual target. No expansion theorem is assumed.
+@0 independent : StableType Γ b → Transfer Γ a b
+after (independent h) cw _ = StableType.at-type h cw
+
 @0 from-target : ∀ {Γ : Context α} {a s v} →
   T.Aligned (boundary (El s v)) → Mobile Γ v (sortType s) →
   Transfer Γ a (El s v)
-after (from-target {s = s} {v} ok m) cw _ =
-  T.mobile-formation {s = s} {u = v} ok m cw
+from-target {s = s} {v} ok m =
+  independent (stable (T.mobile-formation {s = s} {u = v} ok m))
 
 private
   @0 heads : ∀ {Γ : Context α} {s k} (u v : Term α) → Γ ⊢ s ≅ˢ k →
@@ -95,9 +97,8 @@ private
   heads {Γ = Γ} {k = k} u v cv with same-term u v
   ... | Just (Erased refl) = compare-sorts u cv
   ... | Nothing = do
-    ok ← T.align (boundary (El k v))
-    _ , m ← argument Γ v (sortType k)
-    Just (from-target {s = k} {v} ok m)
+    h ← M.extended Γ (El k v)
+    Just (independent h)
 
 @0 plan : Γ ⊢ a ≅ᵀ b → Maybe (Transfer Γ a b)
 plan CTypeRefl = Just identical

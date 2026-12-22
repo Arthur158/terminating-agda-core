@@ -72,7 +72,7 @@ instantiate σ Δ tab (El s (TPi q x a b)) = do
   c ← instantiate (liftBindSubst σ) (Δ , x ∶ substType σ a) (B.lift σ Δ a tab) b
   Just (arrow σ Δ q a b d c h)
 instantiate σ Δ tab (El s t) with B.recover {σ = σ} tab t (sortType (substSort σ s))
-... | Nothing = M.recognize Δ (substType σ (El s t))
+... | Nothing = M.extended Δ (substType σ (El s t))
 ... | Just (B.witness m) = do
   ok ← align (boundary (substType σ (El s t)))
   Just (stable (mobile-formation {s = substSort σ s} {u = substTerm σ t} ok m))
