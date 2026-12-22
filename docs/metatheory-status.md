@@ -273,6 +273,14 @@ The extracted workers now check data and record parameters, both parts of an exp
 
 The [audit](../src/Agda/Core/Metatheory/RecursiveValidityAudit.agda) constructs a valid let, rejects an alternative proof of the same term beneath any number of casts, inverts a twice-cast Pi type, and derives local evidence from successful public level inference. The public bridges still require `Checks` or `Covered`. General public success gives formation of the result and its sort. The function type rule now records both component levels. Deriving recursive evidence for all workers remains open.
 
+### Formation across conversion
+
+[ConversionFormation](../src/Agda/Core/Metatheory/ConversionFormation.agda) constructs a transfer from formation of the source type to formation of the target under every later context weakening. [ComputedSyntax](../src/Agda/Core/Metatheory/ComputedSyntax.agda) proves literal equality through nested lets, lambdas, applications, annotations, products and level expressions. It compares binder names and quantities. It remains partial, including for case expressions.
+
+For an unchanged type expression with convertible sort annotations, `rise` lifts sort conversion through successor. The proof casts the expression's certified typing at the universe level and reads back formation at the new sort. The target needs independently typed levels and boundary alignment. For a changed expression, the automatic route requires a separate typing of the actual target that survives weakening. Both the validator and mobility inference retain their previous fallback searches.
+
+[ConversionFormationAudit](../src/Agda/Core/Metatheory/ConversionFormationAudit.agda) changes a computed product's sort from max zero zero to zero. The validator succeeds at depth six where direct formation fails. A cast to a well-typed let computing Level also succeeds at depth zero. A second let with the same reduct discards an ill-typed application. Its conversion still exists, but the transfer and validation tests reject it. These are certificate results. The raw conversion rules are unchanged.
+
 ### Weakening instantiated results
 
 [MobileInstantiation](../src/Agda/Core/Metatheory/MobileInstantiation.agda) searches for formation of σC that survives every later context weakening. Given a table of typed images for σ, a successful search returns **StableType Δ (σC)**. The level rules use the original variable occurrence to recover a mobile typing before composing successor and maximum. At a type reference the image must have the requested universe and pass the boundary check. A product lifts the table for the codomain and transports its outer sort by the product substitution law.
@@ -1777,6 +1785,9 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `LevelFunctionsAudit.agda` | 86 | Computed, open, constant and rejected calls |
 | `SimpleFormation.agda` | 184 | Simple type formation and closure under weakening and substitution |
 | `ProductFormation.agda` | 40 | Recover type annotations and assemble dependent products from formation evidence. |
+| `ComputedSyntax.agda` | 70 | Prove literal syntax equality through nested lets, lambdas, products and computed levels. |
+| `ConversionFormation.agda` | 105 | Transfer formation across certified changes of universe and independently typed targets. |
+| `ConversionFormationAudit.agda` | 138 | Test computed casts, distinct sort annotations and rejection of ill-typed erased arguments. |
 | `MobileInstantiation.agda` | 86 | Build formation stable under weakening from an open result family and mobile images. |
 | `MobileInstantiationAudit.agda` | 96 | Check computed types and levels under binders, arbitrary later weakening and a mismatched use. |
 | `MobileFormation.agda` | 105 | Recognize types and sorts that stay formed under arbitrary context weakening. |
@@ -1837,7 +1848,7 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `PiSortAudit.agda` | 90 | All-budget rejection of malformed domain and codomain levels |
 | `ExpectedSortAudit.agda` | 40 | All-budget exclusion of a malformed expected or inferred type |
 | `MobileImages.agda` | 100 | Carry typed substitution images through weakening and binder shadowing. |
-| `DerivationMobility.agda` | 102 | Recover weakening-stable intrinsic typings by inspecting supported derivations. |
+| `DerivationMobility.agda` | 110 | Recover weakening-stable intrinsic typings by inspecting supported derivations. |
 | `MobileImagesAudit.agda` | 130 | Check computed arguments under nested binders and reject mismatched uses. |
 | `OpenFormation.agda` | 142 | Search arbitrary result types structurally using the available typing premise and target context. |
 | `OpenFormationAudit.agda` | 117 | Exercise nested universes, arbitrary level arguments, invalid lookups and zero-depth let validation. |
