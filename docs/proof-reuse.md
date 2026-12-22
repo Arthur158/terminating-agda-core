@@ -2,6 +2,10 @@
 
 The useful test for an abstraction is what a new proof author must supply. This guide lists the existing clients and the parts a new client still has to prove. All source links refer to modules under `src/Agda/Core/Metatheory`.
 
+## When the open body has a typing derivation
+
+Try `BodyFamilies.body d` for a let body or `BodyFamilies.codomain f` for a function derivation. A successful `evidence h` supplies the family expected by `MobileFamilies.result`. For nested applications and lets the inner argument needs substitution stability, whereas the outer argument only needs mobility. Failure leaves the existing searches available. A result family alone cannot certify the child derivations.
+
 ## When free variables survive result substitution
 
 With a proof of `IntrinsicApplication.Family`, use `MobileFamilies.result` for both sites. It needs `Entries Γ` and a mobile argument. Use `MobileFamilies.apply` or `let-in` to build a typing directly. For automatic recovery use `MobileInstantiation.result-in` with a supplied context. The more general `instantiate-in` keeps two inputs separate. The image table follows the substitution and the context evidence follows the target telescope.

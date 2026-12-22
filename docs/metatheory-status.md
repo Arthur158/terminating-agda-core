@@ -273,6 +273,14 @@ The extracted workers now check data and record parameters, both parts of an exp
 
 The [audit](../src/Agda/Core/Metatheory/RecursiveValidityAudit.agda) constructs a valid let, rejects an alternative proof of the same term beneath any number of casts, inverts a twice-cast Pi type, and derives local evidence from successful public level inference. The public bridges still require `Checks` or `Covered`. General public success gives formation of the result and its sort. The function type rule now records both component levels. Deriving recursive evidence for all workers remains open.
 
+### Result families from body derivations
+
+[BodyFamilies](../src/Agda/Core/Metatheory/BodyFamilies.agda) computes a structural depth from the typing proof and builds support for the existing substitution theorem. This covers variables, level operations, universes, primitive types, literals, supported annotations and reflexive casts. A stable typing yields formation of its result in each admissible environment. For nested lets and applications with a visible lambda, the search composes the inner argument's substitution stability with the family of the inner body. It does not require stability of the whole lambda.
+
+After image-based search misses, mobile replay uses the family with stable context entries and the mobile argument. The validator uses the actual certified argument at identity substitution. If needed, entries can be reconstructed by checking successive declaration types in their original scopes. This only certifies the lookup types. The validator still visits all premises.
+
+[BodyFamiliesAudit](../src/Agda/Core/Metatheory/BodyFamiliesAudit.agda) recovers a variable's family for an arbitrary lookup type. It exercises application and let results whose type is a beta redex, including a nested example with shadowing. It separately checks that the validator needs no extra parent evidence and that an ill-typed discarded argument still blocks certification. Arbitrary function heads and nontrivial conversions remain outside this derivation search.
+
 ### Substitution with surviving declarations
 
 [MobileFamilies](../src/Agda/Core/Metatheory/MobileFamilies.agda) builds a let-respecting substitution environment from stable source entries and a context weakening. Only source variables need typed images. Newly added declarations in the target need no separate ContextOK proof. This gives a direct route from let-respecting substitution stability to mobile typing.
@@ -1818,13 +1826,15 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `UniverseLookupAudit.agda` | 104 | Check converted variables at universes and Level, including exhausted fuel and malformed declarations. |
 | `ProductTransferAudit.agda` | 95 | Check nested product casts and application, including malformed computations and incorrect binder selection. |
 | `ConversionFormationAudit.agda` | 138 | Test computed casts, distinct sort annotations and rejection of ill-typed erased arguments. |
+| `BodyFamilies.agda` | 100 | Recover result families from structural derivations and compose them through applications and lets. |
+| `BodyFamiliesAudit.agda` | 150 | Check automatic family recovery, parent obligations and rejection of malformed casts. |
 | `MobileFamilies.agda` | 75 | Use stable declarations and substitution families to form application and let results under weakening. |
 | `ContextInstantiationAudit.agda` | 126 | Check surviving type and level variables, shadowing and arbitrary mobile arguments. |
 | `MobileInstantiation.agda` | 107 | Build formation stable under weakening from an open result family and mobile images. |
 | `MobileInstantiationAudit.agda` | 96 | Check computed types and levels under binders, arbitrary later weakening and a mismatched use. |
-| `MobileContext.agda` | 80 | Keep stable lookup types through variable and let extensions and derive ContextOK. |
+| `MobileContext.agda` | 86 | Keep stable lookup types through variable and let extensions and derive ContextOK. |
 | `MobileContextAudit.agda` | 124 | Exercise beta-computed declarations, shadowing, level lookup and dependent replay. |
-| `MobileFormation.agda` | 203 | Recognize types and sorts that stay formed under arbitrary context weakening. |
+| `MobileFormation.agda` | 221 | Recognize types and sorts that stay formed under arbitrary context weakening. |
 | `MobileFormationAudit.agda` | 116 | Exercise polymorphic identity, computed universe levels and invalid annotations. |
 | `SimpleWeakening.agda` | 167 | Certified typing under context weakening |
 | `ComputedFamilies.agda` | 145 | Formation and repeated instantiation with mobile level images |
@@ -1882,7 +1892,7 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `PiSortAudit.agda` | 90 | All-budget rejection of malformed domain and codomain levels |
 | `ExpectedSortAudit.agda` | 40 | All-budget exclusion of a malformed expected or inferred type |
 | `MobileImages.agda` | 100 | Carry typed substitution images through weakening and binder shadowing. |
-| `DerivationMobility.agda` | 124 | Recover weakening-stable intrinsic typings by inspecting supported derivations. |
+| `DerivationMobility.agda` | 139 | Recover weakening-stable intrinsic typings by inspecting supported derivations. |
 | `MobileImagesAudit.agda` | 130 | Check computed arguments under nested binders and reject mismatched uses. |
 | `OpenFormation.agda` | 142 | Search arbitrary result types structurally using the available typing premise and target context. |
 | `OpenFormationAudit.agda` | 117 | Exercise nested universes, arbitrary level arguments, invalid lookups and zero-depth let validation. |
@@ -1890,9 +1900,9 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `FamilyUsesAudit.agda` | 139 | Test unused images, alignment under a binder, mixed levels and reduced validation depth. |
 | `TypeReadback.agda` | 116 | Recover type formation from aligned intrinsic typing, including under weakening. |
 | `TypeReadbackAudit.agda` | 91 | Test computed type arguments, negative cases and unbounded conversion chains. |
-| `ResultFormation.agda` | 195 | Recognize result families for dependent applications and lets. |
+| `ResultFormation.agda` | 209 | Recognize result families for dependent applications and lets. |
 | `ResultFormationAudit.agda` | 96 | Check zero-depth certification, sort alignment and substitution under a binder. |
-| `FormationObligations.agda` | 243 | Reconstruct exact certificates from reduced local obligations and search for the remaining evidence. |
+| `FormationObligations.agda` | 244 | Reconstruct exact certificates from reduced local obligations and search for the remaining evidence. |
 | `FormationObligationsAudit.agda` | 85 | Verify dependent checking, constant search depth under casts and rejection of hidden invalidity. |
 | `RecursiveValidity.agda` | 377 | Local characterization and certified premise selection |
 | `BinderValidity.agda` | 77 | Hereditary validity of open and instantiated types |
