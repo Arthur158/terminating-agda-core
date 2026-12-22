@@ -7,19 +7,22 @@ open import Agda.Core.Reduce
 open import Agda.Core.Rules.Termination
 open import Agda.Core.Rules.Typing
 open import Agda.Core.Rules.Conversion
+open import Agda.Core.Metatheory.ReductionSubst using (Equations; equations; from-context)
+open import Agda.Core.Metatheory.CoreSubjectReduction using (CtxSubst; ctxSubst-apply)
+import Agda.Core.Metatheory.OpenLevelRecovery as R
 open import Agda.Core.Rules.WellFormed using (WfDef; MkWfFunDef; MkWfAxiomDef)
 open import Agda.Core.Checkers.ScopeCheck as SC
 open import Agda.Core.Checkers.Converter using (convertTermCheck)
 open import Agda.Core.Metatheory.LevelTermination using
-  (Local; LocalTerm; lvl; base; up; maximum; ref; ann; var; lam; app; let-in)
+  (Kind; Local; LocalTerm; Lookup; here; there; nil; push; lvl; base; up; maximum; ref; ann; var; lam; app; let-in)
 open import Agda.Core.Metatheory.LevelCalls using (Refs; Calls; module Extract)
 open import Agda.Core.Metatheory.CallAccessibility using (Access; enter; Link; accessible)
-open import Agda.Core.Metatheory.CoreSyntaxAlgebra using (substTerm-id; substTerm-weaken-gen)
+open import Agda.Core.Metatheory.CoreSyntaxAlgebra using (substTerm-weaken-gen)
 open import Agda.Core.Metatheory.ReductionReplay using (Connected; prefix)
 open import Agda.Core.Metatheory.ResumedConversion using (next; done)
 open import Agda.Core.Metatheory.CheckerCompleteness using (EventuallyOkGen)
-open import Agda.Core.Metatheory.TypedLevelEvaluation using (module Recognize)
-open import Agda.Core.Metatheory.TypedOpenLevels using (Levels; identity-env; module In)
+open import Agda.Core.Metatheory.TypedLevelEvaluation using (agree; context; shape; module Recognize)
+open import Agda.Core.Metatheory.TypedOpenLevels using (Levels; identity-env; Application; module From; module In)
 import Agda.Core.Metatheory.LevelTree as T
 import Agda.Core.Metatheory.GlobalLevels as G
 import Agda.Core.Metatheory.ProductionCorrectness as PC
@@ -50,6 +53,34 @@ module Check {{@0 sig : Signature}} where
           (λ where _ (_ ⟨ () ⟩)) b)
         (prefix {t = makeState (weakenTerm subEmpty b)}
           (next (cong (stepDefBody EnvNil []) (cong defBody eq)) done))
+
+  -- A substitution is checked once at the simple shapes used by the
+  -- interpretation. Its images need not come with evaluation proofs.
+  data Images (Δ : Context α) : ∀ {@0 β} → Local β → (β ⇒ α) → Set where
+    empty : Images Δ nil SNil
+    keep : Images Δ (context Δ) (idSubst (singScope Δ))
+    bind-image : ∀ {@0 β x} {L : Local β} {σ u a} → Images Δ L σ → Δ ⊢ u ∶ a →
+      Images Δ (push {x = x} L (shape a)) (σ ▹ x ↦ u)
+
+  -- Turn pointwise partial evidence into one environment. The recursive
+  -- call changes the name embedding, leaving the target scope untouched.
+  private
+    record AllSlots {@0 β : Scope Name} (L : Local β) (P : NameIn β → Kind → Set) : Set where
+      constructor all-slots
+      field @0 at-slot : ∀ {i A} → Lookup L i A → P i A
+
+    @0 gather : ∀ {@0 β} (L : Local β) (P : NameIn β → Kind → Set) →
+      (∀ i A → Maybe (P i A)) → Maybe (AllSlots L P)
+    gather nil P get = Just (all-slots (λ ()))
+    gather (push {x = x} L A) P get = do
+      top ← get (⟨ x ⟩ inHere) A
+      all-slots rest ← gather L (λ i → P (older i)) (λ i → get (older i))
+      Just (all-slots λ where
+        here → top
+        (there j) → rest j)
+      where
+      @0 older : NameIn _ → NameIn _
+      older i = ⟨ proj₁ i ⟩ inThere {y = x} (proj₂ i)
 
   module At (@0 Δ : Context α) where
     private
@@ -107,12 +138,54 @@ module Check {{@0 sig : Signature}} where
       Graph.unfold g (PC.WithRawSig.wfFullSig-defs raw wf) (G.lookup-calls raw tab)
         f (accessible cl tr (nameInNat f))
 
+    @0 interpret : ∀ {t a} → WfFullSignature sig → Levels Δ →
+      Δ ⊢ t ∶ a → Maybe (In.Red Δ (shape a) t)
+    interpret wf h d = do
+      p ← Recognize.derive Value (resolve wf) d
+      Just (From.run Δ Value (λ _ v → v) h p)
+
     @0 evaluate : ∀ {t} → WfFullSignature sig → Levels Δ →
       Δ ⊢ t ∶ levelType → Maybe (In.Red Δ lvl t)
-    evaluate {t} wf h d = do
+    evaluate = interpret
+
+    record Ready {@0 β : Scope Name} (L : Local β) (σ : β ⇒ α) : Set where
+      constructor ready
+      field @0 images : In.Env Δ L σ
+
+    @0 environment : ∀ {@0 β} {L : Local β} {σ} → WfFullSignature sig → Levels Δ →
+      Images Δ L σ → Maybe (Ready L σ)
+    environment wf h empty = Just (ready (λ ()))
+    environment wf h keep = Just (ready (identity-env {Γ = Δ} h))
+    environment wf h (bind-image {σ = σ} {u} {a} rest d) = do
+      ready ρ ← environment wf h rest
+      r ← interpret wf h d
+      Just (ready (In.extend Δ {ρ = σ} {A = shape a} {f = u} ρ r))
+
+    @0 from-typing : ∀ {@0 β} {Γ : Context β} {σ} →
+      WfFullSignature sig → Levels Δ → CtxSubst σ Γ Δ → Maybe (Ready (context Γ) σ)
+    from-typing {Γ = Γ} {σ} wf h cs = do
+      all-slots env ← gather (context Γ) P check-image
+      Just (ready env)
+      where
+      @0 P : NameIn _ → Kind → Set
+      P i A = In.Red Δ A (lookupSubst σ (proj₁ i) (proj₂ i))
+      @0 check-image : ∀ i A → Maybe (P i A)
+      check-image i A = do
+        refl ← agree (shape (substType σ (lookupVar Γ i))) A
+        interpret wf h (ctxSubst-apply cs (proj₂ i))
+
+    @0 substituted : ∀ {@0 β} {Γ : Context β} {σ f u} → WfFullSignature sig →
+      In.Env Δ (context Γ) σ → Γ ⊢ TApp f u ∶ levelType →
+      Maybe (Application Δ (substTerm σ f) (substTerm σ u))
+    substituted {σ = σ} wf env d = do
       p ← Recognize.derive Value (resolve wf) d
-      Just (transport (In.Red Δ lvl) (substTerm-id (singScope Δ) t)
-        (Run.fundamental {ρ = idSubst (singScope Δ)} p (identity-env {Γ = Δ} h)))
+      Just (From.substituted Δ Value (λ _ v → v) {σ = σ} env p)
+
+    @0 application : ∀ {f t} → WfFullSignature sig → Levels Δ →
+      Δ ⊢ TApp f t ∶ levelType → Maybe (Application Δ f t)
+    application wf h d = do
+      p ← Recognize.derive Value (resolve wf) d
+      Just (From.call Δ Value (λ _ v → v) h p)
 
   @0 classify : (rs : Singleton sig) → WfFullSignature sig → Levels Γ →
     Γ ⊢ u ∶ levelType → Γ ⊢ v ∶ levelType →
@@ -122,3 +195,41 @@ module Check {{@0 sig : Signature}} where
     _ , a ← At.evaluate Γ wf h d
     _ , b ← At.evaluate Γ wf h e
     Just (T.decide rs a b)
+
+  -- Use the same graph traversal for endpoints of a substituted neutral
+  -- comparison. Unsupported images remain distinct from refutations.
+  module Recovery {@0 β γ : Scope Name} {@0 σ : β ⇒ γ} {@0 Γ Δ}
+    (@0 eq : Equations σ Γ Δ) where
+    @0 recover : ∀ {f g x y a} (rs : Singleton sig) (n : Γ ⊢ TApp f x ~ TApp g y ∶ a) →
+      substType σ a ≡ levelType → WfFullSignature sig → Levels Δ →
+      Δ ⊢ substTerm σ (TApp f x) ∶ levelType →
+      Δ ⊢ substTerm σ (TApp g y) ∶ levelType → Maybe (R.At.Outcome eq rs n)
+    recover rs n same wf h d e = do
+      l ← At.application Δ wf h d
+      r ← At.application Δ wf h e
+      Just (R.At.recover eq rs n same l r)
+
+    @0 under : ∀ {f g x y} (rs : Singleton sig)
+      (n : Γ ⊢ TApp f x ~ TApp g y ∶ levelType) →
+      WfFullSignature sig → Maybe (At.Ready Δ (context Γ) σ) →
+      Γ ⊢ TApp f x ∶ levelType → Γ ⊢ TApp g y ∶ levelType → Maybe (R.At.Outcome eq rs n)
+    under rs n wf input d e = do
+      At.ready ρ ← input
+      l ← At.substituted Δ {σ = σ} wf ρ d
+      r ← At.substituted Δ {σ = σ} wf ρ e
+      Just (R.At.recover eq rs n refl l r)
+
+    @0 from-source : ∀ {f g x y} (rs : Singleton sig)
+      (n : Γ ⊢ TApp f x ~ TApp g y ∶ levelType) →
+      WfFullSignature sig → Levels Δ → Images Δ (context Γ) σ →
+      Γ ⊢ TApp f x ∶ levelType → Γ ⊢ TApp g y ∶ levelType → Maybe (R.At.Outcome eq rs n)
+    from-source rs n wf h images = under rs n wf (At.environment Δ wf h images)
+
+  @0 recover-typed : ∀ {@0 β γ} {σ : β ⇒ γ} {Γ Δ f g x y}
+    (cs : CtxSubst σ Γ Δ) (rs : Singleton sig)
+    (n : Γ ⊢ TApp f x ~ TApp g y ∶ levelType) →
+    WfFullSignature sig → Levels Δ →
+    Γ ⊢ TApp f x ∶ levelType → Γ ⊢ TApp g y ∶ levelType →
+    Maybe (R.At.Outcome (equations (from-context cs)) rs n)
+  recover-typed {Δ = Δ} cs rs n wf h =
+    Recovery.under (equations (from-context cs)) rs n wf (At.from-typing Δ wf h cs)
