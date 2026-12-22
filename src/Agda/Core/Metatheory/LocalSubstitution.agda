@@ -13,7 +13,7 @@ open import Agda.Core.Rules.Typing
 open import Agda.Core.Metatheory.CoreSubjectReduction hiding (subst-propElimOk)
 open import Agda.Core.Metatheory.ConversionSubst using
   (ctxSubst-branchCtx; ctxSubst-caseMotiveCtx; subst-branchReturnType; subst-propElimOk)
-open import Agda.Core.Metatheory.ReductionSubst using (from-context; equations; ReducesTo-subst-TDataCon)
+open import Agda.Core.Metatheory.ReductionSubst using (Equations; from-context; equations; ReducesTo-subst-TDataCon)
 import Agda.Core.Metatheory.EquationConversion as C
 import Agda.Core.Metatheory.ResumedConversion as R
 
@@ -38,6 +38,11 @@ data Cast {α β : Scope Name} (σ : α ⇒ β) (Δ : Context β) {Γ : Context 
   resume : ∀ {s t u v w} {cv : Γ ⊢ El s u ≅ᵀ El t v} →
     (p : Γ ⊢ s ≅ˢ t) → C.SortsOK p → R.Chain u v →
     ReducesTo Δ (substTerm σ u) w → Cast σ Δ cv
+  -- Search runs before the substitution law is available. Defer only
+  -- replay of the two prefixes, keeping the completed run in the closure.
+  replayed : ∀ {s t u v} {cv : Γ ⊢ El s u ≅ᵀ El t v} →
+    (p : Γ ⊢ s ≅ˢ t) → C.SortsOK p →
+    (Equations σ Γ Δ → R.Join Δ (substTerm σ u) (substTerm σ v)) → Cast σ Δ cv
   meet : ∀ {s t u v} {cv : Γ ⊢ El s u ≅ᵀ El t v} →
     (p : Γ ⊢ s ≅ˢ t) → C.SortsOK p →
     R.Join Δ (substTerm σ u) (substTerm σ v) → Cast σ Δ cv
@@ -50,6 +55,9 @@ convert {σ = σ} {Δ = Δ} {a} cs cv (same e) =
   transport (λ b → Δ ⊢ substType σ a ≅ᵀ b) e CTypeRefl
 convert {σ = σ} cs cv (resume p ok ch r) =
   CType (C.sorts (equations (from-context cs)) p ok) (R.heads (R.close σ ch r))
+convert cs cv (replayed p ok join) =
+  let e = equations (from-context cs)
+  in CType (C.sorts e p ok) (R.heads (join e))
 convert cs cv (meet p ok j) = CType (C.sorts (equations (from-context cs)) p ok) (R.heads j)
 
 private
