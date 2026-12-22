@@ -273,6 +273,12 @@ The extracted workers now check data and record parameters, both parts of an exp
 
 The [audit](../src/Agda/Core/Metatheory/RecursiveValidityAudit.agda) constructs a valid let, rejects an alternative proof of the same term beneath any number of casts, inverts a twice-cast Pi type, and derives local evidence from successful public level inference. The public bridges still require `Checks` or `Covered`. General public success gives formation of the result and its sort. The function type rule now records both component levels. Deriving recursive evidence for all workers remains open.
 
+### Computed components of dependent products
+
+[MobileFormation](../src/Agda/Core/Metatheory/MobileFormation.agda) now shares a single product traversal between structural recognition and recognition with computed leaves. At each product the domain is checked in the current context and the codomain in the context extended by the target domain. The stored sort must match the product sort. The resulting evidence survives further weakening. Conversion, variable lookup, global references, lambda domains and substitution fallback use this traversal.
+
+[ProductTransferAudit](../src/Agda/Core/Metatheory/ProductTransferAudit.agda) casts the polymorphic identity to `(A : Set₀) → (let d = 0 in A) → (let c = 0 in A)`. Validation succeeds at depth six where direct formation fails. A higher-order identity can take this converted term as an argument and return it. Raw conversion still holds when the first let discards an ill-typed application, but transfer and validation fail. Selecting the inner value as a type also fails recognition.
+
 ### Formation across conversion
 
 [ConversionFormation](../src/Agda/Core/Metatheory/ConversionFormation.agda) constructs a transfer from formation of the source type to formation of the target under every later context weakening. [ComputedSyntax](../src/Agda/Core/Metatheory/ComputedSyntax.agda) proves literal equality through nested lets, lambdas, applications, annotations, products and level expressions. It compares binder names and quantities. It remains partial, including for case expressions.
@@ -1786,11 +1792,12 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `SimpleFormation.agda` | 184 | Simple type formation and closure under weakening and substitution |
 | `ProductFormation.agda` | 40 | Recover type annotations and assemble dependent products from formation evidence. |
 | `ComputedSyntax.agda` | 70 | Prove literal syntax equality through nested lets, lambdas, products and computed levels. |
-| `ConversionFormation.agda` | 105 | Transfer formation across certified changes of universe and independently typed targets. |
+| `ConversionFormation.agda` | 106 | Transfer formation across certified changes of universe and independently typed targets. |
+| `ProductTransferAudit.agda` | 95 | Check nested product casts and application, including malformed computations and incorrect binder selection. |
 | `ConversionFormationAudit.agda` | 138 | Test computed casts, distinct sort annotations and rejection of ill-typed erased arguments. |
 | `MobileInstantiation.agda` | 86 | Build formation stable under weakening from an open result family and mobile images. |
 | `MobileInstantiationAudit.agda` | 96 | Check computed types and levels under binders, arbitrary later weakening and a mismatched use. |
-| `MobileFormation.agda` | 105 | Recognize types and sorts that stay formed under arbitrary context weakening. |
+| `MobileFormation.agda` | 123 | Recognize types and sorts that stay formed under arbitrary context weakening. |
 | `MobileFormationAudit.agda` | 116 | Exercise polymorphic identity, computed universe levels and invalid annotations. |
 | `SimpleWeakening.agda` | 167 | Certified typing under context weakening |
 | `ComputedFamilies.agda` | 145 | Formation and repeated instantiation with mobile level images |

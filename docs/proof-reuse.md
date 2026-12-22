@@ -2,6 +2,10 @@
 
 The useful test for an abstraction is what a new proof author must supply. This guide lists the existing clients and the parts a new client still has to prove. All source links refer to modules under `src/Agda/Core/Metatheory`.
 
+## When computations occur inside a product
+
+Use `MobileFormation.extended` for a type that must stay formed under weakening. To add another source of formation evidence, supply a `Provider` to `Search.recognize`. The provider handles residual leaves. The traversal owns binder extension and product sort checks. Use `ConversionFormation.independent` to package a stable target as a transfer. For a cast you still need the conversion derivation.
+
 ## When the target of a conversion contains computation
 
 Try `ConversionFormation.plan cv`. Use `here` to transfer existing formation in the current context or `move` to carry a mobile typing through the cast. With an unchanged expression, `change` takes the sort conversion, stable target kind and boundary alignment. With a distinct expression, `from-target` accepts its mobile typing and alignment. A common reduct alone cannot certify the target. For literal equality through binders try `ComputedSyntax.same-type`. Failure leaves the comparison open.
