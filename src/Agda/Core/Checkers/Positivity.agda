@@ -451,12 +451,16 @@ collectDefSynTerm src (TAnn u a) acc = collectDefSynType src a (collectDefSynTer
 {-# COMPILE AGDA2HS collectDefSynBranch   #-}
 {-# COMPILE AGDA2HS collectDefSynBranches #-}
 
+collectDefPosEdgesBody : (f : NameIn defScope) → List PosEdge → Maybe (Term mempty) → TCM (List PosEdge)
+collectDefPosEdgesBody _ acc Nothing     = return acc
+collectDefPosEdgesBody f acc (Just body) =
+  return (collectDefSynTerm (PNDef (posIdxToNat (value (proj₂ f)))) body acc)
+{-# COMPILE AGDA2HS collectDefPosEdgesBody #-}
+
 collectDefPosEdges : (f : NameIn defScope) → List PosEdge → TCM (List PosEdge)
 collectDefPosEdges f acc = do
   rsig ← tcmSignature
-  case value (singCong (λ s → getBody s f) rsig) of λ where
-    Nothing     → return acc
-    (Just body) → return (collectDefSynTerm (PNDef (posIdxToNat (value (proj₂ f)))) body acc)
+  collectDefPosEdgesBody f acc (value (singCong (λ s → getBody s f) rsig))
 {-# COMPILE AGDA2HS collectDefPosEdges #-}
 
 collectDefSynTel : PosNode → Telescope α rβ → List PosEdge → List PosEdge
