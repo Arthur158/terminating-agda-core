@@ -12,6 +12,7 @@ open import Agda.Core.Metatheory.CheckerCoverage using (primitive-type)
 open import Agda.Core.Metatheory.CoreSubjectReduction using (substSort-piSort; subst-sortType)
 open import Agda.Core.Metatheory.FamilyUses using (Provider; form-pi)
 import Agda.Core.Metatheory.TypeReadback as T
+import Agda.Core.Metatheory.MobileImages as M
 
 module Agda.Core.Metatheory.OpenFormation
   {{@0 globals : Globals}} {{@0 sig : Signature}} where
@@ -95,32 +96,47 @@ module Build (@0 supply : Provider) where
     d ← supply Δ (substTerm σ t) b
     Just (λ _ → d)
 
+  -- Only evidence stable under weakening survives a binder.
+  @0 resume : (σ : α ⇒ β) (Δ : Context β) → M.Store σ Δ → Resolve H σ Δ
+  resume σ Δ M.empty = independent σ Δ
+  resume {H = H} σ Δ (M.keep tab) = backed
+    where
+    @0 backed : Resolve H σ Δ
+    backed t b with M.use {σ = σ} tab t b
+    ... | Just d = Just (λ _ → d)
+    ... | Nothing = independent σ Δ t b
+
   -- Check stored sorts before instantiation. The substitution laws
   -- then transport those equalities even for computed level images.
-  @0 derive : (σ : α ⇒ β) (Δ : Context β) → Resolve H σ Δ → (a : Type α) →
+  @0 carry : (σ : α ⇒ β) (Δ : Context β) → M.Store σ Δ → Resolve H σ Δ → (a : Type α) →
     Maybe (H → Formed Δ (substType σ a))
-  derive σ Δ r (El s TLevel) = do
+  carry σ Δ store r (El s TLevel) = do
     Erased refl ← synEqSort s levelSort
     Just (λ _ → level-type)
-  derive σ Δ r (El s (TPrimTy pt)) = do
+  carry σ Δ store r (El s (TPrimTy pt)) = do
     Erased refl ← synEqSort s levelSort
     Just (λ _ → primitive-type pt)
-  derive σ Δ r (El s (TSort k)) = do
+  carry σ Δ store r (El s (TSort k)) = do
     Erased refl ← synEqSort s (sucSort k)
     f ← kinds σ Δ r k
     Just λ h → transport (Formed Δ) (sym (subst-sortType σ k))
       (sort-formed {s = substSort σ k} (f h))
-  derive σ Δ r (El s (TPi q x a b)) = do
+  carry σ Δ store r (El s (TPi q x a b)) = do
     let k = piSort {x = x} (typeSort a) (typeSort b)
     Erased refl ← synEqSort s k
     f ← kinds σ Δ r k
-    d ← derive σ Δ r a
+    d ← carry σ Δ store r a
     let τ = liftBindSubst {x = x} {y = x} σ
         Θ = Δ , x ∶ substType σ a
-    c ← derive τ Θ (independent τ Θ) b
+    let next = M.under {x = x} σ Δ a store
+    c ← carry τ Θ next (resume τ Θ next) b
     Just λ h → instantiate-pi σ Δ q a b (f h) (d h) (c h)
-  derive σ Δ r (El s t) = do
+  carry σ Δ store r (El s t) = do
     let k = substSort σ s
     ok ← T.align (boundary (El k (substTerm σ t)))
     p ← at-sort σ Δ r t s
     Just λ h → T.readback {s = k} {u = substTerm σ t} ok (p h)
+
+  @0 derive : (σ : α ⇒ β) (Δ : Context β) → Resolve H σ Δ → (a : Type α) →
+    Maybe (H → Formed Δ (substType σ a))
+  derive σ Δ = carry σ Δ M.empty
