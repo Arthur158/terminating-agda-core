@@ -2,6 +2,12 @@
 
 The useful test for an abstraction is what a new proof author must supply. This guide lists the existing clients and the parts a new client still has to prove. All source links refer to modules under `src/Agda/Core/Metatheory`.
 
+## When the result depends on a binder
+
+Use `IntrinsicApplication.instantiate` with `argument` or `binding` for a single substitution. Use `at-identity` in a valid context with an already certified argument. Use `result-at` when you can establish argument stability and need the result under later substitutions. A stable body supplies a family via `from-body`.
+
+For automatic reconstruction try `ResultFormation.recognize` on the open codomain. Its output consumes the argument certificate. `FormationObligations.specialize` handles both typing rules internally and keeps direct search as a fallback.
+
 ## When a typing derivation needs a certificate
 
 Use `FormationObligations.validate n d` to search only for missing local facts. If the run equation matters, use `check ρ n Γ u a` or `infer ρ n Γ u`. The search depth n is independent of the worker fuel in ρ. A failed search is inconclusive.

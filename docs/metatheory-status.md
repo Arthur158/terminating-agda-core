@@ -273,6 +273,14 @@ The extracted workers now check data and record parameters, both parts of an exp
 
 The [audit](../src/Agda/Core/Metatheory/RecursiveValidityAudit.agda) constructs a valid let, rejects an alternative proof of the same term beneath any number of casts, inverts a twice-cast Pi type, and derives local evidence from successful public level inference. The public bridges still require `Checks` or `Covered`. General public success gives formation of the result and its sort. The function type rule now records both component levels. Deriving recursive evidence for all workers remains open.
 
+### Instantiating dependent results
+
+[IntrinsicApplication](../src/Agda/Core/Metatheory/IntrinsicApplication.agda) now treats a function parameter and a local definition as two sites of one substitution theorem. Given an open family C stable under intrinsic environments, an environment σ and a certified image σv at σA, `instantiate` proves formation of σ(C[v/x]). The let environment also records the equation for x. At identity, context validity and the argument's actual certificate suffice. Stability of the argument lets the result itself travel through future substitutions.
+
+[ResultFormation](../src/Agda/Core/Metatheory/ResultFormation.agda) supplies an automatic route for the validator. A universe result checks its stored sort and reconstructs its level from the certified argument and older level slots. This works for all six sort constructors, with finite expressions built from variables, zero, successor and maximum. For polymorphic references and dependent products, the recognizer uses images that remain usable under weakening. Unrecognized cases retain direct formation search.
+
+[The audit](../src/Agda/Core/Metatheory/ResultFormationAudit.agda) certifies both (λ i → Set i) v and let i = v in Set i with v itself a let. Direct formation search fails at the same depth of zero. The public inference example still runs with worker fuel 24. General stability of arbitrary open types remains open.
+
 ### Reconstructing formation from typing premises
 
 [FormationObligations](../src/Agda/Core/Metatheory/FormationObligations.agda) proves **Certified d ⇔ Every Required d** for each exact typing derivation d. Each rule describes what evidence remains to be supplied. Its two proofs extract that evidence from the usual local certificate and reconstruct the certificate from the evidence and the child proofs. The `Using` module lifts these proofs through the entire derivation, including telescopes, motives and branch bodies. A new reconstruction rule only needs the two local directions.
@@ -1775,7 +1783,9 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `SortValidityAudit.agda` | 67 | All-budget rejection of the malformed annotation |
 | `PiSortAudit.agda` | 90 | All-budget rejection of malformed domain and codomain levels |
 | `ExpectedSortAudit.agda` | 40 | All-budget exclusion of a malformed expected or inferred type |
-| `FormationObligations.agda` | 250 | Reconstruct exact certificates from reduced local obligations and search for the remaining evidence. |
+| `ResultFormation.agda` | 123 | Recognize result families for dependent applications and lets. |
+| `ResultFormationAudit.agda` | 96 | Check zero-depth certification, sort alignment and substitution under a binder. |
+| `FormationObligations.agda` | 264 | Reconstruct exact certificates from reduced local obligations and search for the remaining evidence. |
 | `FormationObligationsAudit.agda` | 85 | Verify dependent checking, constant search depth under casts and rejection of hidden invalidity. |
 | `RecursiveValidity.agda` | 377 | Local characterization and certified premise selection |
 | `BinderValidity.agda` | 77 | Hereditary validity of open and instantiated types |
@@ -1803,7 +1813,7 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `ApplyCastPath.agda` | 94 | Instantiation through renamed binders and local result casts |
 | `TypedCastHeadsAudit.agda` | 80 | A computed intermediate type with a level-dependent codomain |
 | `EquationConversion.agda` | 235 | Operational conversion under let equations |
-| `IntrinsicApplication.agda` | 96 | Formation of dependent application results |
+| `IntrinsicApplication.agda` | 137 | Formation of dependent application results |
 | `IntrinsicApplicationAudit.agda` | 84 | Dependent application and cast boundaries |
 | `LocalSearch.agda` | 68 | Proof search for casts, refined branches and conflicts |
 | `LocalSubstitution.agda` | 416 | Typed substitution through casts and dependent branches |
