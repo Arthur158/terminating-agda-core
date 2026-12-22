@@ -273,11 +273,19 @@ The extracted workers now check data and record parameters, both parts of an exp
 
 The [audit](../src/Agda/Core/Metatheory/RecursiveValidityAudit.agda) constructs a valid let, rejects an alternative proof of the same term beneath any number of casts, inverts a twice-cast Pi type, and derives local evidence from successful public level inference. The public bridges still require `Checks` or `Covered`. General public success gives formation of the result and its sort. The function type rule now records both component levels. Deriving recursive evidence for all workers remains open.
 
+### Computed arguments under binders
+
+[MobileImages](../src/Agda/Core/Metatheory/MobileImages.agda) stores optional evidence for each substitution image. Each entry carries its assigned type and intrinsic typing after every context weakening. When crossing a binder, `lift` leaves the new slot empty and shifts older entries using composition of weakenings. Lookup checks the weakened assigned type against the requested type. Type uses also pass the existing universe alignment check.
+
+[DerivationMobility](../src/Agda/Core/Metatheory/DerivationMobility.agda) reconstructs this evidence for supported typing rules. [ResultFormation.from-typing](../src/Agda/Core/Metatheory/ResultFormation.agda) tries the earlier search first, then uses the actual derivation to obtain mobile evidence. The validator still visits all original premises. Some rules require simple intermediate types. There is no general implication from certification to mobility.
+
+[MobileImagesAudit](../src/Agda/Core/Metatheory/MobileImagesAudit.agda) covers an arbitrary mobile level under two binders with a repeated name. For an annotated successor, application and let both certify at search depth zero while the earlier recognizer and direct depth-zero search fail. Additional cases exercise a beta redex, a primitive type and rejection of interchanged level and type uses.
+
 ### Structural result formation
 
 [OpenFormation.Build.derive](../src/Agda/Core/Metatheory/OpenFormation.agda) accepts an arbitrary source type C, substitution σ, target context Δ and a resolver for typing premises H. Success returns **H → Formed Δ (σ C)**. It traverses products, all six universe forms, Level and primitives directly. For other heads it requests typing at the instantiated universe and checks alignment. This is a partial search with a proof of the result on success.
 
-[ResultFormation](../src/Agda/Core/Metatheory/ResultFormation.agda) tries this route when the earlier recognizers fail. H is the actual argument or let value certificate. At a direct occurrence, an exact type comparison permits reuse of H without inspecting the argument syntax. A product checks the stored sort before substitution. Its codomain uses a lifted substitution and fresh target evidence. A context variable needs a matching lookup and formation of the requested type. Arbitrary computed arguments beneath a binder still require independent evidence there.
+[ResultFormation](../src/Agda/Core/Metatheory/ResultFormation.agda) tries this route when the earlier recognizers fail. H is the actual argument or let value certificate. At a direct occurrence, an exact type comparison permits reuse of H without inspecting the argument syntax. A product checks the stored sort before substitution. Its codomain uses a lifted substitution and fresh target evidence. A context variable needs a matching lookup and formation of the requested type. For computed arguments the validator can also carry a weakening proof as described above.
 
 [OpenFormationAudit](../src/Agda/Core/Metatheory/OpenFormationAudit.agda) covers (p : Prop i) → Level for every certified closed level i, a strict universe let at depth zero, and (i : Level) → (X : Prop i) → X with the external provider disabled. A mismatched variable lookup, incorrect product sort and incorrect argument domain fail the search.
 
@@ -1807,13 +1815,16 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `SortValidityAudit.agda` | 67 | All-budget rejection of the malformed annotation |
 | `PiSortAudit.agda` | 90 | All-budget rejection of malformed domain and codomain levels |
 | `ExpectedSortAudit.agda` | 40 | All-budget exclusion of a malformed expected or inferred type |
-| `OpenFormation.agda` | 126 | Search arbitrary result types structurally using the available typing premise and target context. |
+| `MobileImages.agda` | 88 | Carry typed substitution images through weakening and binder shadowing. |
+| `DerivationMobility.agda` | 90 | Recover weakening-stable intrinsic typings by inspecting supported derivations. |
+| `MobileImagesAudit.agda` | 130 | Check computed arguments under nested binders and reject mismatched uses. |
+| `OpenFormation.agda` | 142 | Search arbitrary result types structurally using the available typing premise and target context. |
 | `OpenFormationAudit.agda` | 117 | Exercise nested universes, arbitrary level arguments, invalid lookups and zero-depth let validation. |
 | `FamilyUses.agda` | 139 | Form a polymorphic family under arbitrary substitutions from evidence at actual occurrences. |
 | `FamilyUsesAudit.agda` | 139 | Test unused images, alignment under a binder, mixed levels and reduced validation depth. |
 | `TypeReadback.agda` | 116 | Recover type formation from aligned intrinsic typing, including under weakening. |
 | `TypeReadbackAudit.agda` | 91 | Test computed type arguments, negative cases and unbounded conversion chains. |
-| `ResultFormation.agda` | 179 | Recognize result families for dependent applications and lets. |
+| `ResultFormation.agda` | 195 | Recognize result families for dependent applications and lets. |
 | `ResultFormationAudit.agda` | 96 | Check zero-depth certification, sort alignment and substitution under a binder. |
 | `FormationObligations.agda` | 243 | Reconstruct exact certificates from reduced local obligations and search for the remaining evidence. |
 | `FormationObligationsAudit.agda` | 85 | Verify dependent checking, constant search depth under casts and rejection of hidden invalidity. |

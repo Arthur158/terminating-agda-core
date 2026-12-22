@@ -2,9 +2,13 @@
 
 The useful test for an abstraction is what a new proof author must supply. This guide lists the existing clients and the parts a new client still has to prove. All source links refer to modules under `src/Agda/Core/Metatheory`.
 
+## When an argument occurs below a new binder
+
+Use `ResultFormation.from-typing site t c` with the original argument derivation t. If you already have `Mobile Γ v a`, use `ResultFormation.carried` directly. For several arguments, supply a `MobileImages.Table` to `OpenFormation.Build.carry` via `keep`. Each entry must support every context weakening. The fresh slot goes through ordinary lookup. Older entries retain their original indices shifted by one. In concrete audits unfold `MobileImages.single` and `MobileImages.lift` alongside the scope operations.
+
 ## When the result falls outside Poly
 
-Use `ResultFormation.recognize` for applications and lets. Its structural fallback uses the actual argument certificate at matching occurrences. For a different premise H, instantiate `OpenFormation.Build` with a provider and call `derive σ Δ resolve C`. The resolver takes a source term and the required target type. Success gives a function from H to intrinsic typing of the image. Beneath another binder, supply fresh evidence or rely on checked target lookups. The [audit](../src/Agda/Core/Metatheory/OpenFormationAudit.agda) demonstrates nested binders with an empty provider.
+Use `ResultFormation.recognize` for applications and lets. Its structural fallback uses the actual argument certificate at matching occurrences. For a different premise H, instantiate `OpenFormation.Build` with a provider and call `derive σ Δ resolve C`. The resolver takes a source term and the required target type. Success gives a function from H to intrinsic typing of the image. Beneath another binder, use mobile evidence, fresh evidence or checked target lookups. The [audit](../src/Agda/Core/Metatheory/OpenFormationAudit.agda) demonstrates nested binders with an empty provider.
 
 ## When only some substituted variables matter
 
