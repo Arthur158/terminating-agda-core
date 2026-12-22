@@ -8,7 +8,10 @@ open import Agda.Core.TCM.Instances
 open import Agda.Core.Checkers.Converter using (reduceTo; synEqTerm; convertTermCheck)
 open import Agda.Core.Metatheory.CoreSyntaxAlgebra using (substTerm-id)
 open import Agda.Core.Metatheory.ReductionSubst using (Equations; equations)
-open import Agda.Core.Metatheory.ReductionReplay using (Connected; edge)
+open import Agda.Core.Metatheory.ReductionReplay using (Connected; edge; chain; prefix; eliminate)
+open import Agda.Core.Metatheory.StackReplay using (enter; append-path)
+open import Agda.Core.Metatheory.ResumedConversion using (next; done)
+open import Agda.Core.Metatheory.CoreSubjectReduction using (substFrame)
 open import Agda.Core.Metatheory.ReverseDomain using (unit-law)
 open import Agda.Core.Metatheory.DependentTransport using (same-type)
 open import Agda.Core.Metatheory.StableConversion using (same-head)
@@ -34,6 +37,30 @@ residual Γ l r d = do
   (I {{fl}}) ← tcmFuel
   h ← convertTermCheck {{fl = fl}} Γ p q d
   return (L.pair {R = λ p q → Γ ⊢ p ≅ q ∶ d} i j h)
+
+-- A successful machine step under a frame exposes the exact remainder.
+-- This also covers a branch or projection that retains an environment.
+@0 fire : (Γ : Context α) (u : Term α) (k : Frame α) →
+  TCM (Σ[ w ∈ Term α ] Connected Γ (unFrame k u) w)
+fire Γ u k = do
+  v ⟨ h ⟩ ← reduceTo Γ u
+  select v h
+  where
+  @0 select : ∀ v → ReducesTo Γ u v →
+    TCM (Σ[ w ∈ Term _ ] Connected Γ (unFrame k u) w)
+  select v h with step Γ (sing sig) (MkState EnvNil v (k ∷ [])) in e
+  ... | Nothing = tcError "Elimination did not compute"
+  ... | Just t = return (unState (singScope Γ) t ,
+    chain (eliminate (k ∷ []) (edge h))
+      (prefix {t = t} (append-path (enter v (k ∷ [])) (next e done))))
+
+@0 frames : (Γ : Context α) (u v : Term α) (k l : Frame α) (a : Type α) →
+  TCM (Γ ⊢ unFrame k u ≅ unFrame l v ∶ a)
+frames Γ u v k l a = do
+  p , h ← fire Γ u k
+  q , j ← fire Γ v l
+  cert ← residual Γ p q a
+  return (L.terms (L.expand h j cert))
 
 -- Inspect the body under its binder, before either argument is installed.
 @0 compute : ∀ {t} → ReducesTo Γ f t → TCM (Γ ⊢ u ≅ v ∶ a) → (d : Type _) →
@@ -95,8 +122,15 @@ exact {a = a} b p with same-type a b
   TCM (Δ ⊢ substTerm σ u ≅ substTerm σ v ∶ substType σ a)
 rigid eq n = CNeu <$> N.At.transport-spine eq n
 
-recover {σ = σ} {u = TApp f _} {TApp g _} {a} eq n@(CNApp _ _ p) =
-  tryTCM (rigid eq n) (apply-both {σ = σ} (transport-arg eq p) f g (substType σ a))
+recover {σ = σ} {Δ = Δ} {TApp f u} {TApp g v} {a} eq n@(CNApp _ _ p) =
+  tryTCM (rigid eq n) (tryTCM (apply-both {σ = σ} (transport-arg eq p) f g (substType σ a))
+    (frames Δ (substTerm σ f) (substTerm σ g) (FApp (substTerm σ u)) (FApp (substTerm σ v)) (substType σ a)))
+recover {σ = σ} {Δ = Δ} {TProj u f} {TProj v _} {a} eq n@(CNProj _ _ _) =
+  tryTCM (rigid eq n) (frames Δ (substTerm σ u) (substTerm σ v) (FProj f) (FProj f) (substType σ a))
+recover {σ = σ} {Δ = Δ} {TCase _ _ u _ _} {TCase _ _ v _ _} {a} eq
+  n@(CNCase {x = x} {y} d r s bs bp m l _ _ _ _) =
+  tryTCM (rigid eq n) (frames Δ (substTerm σ u) (substTerm σ v)
+    (substFrame σ (FCase {x = x} d r bs m)) (substFrame σ (FCase {x = y} d s bp l)) (substType σ a))
 recover eq n = rigid eq n
 
 @0 simple : ∀ {σ : α ⇒ β} {Γ Δ u v a} → Equations σ Γ Δ → Γ ⊢ u ≅ v ∶ a →
