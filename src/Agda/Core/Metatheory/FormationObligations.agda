@@ -16,6 +16,9 @@ open import Agda.Core.Metatheory.CheckerCoverage using (primitive-type)
 open import Agda.Core.Metatheory.IntroductionCoverage using (pi-formation)
 open import Agda.Core.Metatheory.RecursiveValidity
 
+import Agda.Core.Metatheory.IntrinsicApplication as A
+import Agda.Core.Metatheory.ResultFormation as R
+
 module Agda.Core.Metatheory.FormationObligations
   {{@0 globals : Globals}} {{@0 sig : Signature}} where
 
@@ -111,6 +114,15 @@ private
   upper {l = l} t p with build-term t p
   ... | n , h = sort-formed {s = STyp (TLSuc l)} (next-kind {s = STyp l} (n , t , h))
 
+  -- Share substitution across the two rules. An unrecognized open
+  -- family still gets the original search on the instantiated type.
+  @0 specialize : ∀ {x v a Ξ} (c : Type (α ▸ x)) → A.Site Γ x a v Ξ →
+    (d : Γ ⊢ u ∶ substTop {t = Type} {x = x} (singScope Γ) v c) →
+    Hidden d → (Premises Local d → Γ ⊢ⁱ v ∶ a) → Method d
+  specialize c site d h arg with R.recognize site c
+  ... | Just make = automatic d (λ p → make (arg p) , h)
+  ... | Nothing = fallback _ d (λ _ → return h)
+
 @0 choose : (d : Γ ⊢ u ∶ a) → Method d
 choose {Γ = Γ} d@(TyLam {x = x} {a = b} {b = c} {q = q} t) =
   method (rule (Formed Γ b × Kind Γ (piSort (typeSort b) (typeSort c)))
@@ -141,8 +153,10 @@ choose {Γ = Γ} {a = a} d@(TyRecCon {rn = r} {pars = ps} _) = fallback a d λ n
   return (p , n , h)
 choose {a = a} d@TyTVar = fallback a d (λ _ → return tt)
 choose {a = a} d@TyDef = fallback a d (λ _ → return tt)
-choose {a = a} d@(TyLet _ _) = fallback a d (λ _ → return tt)
-choose {a = a} d@(TyApp _ _) = fallback a d (λ _ → return tt)
+choose {u = TLet x v _} d@(TyLet {a = a} {b = c} t _) =
+  specialize {x = x} {v} {a} c A.binding d tt (λ p → t , build-term t (fst p))
+choose {u = TApp _ v} d@(TyApp {x = x} {c = c} {b = a} _ t) =
+  specialize {x = x} {v} {a} c A.argument d tt (λ p → t , build-term t (snd p))
 choose d@(TyConv _ CTypeRefl) = automatic d (λ p → fst (fst p) , tt)
 choose d@(TyConv _ (CType CSortRefl CTRefl)) = automatic d (λ p → fst (fst p) , tt)
 -- A checker-generated conversion may record reduction even when both

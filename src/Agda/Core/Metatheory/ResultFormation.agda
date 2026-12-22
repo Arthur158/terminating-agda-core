@@ -1,0 +1,123 @@
+{-# OPTIONS --erasure #-}
+open import Agda.Core.Prelude
+open import Agda.Core.Name
+open import Agda.Core.Syntax
+open import Agda.Core.Rules.Typing
+open import Agda.Core.Rules.Intrinsic
+open import Agda.Core.Metatheory.IntrinsicApplication using (Site; argument; binding; Family; at-identity)
+open import Agda.Core.Metatheory.IntrinsicSubstitution using
+  (ContextOK; Formed; zero-level; successor; maximum-level)
+open import Agda.Core.Metatheory.IntrinsicUniverses using (Kind; level-type; sort-formed)
+open import Agda.Core.Checkers.Converter using (synEqSort)
+open import Agda.Core.Metatheory.CoreSyntaxAlgebra using (substTerm-id; substType-id)
+open import Agda.Core.Metatheory.CoreSubjectReduction using (substTerm-weaken-drop; subst-sortType)
+import Agda.Core.Metatheory.LevelFamilies as L
+import Agda.Core.Metatheory.PolyFamilies as P
+import Agda.Core.Metatheory.PolyImages as M
+import Agda.Core.Metatheory.PolyRecognition as R
+import Agda.Core.Metatheory.PolyChecking as C
+
+module Agda.Core.Metatheory.ResultFormation
+  {{@0 globals : Globals}} {{@0 sig : Signature}} where
+
+private variable
+  @0 α : Scope Name
+  @0 x : Name
+  @0 Γ : Context α
+  @0 a : Type α
+  @0 v : Term α
+
+-- Only the argument's actual intrinsic typing will be available when
+-- rebuilding the parent. There is no assumption of stability of v.
+@0 Result : (Γ : Context α) → Type α → Term α → Type (α ▸ x) → Set
+Result {x = x} Γ a v c = Γ ⊢ⁱ v ∶ a → Formed Γ (substTop {t = Type} {x = x} (singScope Γ) v c)
+
+@0 via-family : ∀ {Ξ} {c : Type (α ▸ x)} → Site Γ x a v Ξ →
+  ContextOK Γ → Family Ξ c → Result Γ a v c
+via-family {c = c} site ok fam = at-identity {c = c} site ok fam
+
+-- A polymorphic family may mention the image under more binders.
+-- In that case the image itself must be available under weakening.
+@0 via-image : ∀ {Ξ n} {c : Type (α ▸ x)} → Site Γ x a v Ξ →
+  P.Poly Ξ c n → M.Image Γ v a → Result Γ a v c
+via-image {x = x} {Γ = Γ} {a} {v} {Ξ} site p im _ =
+  let σ = idSubst (singScope Γ)
+      value = transport (M.Image Γ v) (sym (substType-id (singScope Γ) a)) im
+      env = M.extend {Γ = Γ} {a = a} {x = x} {σ = σ} (M.identity Γ) value
+  in case site of λ where
+    argument → P.formed {σ = σ ▹ x ↦ v} env p
+    binding → P.formed {σ = σ ▹ x ↦ v} env p
+
+private
+  -- For a level expression with no further binders we can avoid the
+  -- weakening requirement altogether, even for an arbitrary computation.
+  opaque
+    unfolding ScopeThings
+    @0 older : ∀ {i} → L.Slot Γ i → Γ ⊢ⁱ
+      substTerm (idSubst (singScope Γ) ▹ x ↦ v)
+        (weakenTerm (subBindDrop subRefl) (TVar i)) ∶ levelType
+    older {Γ = Γ} {x = x} {v = v} {i} h
+      rewrite substTerm-weaken-drop {x = x} (idSubst (singScope Γ)) v (TVar i)
+        | substTerm-id (singScope Γ) (TVar i) = L.typed (L.var h)
+
+    @0 slot : ∀ {Ξ i} → Site Γ x a v Ξ → Γ ⊢ⁱ v ∶ a → L.Slot Ξ i →
+      Γ ⊢ⁱ substTerm (idSubst (singScope Γ) ▹ x ↦ v) (TVar i) ∶ levelType
+    slot argument d L.top = d
+    slot binding d L.local = d
+    slot {x = x} {v = v} argument d (L.skip h) = older {x = x} {v = v} h
+    slot {x = x} {v = v} binding d (L.skip-let h) = older {x = x} {v = v} h
+
+  @0 level : ∀ {Ξ l} → Site Γ x a v Ξ → Γ ⊢ⁱ v ∶ a → L.Expr Ξ l →
+    Γ ⊢ⁱ substTerm (idSubst (singScope Γ) ▹ x ↦ v) l ∶ levelType
+  level site d (L.var p) = slot site d p
+  level site d L.z = zero-level
+  level site d (L.up p) = successor (level site d p)
+  level site d (L.mx p q) = maximum-level (level site d p) (level site d q)
+
+  @0 image : (Γ : Context α) (v : Term α) (a : Type α) → Maybe (M.Image Γ v a)
+  image Γ v (El (STyp TLZero) TLevel) = do
+    _ , m ← R.argument Γ v levelType
+    Just (M.level m)
+  image Γ v (El s (TPi _ _ _ _)) = Just (λ _ → (λ ()) , (λ l ()))
+  image Γ v a = do
+    C.as-type p ← R.code Γ v a
+      where _ → Nothing
+    Just (M.type-image (λ cw → C.weakened cw p))
+
+  @0 finite : ∀ {Ξ} → Site Γ x a v Ξ → (l : Term (α ▸ x)) →
+    Maybe (Γ ⊢ⁱ v ∶ a → Σ[ n ∈ Nat ] LevelTerm n Γ
+      (substTerm (idSubst (singScope Γ) ▹ x ↦ v) l))
+  finite {Ξ = Ξ} site l = do
+    p ← R.expression Ξ l
+    Just λ d → let t , n , h = level site d p in n , t , h
+
+  @0 kinds : ∀ {Ξ} → Site Γ x a v Ξ → (s : Sort (α ▸ x)) →
+    Maybe (Γ ⊢ⁱ v ∶ a → Kind Γ (substSort (idSubst (singScope Γ) ▹ x ↦ v) s))
+  kinds site (STyp l) = finite site l
+  kinds site (SProp l) = finite site l
+  kinds site (SSSet l) = finite site l
+  kinds site (SInf _) = Just (λ _ → 0 , tt)
+  kinds site (SPropInf _) = Just (λ _ → 0 , tt)
+  kinds site (SSSetInf _) = Just (λ _ → 0 , tt)
+
+  @0 sort-result : ∀ {Ξ} → Site Γ x a v Ξ → (s : Sort (α ▸ x)) →
+    Maybe (Result Γ a v (sortType s))
+  sort-result {Γ = Γ} {x} {v = v} site s = do
+    k ← kinds site s
+    let σ = idSubst (singScope Γ) ▹ x ↦ v
+    Just λ d → transport (Formed Γ) (sym (subst-sortType σ s))
+      (sort-formed {s = substSort σ s} (k d))
+
+  @0 use : ∀ {Ξ n} {c : Type (α ▸ x)} → Site Γ x a v Ξ → P.Poly Ξ c n → Maybe (Result Γ a v c)
+  use site P.lev = Just (λ _ → level-type)
+  use {Γ = Γ} {a = a} {v} site p with image Γ v a
+  ... | Nothing = Nothing
+  ... | Just im = Just (via-image site p im)
+
+@0 recognize : ∀ {Ξ} → Site Γ x a v Ξ → (c : Type (α ▸ x)) → Maybe (Result Γ a v c)
+recognize site (El k (TSort s)) with synEqSort k (sucSort s)
+... | Just (Erased refl) = sort-result site s
+... | Nothing = Nothing
+recognize {Ξ = Ξ} site c = do
+  _ , p ← R.family Ξ c
+  use site p
