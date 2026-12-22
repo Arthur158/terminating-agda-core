@@ -9,7 +9,7 @@ open import Agda.Core.Metatheory.CoreSubjectReduction using
   (ReducesTo-refl-LZero; ReducesTo-refl-LSuc; ReducesTo-refl-LMax; ReducesTo-refl-Level)
 open import Agda.Core.Metatheory.LevelComparison
 open import Agda.Core.Metatheory.NeutralReduction using (neutral)
-open import Agda.Core.Metatheory.ConversionArguments using (levels; arg-ok; identical; irrelevant)
+open import Agda.Core.Metatheory.ConversionArguments using (Argument; levels; arg-ok; identical; irrelevant)
 open import Agda.Core.Metatheory.CheckerCompleteness using (EventuallyOkGen)
 open import Agda.Core.Checkers.Converter using (convertTermCheck)
 import Agda.Core.Metatheory.OpenLevels as O
@@ -162,14 +162,28 @@ rebuild a b (maximum-of p q r) with ReducesTo-det (fixed a) p
 ... | refl with a
 ...   | join h c d = maximum-of h (rebuild c b q) (rebuild d b r)
 
-@0 decide : (rs : Singleton sig) → Tree Γ u m → Tree Γ v n →
-  Either (EventuallyOkGen rs (λ i → convertTermCheck {{fl = i}} Γ u v levelType))
-    (Γ ⊢ u ≅ v ∶ levelType → ⊥)
-decide {Γ = Γ} rs a b with O.compare-levels (expr a) (expr b)
-... | Right bad = Right λ cv → bad (reflect-term a b cv)
-... | Left (levels p q) = Left (arg-ok rs Γ (levels (rebuild a b p) (rebuild b a q)))
+-- Keep the refutation at the symbolic indices. Callers may compare
+-- residual heads but need to refute conversion of the original terms.
+@0 compare-trees : Tree Γ u m → Tree Γ v n →
+  Either (Argument Γ u v levelType) (Γ ⊢ m ≅ n ∶ levelType → ⊥)
+compare-trees a b with O.compare-levels (expr a) (expr b)
+... | Right bad = Right bad
+... | Left (levels p q) = Left (levels (rebuild a b p) (rebuild b a q))
 ... | Left (irrelevant ())
 ... | Left (identical _) =
   let e = expr a
       p = O.complete {k = Zero} e e (S.sound (O.symbolic e) (O.symbolic e) LLRefl)
-  in Left (arg-ok rs Γ (levels (rebuild a b p) (rebuild b a p)))
+  in Left (levels (rebuild a b p) (rebuild b a p))
+
+@0 residual : Tree Γ u n → Σ[ w ∈ Term _ ] ReducesTo Γ u w × Tree Γ w n
+residual (atom p h) = _ , p , atom (neutral (CNVar h)) h
+residual (base p) = _ , p , base ReducesTo-refl-LZero
+residual (rise p a) = _ , p , rise ReducesTo-refl-LSuc a
+residual (join p a b) = _ , p , join ReducesTo-refl-LMax a b
+
+@0 decide : (rs : Singleton sig) → Tree Γ u m → Tree Γ v n →
+  Either (EventuallyOkGen rs (λ i → convertTermCheck {{fl = i}} Γ u v levelType))
+    (Γ ⊢ u ≅ v ∶ levelType → ⊥)
+decide {Γ = Γ} rs a b with compare-trees a b
+... | Right bad = Right λ cv → bad (reflect-term a b cv)
+... | Left p = Left (arg-ok rs Γ p)
