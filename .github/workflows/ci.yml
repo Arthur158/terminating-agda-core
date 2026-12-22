@@ -92,6 +92,11 @@ jobs:
             agda -i src src/Agda/Core/Metatheory/RawScopeCompletenessAudit.agda
             agda -i src src/Agda/Core/Metatheory/StructuralSignatureAudit.agda
             agda -i src src/Agda/Core/Metatheory/GraphStructuralSignatureAudit.agda
+            agda -i src src/Agda/Core/Metatheory/RecursiveProgramAudit.agda
+            agda -i src src/Agda/Core/Metatheory/RecursiveExtendedAudit.agda
+            agda -i src src/Agda/Core/Metatheory/RecursiveRejectionAudit.agda
+            agda -i src src/Agda/Core/Metatheory/RecursiveVerifyAudit.agda
+            agda -i src src/Agda/Core/Metatheory/RecursiveVerifyAudit2.agda
             agda -i src src/Agda/Core/Metatheory/ClosedTraceAudit.agda
             agda -i src src/Agda/Core/Metatheory/SpineAudit.agda
             agda -i src src/Agda/Core/Metatheory/SpineEdgeAudit.agda
