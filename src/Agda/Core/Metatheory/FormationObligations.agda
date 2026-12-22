@@ -97,9 +97,9 @@ private
   -- family still gets the original search on the instantiated type.
   @0 specialize : ∀ {x v a Ξ} (c : Type (α ▸ x)) → A.Site Γ x a v Ξ →
     (d : Γ ⊢ u ∶ substTop {t = Type} {x = x} (singScope Γ) v c) →
-    Hidden d → (Premises Local d → Γ ⊢ⁱ v ∶ a) → Method d
-  specialize c site d h arg with R.recognize site c
-  ... | Just make = automatic d (λ p → make (arg p) , h)
+    Hidden d → (t : Γ ⊢ v ∶ a) → (Premises Local d → Certified t) → Method d
+  specialize c site d h t arg with R.from-typing site t c
+  ... | Just make = automatic d (λ p → make (t , arg p) , h)
   ... | Nothing = fallback _ d (λ _ → return h)
 
 @0 choose : (d : Γ ⊢ u ∶ a) → Method d
@@ -133,9 +133,9 @@ choose {Γ = Γ} {a = a} d@(TyRecCon {rn = r} {pars = ps} _) = fallback a d λ n
 choose {a = a} d@TyTVar = fallback a d (λ _ → return tt)
 choose {a = a} d@TyDef = fallback a d (λ _ → return tt)
 choose {u = TLet x v _} d@(TyLet {a = a} {b = c} t _) =
-  specialize {x = x} {v} {a} c A.binding d tt (λ p → t , build-term t (fst p))
+  specialize {x = x} {v} {a} c A.binding d tt t (λ p → build-term t (fst p))
 choose {u = TApp _ v} d@(TyApp {x = x} {c = c} {b = a} _ t) =
-  specialize {x = x} {v} {a} c A.argument d tt (λ p → t , build-term t (snd p))
+  specialize {x = x} {v} {a} c A.argument d tt t (λ p → build-term t (snd p))
 choose d@(TyConv _ CTypeRefl) = automatic d (λ p → fst (fst p) , tt)
 choose d@(TyConv _ (CType CSortRefl CTRefl)) = automatic d (λ p → fst (fst p) , tt)
 -- A checker-generated conversion may record reduction even when both

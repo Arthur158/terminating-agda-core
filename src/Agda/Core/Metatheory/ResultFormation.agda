@@ -10,10 +10,12 @@ open import Agda.Core.Metatheory.IntrinsicSubstitution using
 open import Agda.Core.Metatheory.IntrinsicUniverses using (Kind; level-type; sort-formed)
 open import Agda.Core.Checkers.Converter using (synEqSort; synEqType)
 import Agda.Core.Metatheory.TypeReadback as T
-open import Agda.Core.Metatheory.CoreSyntaxAlgebra using (substTerm-id; substType-id; weakenTerm-id; weakenType-id)
-open import Agda.Core.Metatheory.CoreTypingMetatheory using (ctxWk-refl)
+open import Agda.Core.Metatheory.CoreSyntaxAlgebra using (substTerm-id; substType-id)
 import Agda.Core.Metatheory.FamilyUses as U
 import Agda.Core.Metatheory.OpenFormation as O
+import Agda.Core.Metatheory.MobileImages as B
+import Agda.Core.Metatheory.DerivationMobility as D
+open import Agda.Core.Metatheory.SimpleWeakening using (Mobile)
 open import Agda.Core.Metatheory.CoreSubjectReduction using (substTerm-weaken-drop; subst-sortType)
 import Agda.Core.Metatheory.LevelFamilies as L
 import Agda.Core.Metatheory.PolyFamilies as P
@@ -54,8 +56,7 @@ via-image {x = x} {Γ = Γ} {a} {v} {Ξ} site p im _ =
 @0 supply : U.Provider
 supply Δ v a = do
   _ , m ← R.argument Δ v a
-  Just (transport (λ b → Δ ⊢ⁱ v ∶ b) (weakenType-id a)
-    (transport (λ t → Δ ⊢ⁱ t ∶ weakenType subRefl a) (weakenTerm-id v) (m (ctxWk-refl Δ))))
+  Just (B.now m)
 
 module Selected = U.Search supply
 
@@ -177,3 +178,18 @@ structural {Γ = Γ} {x} {a} {v} site c =
 recognize site c with known site c
 ... | Just make = Just make
 ... | Nothing = structural site c
+
+-- Clients with a separate mobility proof can bypass syntactic search.
+@0 carried : ∀ {Ξ} → Site Γ x a v Ξ → Mobile Γ v a →
+  (c : Type (α ▸ x)) → Maybe (Result Γ a v c)
+carried {Γ = Γ} {x} {a} {v} site m c =
+  Open.carry (idSubst (singScope Γ) ▹ x ↦ v) Γ
+    (B.keep (B.single {Γ = Γ} {x} {v} {a} m)) (premise Γ x a v) c
+
+@0 from-typing : ∀ {Ξ} → Site Γ x a v Ξ → Γ ⊢ v ∶ a →
+  (c : Type (α ▸ x)) → Maybe (Result Γ a v c)
+from-typing site t c with recognize site c
+... | Just make = Just make
+... | Nothing = do
+  D.witness m ← D.infer t
+  carried site m c
