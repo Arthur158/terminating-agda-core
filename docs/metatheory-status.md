@@ -665,6 +665,18 @@ The application rule uses the type before the function cast to reconstruct the p
 
 [NeutralReplayAudit](../src/Agda/Core/Metatheory/NeutralReplayAudit.agda) uses forward checking at fuel 32. One hidden function needs two units, with failure at zero and one. A chain with costs two and three succeeds from three onward and fails at two. These checks do not imply global minimality. The theorem still requires a supported comparison and successful certificate preparation. It does not cover arbitrary casts between different product domains.
 
+### Sufficient fuel for conversion recovery
+
+Two independent proofs give sufficient conditions for `ComputingApplication.recover` to succeed after equation-preserving substitution. For a fixed signature singleton, each produces a threshold N and a proof that every fuel budget i ≥ N yields a conversion derivation at the substituted result type. Neither requires a previous successful run of recovery.
+
+[FrameCompleteness.At.recover-ok](../src/Agda/Core/Metatheory/FrameCompleteness.agda) covers applications, projections and cases that compute on both sides. Each head reduces and takes a machine step under its frame. Provide evaluation evidence for each whole expression or its remainder. The latter can give a directly computable bound. The answers must have a supported argument comparison or a type comparison in `ConversionFragment` at a shared sort. For types as terms, `type-ok` budgets two extra recursive steps above the type comparison bound.
+
+The bound combines head evaluation, remainder evaluation and comparison by maximum. The checker reuses its budget across these calls. At a larger budget the witnesses may change while the result terms stay fixed. A successful fallback suffices regardless of what the earlier neutral or shared-lambda searches do.
+
+[NeutralSearchBound.At.Bound.recover-ok](../src/Agda/Core/Metatheory/NeutralSearchBound.agda) handles a neutral root that stays free at a syntactically recognized type, or a definition already known to be opaque. Static argument evidence costs zero fuel. Nested arguments contribute their own bound. Resumed arguments require a recognized connection and a run of the substituted left endpoint. Projections preserve the bound. Cases also require successful structural inspection of the motive and branches.
+
+The audits prove all larger budgets work from zero for a nested neutral application and a neutral indexed case, four for a delayed argument, and seven for a dependent universe comparison. The field-bearing case, projection and nested computing application also have eventual success proofs. These are sufficient bounds for these particular examples. General normalization, complete recognition of convertible answers and mixed stuck and computing endpoints remain open.
+
 ### Dependent cases under substitution
 
 [CaseTransport](../src/Agda/Core/Metatheory/CaseTransport.agda) preserves a supported motive comparison and an entire list of branch comparisons. The substitution crosses the index telescope and then the scrutinee binder for the motive. Each ordinary branch instead crosses its constructor fields. The proof commutes renaming of the right motive with substitution, then uses the branch return type equation to recover the expected type of each pair of bodies. Absurd branches carry no body comparison.
@@ -1398,7 +1410,7 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `DependentCompleteness.agda` | 184 | Thresholds for application, renamed lambda, dependent function types, annotations and lets. |
 | `ConstructorCompleteness.agda` | 117 | Dependent spine, family and constructor checking thresholds. |
 | `EliminationCompleteness.agda` | 192 | Projection and known-constructor indexed case thresholds. |
-| `EliminationCompletenessAudit.agda` | 171 | Checked signature, uniform public runs, evaluation and rejection control. |
+| `EliminationCompletenessAudit.agda` | 191 | Checked signature, uniform public runs, evaluation and rejection control. |
 | `IndexOutcome.agda` | 139 | Recursive constructor matching and conflict trees yield eventual unifier outcomes. |
 | `IndexSolution.agda` | 619 | Solved, clashing and stalled plans with finite swap sequences, constructor cycles and conversion deletion. |
 | `IndexCycle.agda` | 87 | Completeness of constructor cycle search and characterization of failure. |
@@ -1426,11 +1438,13 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `ClosureMirror.agda` | 245 | Synchronize visible machine steps and preserve readback. |
 | `ClosureReplay.agda` | 133 | Transfer evaluation both ways between closures and their readbacks. |
 | `LambdaTransport.agda` | 139 | Share open body simplification and compare distinct answers. |
-| `ComputingApplication.agda` | 143 | Recover term conversion after application, projection or case computation. |
-| `ComputingApplicationAudit.agda` | 104 | Check nested calls, dependent universes and search boundaries. |
+| `ComputingApplication.agda` | 144 | Recover term conversion after application, projection or case computation. |
+| `ComputingApplicationAudit.agda` | 152 | Check nested calls, dependent universes and search boundaries. |
 | `CaseTransport.agda` | 83 | Lift equation-preserving substitutions through dependent motives and branch lists. |
-| `NeutralTransport.agda` | 178 | Transport neutral applications and projections at the exact substituted type. |
-| `NeutralTransportAudit.agda` | 94 | Check dependent results, nested arguments, resumed reductions and the lambda boundary. |
+| `FrameCompleteness.agda` | 197 | Derive sufficient fuel for computing eliminations and type-valued results. |
+| `NeutralSearchBound.agda` | 149 | Bound structural and resumed searches for neutral spines. |
+| `NeutralTransport.agda` | 186 | Transport neutral applications and projections at the exact substituted type. |
+| `NeutralTransportAudit.agda` | 107 | Check dependent results, nested arguments, resumed reductions and the lambda boundary. |
 | `StackReplay.agda` | 266 | Transport finite prefixes through open elimination stacks. |
 | `ContextualConversion.agda` | 81 | Build and observe connections under beta, zeta and local definitions. |
 | `StackReplayAudit.agda` | 79 | Exercise retained bindings, fresh destination names and repeated images. |
@@ -1658,7 +1672,7 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `ConversionHeads.agda` | 105 | Reduction of either endpoint and unconditional head preservation |
 | `NeutralImages.agda` | 122 | Completed reductions under substitutions preserving free variables and local equations |
 | `NeutralImagesAudit.agda` | 58 | Pending application, negative lambda image and dependent universe replay |
-| `CaseReplayAudit.agda` | 202 | Indexed case reversal, forward substitution, computed branches and rejected scrutinees |
+| `CaseReplayAudit.agda` | 228 | Indexed case reversal, forward substitution, computed branches and rejected scrutinees |
 | `NeutralReplayAudit.agda` | 243 | Reversed dependent index, changed function and rejected non-function |
 | `TypedReplay.agda` | 340 | Derive replay compatibility from endpoint typing and recognize supported checker derivations |
 | `ReplayExposure.agda` | 72 | Trim unused reduction fuel and prove product exposure at larger budgets |

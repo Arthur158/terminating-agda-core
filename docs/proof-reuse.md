@@ -2,6 +2,15 @@
 
 The useful test for an abstraction is what a new proof author must supply. This guide lists the existing clients and the parts a new client still has to prove. All source links refer to modules under `src/Agda/Core/Metatheory`.
 
+## When a fixed checker budget is too brittle
+
+For `ComputingApplication.recover`, choose the proof by what happens to the head.
+
+- If it stays neutral, give `NeutralSearchBound.At.Bound.recover-ok` a `Ready` certificate. Only resumed arguments need evaluation witnesses. See `NeutralTransportAudit.delayed-bound`.
+- If both frames compute, use `FrameCompleteness.At.recover-ok`. Supply `fires` on each side and either `whole` or `remainder` per run. Use `runs` for supported arguments or `type-runs` for types at a common sort.
+
+The first projection is the threshold. The second proves success at every larger budget including the threshold itself. When opaque transport prevents reduction of the threshold to a numeral, give direct remainder runs. See `ComputingApplicationAudit.from-seven`. No fuel monotonicity of the entire checker is assumed.
+
 ## When substitution changes a case or projection
 
 Try `NeutralTransport.At.transport-spine` when you need the exact neutral result index. For a dependent case, `CaseTransport.inspect` certifies the ordinary branch bodies and skips absurd arms. Use `ReverseDomain.Under.telescope` to lift through the index or field telescope. The arbitrary mode needs only local equations. The rigid mode also preserves freeness.
