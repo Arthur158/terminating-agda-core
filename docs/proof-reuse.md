@@ -2,6 +2,10 @@
 
 The useful test for an abstraction is what a new proof author must supply. This guide lists the existing clients and the parts a new client still has to prove. All source links refer to modules under `src/Agda/Core/Metatheory`.
 
+## When the result falls outside Poly
+
+Use `ResultFormation.recognize` for applications and lets. Its structural fallback uses the actual argument certificate at matching occurrences. For a different premise H, instantiate `OpenFormation.Build` with a provider and call `derive σ Δ resolve C`. The resolver takes a source term and the required target type. Success gives a function from H to intrinsic typing of the image. Beneath another binder, supply fresh evidence or rely on checked target lookups. The [audit](../src/Agda/Core/Metatheory/OpenFormationAudit.agda) demonstrates nested binders with an empty provider.
+
 ## When only some substituted variables matter
 
 Given a `Poly` proof p, use `FamilyUses.instantiate σ p` with evidence for `Uses σ Δ p`. A level occurrence takes a Level typing. A type reference takes alignment and intrinsic typing. The codomain uses the lifted substitution. A variable absent from these obligations needs no evidence. For automatic collection try `ResultFormation.Selected.close σ Δ p`, or instantiate `FamilyUses.Search` with your own provider. For concrete reductions of product sorts you may need to unfold `LevelFamilies.lower`. Search failure is inconclusive.
