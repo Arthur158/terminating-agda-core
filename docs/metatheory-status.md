@@ -273,6 +273,14 @@ The extracted workers now check data and record parameters, both parts of an exp
 
 The [audit](../src/Agda/Core/Metatheory/RecursiveValidityAudit.agda) constructs a valid let, rejects an alternative proof of the same term beneath any number of casts, inverts a twice-cast Pi type, and derives local evidence from successful public level inference. The public bridges still require `Checks` or `Covered`. General public success gives formation of the result and its sort. The function type rule now records both component levels. Deriving recursive evidence for all workers remains open.
 
+### Substitution with surviving declarations
+
+[MobileFamilies](../src/Agda/Core/Metatheory/MobileFamilies.agda) builds a let-respecting substitution environment from stable source entries and a context weakening. Only source variables need typed images. Newly added declarations in the target need no separate ContextOK proof. This gives a direct route from let-respecting substitution stability to mobile typing.
+
+For either an application or a let, `result` takes stable source entries, a family for the open result type and an argument typed under weakening. It instantiates the family separately at each weakening. The argument need not be stable under arbitrary substitutions. The `apply` and `let-in` proofs use this result directly. Supplying the family remains an obligation.
+
+[MobileInstantiation](../src/Agda/Core/Metatheory/MobileInstantiation.agda) also supports automatic replay without a supplied family. It carries target declarations alongside substitution images. Under a product, it extends the target context by the substituted domain and lifts the image table. [ContextInstantiationAudit](../src/Agda/Core/Metatheory/ContextInstantiationAudit.agda) combines a substituted argument with an outer level beneath a shadowing binder. It checks both typing rules and rejects using a shadowing value as a type.
+
 ### Stable declarations across binders
 
 [MobileContext](../src/Agda/Core/Metatheory/MobileContext.agda) defines `Entries Γ` by requiring stable formation of each variable's lookup type. The extension proof composes the weakening that adds a binder with every subsequent weakening. It handles both an ordinary assumption and a let. In the let case a mobile typing of the value supplies formation of its type. Restricting to identity weakening gives `IntrinsicSubstitution.ContextOK`. The table alone makes no claim about the values of arbitrary existing lets.
@@ -1810,7 +1818,9 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `UniverseLookupAudit.agda` | 104 | Check converted variables at universes and Level, including exhausted fuel and malformed declarations. |
 | `ProductTransferAudit.agda` | 95 | Check nested product casts and application, including malformed computations and incorrect binder selection. |
 | `ConversionFormationAudit.agda` | 138 | Test computed casts, distinct sort annotations and rejection of ill-typed erased arguments. |
-| `MobileInstantiation.agda` | 86 | Build formation stable under weakening from an open result family and mobile images. |
+| `MobileFamilies.agda` | 75 | Use stable declarations and substitution families to form application and let results under weakening. |
+| `ContextInstantiationAudit.agda` | 126 | Check surviving type and level variables, shadowing and arbitrary mobile arguments. |
+| `MobileInstantiation.agda` | 107 | Build formation stable under weakening from an open result family and mobile images. |
 | `MobileInstantiationAudit.agda` | 96 | Check computed types and levels under binders, arbitrary later weakening and a mismatched use. |
 | `MobileContext.agda` | 80 | Keep stable lookup types through variable and let extensions and derive ContextOK. |
 | `MobileContextAudit.agda` | 124 | Exercise beta-computed declarations, shadowing, level lookup and dependent replay. |
@@ -1889,7 +1899,7 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `RecursiveValidityAudit.agda` | 99 | Cast depth, let contexts, Pi inversion and public inference |
 | `IntrinsicInversion.agda` | 102 | Constructor, lambda and let introduction and inversion |
 | `IntrinsicSubstitution.agda` | 180 | Stable typed images, composition, weakening and substitution |
-| `IntrinsicLets.agda` | 241 | Equation-respecting environments, composition, contraction and type aliases |
+| `IntrinsicLets.agda` | 242 | Equation-respecting environments, composition, contraction and type aliases |
 | `IntrinsicSpines.agda` | 83 | Dependent argument transport and simultaneous instantiation |
 | `IntrinsicConstructors.agda` | 163 | Data and record formation from declaration evidence |
 | `ResumedConversion.agda` | 264 | Machine prefixes, shared closures and structural chains |

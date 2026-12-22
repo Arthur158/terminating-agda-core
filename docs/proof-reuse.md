@@ -2,6 +2,10 @@
 
 The useful test for an abstraction is what a new proof author must supply. This guide lists the existing clients and the parts a new client still has to prove. All source links refer to modules under `src/Agda/Core/Metatheory`.
 
+## When free variables survive result substitution
+
+With a proof of `IntrinsicApplication.Family`, use `MobileFamilies.result` for both sites. It needs `Entries Γ` and a mobile argument. Use `MobileFamilies.apply` or `let-in` to build a typing directly. For automatic recovery use `MobileInstantiation.result-in` with a supplied context. The more general `instantiate-in` keeps two inputs separate. The image table follows the substitution and the context evidence follows the target telescope.
+
 ## When the context already has formation evidence
 
 Start with `MobileContext.empty`. Use `extend` for a stable domain or `define` for a mobile let value. Pass the resulting entries to `DerivationMobility.infer-in` or use `MobileFormation.with-source Γ (supplied entries)`. Use `MobileContext.current` for the older ContextOK interface. Closed replay supplies the empty table automatically. A proof of formation only in the current context cannot by itself fill a table that promises formation under every weakening.
