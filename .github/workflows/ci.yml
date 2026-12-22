@@ -89,6 +89,8 @@ jobs:
             agda -i src src/Agda/Core/Metatheory/SignatureTerminationAudit.agda
             agda -i src src/Agda/Core/Metatheory/DeclarationCompletenessAudit.agda
             agda -i src src/Agda/Core/Metatheory/SignatureCompletenessAudit.agda
+            agda -i src src/Agda/Core/Metatheory/RawScopeCompletenessAudit.agda
+            agda -i src src/Agda/Core/Metatheory/StructuralSignatureAudit.agda
             agda -i src src/Agda/Core/Metatheory/ClosedTraceAudit.agda
             agda -i src src/Agda/Core/Metatheory/SpineAudit.agda
             agda -i src src/Agda/Core/Metatheory/SpineEdgeAudit.agda

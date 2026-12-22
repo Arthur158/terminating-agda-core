@@ -297,26 +297,35 @@ checkSPTypeWhnf pr r ctx v =
   SPNoOcc <$> checkNoOccWhnf pr r ctx v
 {-# COMPILE AGDA2HS checkSPTypeWhnf #-}
 
+checkSPTypeCheckFast : {{fl : Fuel}} → (pr : PosRanks) → (r : Nat) → (Γ : Context α) → (u : Term α)
+                     → Maybe (NoOcc pr r Γ u) → TCM (SPType pr r Γ u)
+checkSPTypeCheckFast _ _ _ _ (Just p) = return (SPNoOcc p)
+checkSPTypeCheckFast pr r ctx u Nothing = do
+  u' ⟨ ru ⟩ ← reduceTo ctx u
+  SPRed ru <$> checkSPTypeWhnf pr r ctx u'
+{-# COMPILE AGDA2HS checkSPTypeCheckFast #-}
+
 checkSPTypeCheck {{None}} _ _ _ _ =
   tcError "not enough fuel to check strict positivity"
 checkSPTypeCheck {{More {{fl}}}} pr r ctx u =
-  case checkNoOccFast pr r ctx u of λ where
-    (Just p) → return (SPNoOcc p)
-    Nothing  → do
-      u' ⟨ ru ⟩ ← reduceTo ctx u
-      SPRed ru <$> checkSPTypeWhnf pr r ctx u'
+  checkSPTypeCheckFast {{fl = fl}} pr r ctx u (checkNoOccFast pr r ctx u)
 {-# COMPILE AGDA2HS checkSPTypeCheck #-}
+
+checkWfDefRankBody : (pr : PosRanks) → (f : NameIn defScope)
+                   → (mb : Maybe (Term mempty)) → @0 (getBody sig f ≡ mb)
+                   → TCM (WfDefRank pr f)
+checkWfDefRankBody _  _ Nothing     eq = return (wdrAxiom' Nothing eq refl)
+checkWfDefRankBody pr f (Just body) eq =
+  ifDec (((termRankBounded pr (defRank pr f) body) == True) ⟨ isEquality (termRankBounded pr (defRank pr f) body) True ⟩)
+    (λ where {{ok}} → return (wdrFun' (Just body) eq body refl ok))
+    (tcError "positivity rank check failed: function definition exceeds its assigned rank")
+{-# COMPILE AGDA2HS checkWfDefRankBody #-}
 
 checkWfDefRank : (pr : PosRanks) → (f : NameIn defScope) → TCM (WfDefRank pr f)
 checkWfDefRank pr f = do
   rsig ← tcmSignature
-  let mb = singCong (λ s → getBody s f) rsig
-  case mb of λ where
-    (Nothing ⟨ eq ⟩) → return (wdrAxiom' Nothing eq refl)
-    (Just body ⟨ eq ⟩) →
-      ifDec (((termRankBounded pr (defRank pr f) body) == True) ⟨ isEquality (termRankBounded pr (defRank pr f) body) True ⟩)
-        (λ where {{ok}} → return (wdrFun' (Just body) eq body refl ok))
-        (tcError "positivity rank check failed: function definition exceeds its assigned rank")
+  let (mb ⟨ eq ⟩) = singCong (λ s → getBody s f) rsig
+  checkWfDefRankBody pr f mb eq
 {-# COMPILE AGDA2HS checkWfDefRank #-}
 
 checkSPType : (pr : PosRanks) → (r : Nat) → (Γ : Context α) → (u : Term α) → TCM (SPType pr r Γ u)
@@ -442,12 +451,16 @@ collectDefSynTerm src (TAnn u a) acc = collectDefSynType src a (collectDefSynTer
 {-# COMPILE AGDA2HS collectDefSynBranch   #-}
 {-# COMPILE AGDA2HS collectDefSynBranches #-}
 
+collectDefPosEdgesBody : (f : NameIn defScope) → List PosEdge → Maybe (Term mempty) → TCM (List PosEdge)
+collectDefPosEdgesBody _ acc Nothing     = return acc
+collectDefPosEdgesBody f acc (Just body) =
+  return (collectDefSynTerm (PNDef (posIdxToNat (value (proj₂ f)))) body acc)
+{-# COMPILE AGDA2HS collectDefPosEdgesBody #-}
+
 collectDefPosEdges : (f : NameIn defScope) → List PosEdge → TCM (List PosEdge)
 collectDefPosEdges f acc = do
   rsig ← tcmSignature
-  case value (singCong (λ s → getBody s f) rsig) of λ where
-    Nothing     → return acc
-    (Just body) → return (collectDefSynTerm (PNDef (posIdxToNat (value (proj₂ f)))) body acc)
+  collectDefPosEdgesBody f acc (value (singCong (λ s → getBody s f) rsig))
 {-# COMPILE AGDA2HS collectDefPosEdges #-}
 
 collectDefSynTel : PosNode → Telescope α rβ → List PosEdge → List PosEdge
@@ -838,12 +851,13 @@ relaxOnce (MkPosEdge src dst isStrict ∷ es) pr =
 {-# COMPILE AGDA2HS relaxOnce #-}
 
 relaxPosRanks : List Nat → List PosEdge → PosRanks → Either String PosRanks
-relaxPosRanks [] edges pr =
-  case relaxOnce edges pr of λ where
-    (True  , _)   → Left "mutual non-strictly-positive datatype/record cycle detected"
-    (False , pr') → Right pr'
-relaxPosRanks (_ ∷ rest) edges pr =
-  case relaxOnce edges pr of λ where
-    (False , pr') → Right pr'
-    (True  , pr') → relaxPosRanks rest edges pr'
+relaxPosRanksStep : List Nat → List PosEdge → Bool × PosRanks → Either String PosRanks
+
+relaxPosRanksStep []       _     (True  , _)   = Left "mutual non-strictly-positive datatype/record cycle detected"
+relaxPosRanksStep []       _     (False , pr') = Right pr'
+relaxPosRanksStep (_ ∷ _)  _     (False , pr') = Right pr'
+relaxPosRanksStep (_ ∷ rs) edges (True  , pr') = relaxPosRanks rs edges pr'
+{-# COMPILE AGDA2HS relaxPosRanksStep #-}
+
+relaxPosRanks fuel edges pr = relaxPosRanksStep fuel edges (relaxOnce edges pr)
 {-# COMPILE AGDA2HS relaxPosRanks #-}
