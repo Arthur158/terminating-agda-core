@@ -71,14 +71,20 @@ opaque
   @0 empty : Env SNil CtxEmpty Δ
   empty = I.empty , λ where (_ ⟨ () ⟩)
 
-  @0 extend : ∀ {@0 x} {σ : α ⇒ β} {Γ Δ} {a : Type α} {t : Term β} →
-    Env σ Γ Δ → Δ ⊢ⁱ t ∶ substType σ a → Env (σ ▹ x ↦ t) (Γ , x ∶ a) Δ
-  extend {x = x} {σ} {Γ} {Δ} {a} {t} (im , h) d = I.extend {x = x} {σ} {Γ} {Δ} {a = a} im d , law
+  -- Extending a variable binding imposes no equation on its image.
+  @0 bind-law : ∀ {@0 x} {σ : α ⇒ β} {Γ Δ} (a : Type α) (t : Term β) →
+    Law σ Γ Δ → Law (σ ▹ x ↦ t) (Γ , x ∶ a) Δ
+  bind-law {x = x} {σ} {Γ} {Δ} a t h = law
     where
     @0 law : Law (σ ▹ x ↦ t) (Γ , x ∶ a) Δ
     law (Zero ⟨ IsZero refl ⟩) b ()
     law (Suc n ⟨ IsSuc k ⟩) b eq = tail-link {x = x} {Γ = Γ} {Δ} {σ} h (n ⟨ k ⟩) t b
       (trans (sym (inBindCase-there (n ⟨ k ⟩) (λ q → weakenTerm (subBindDrop subRefl) <$> lookupLet Γ q) (λ _ → Nothing))) eq)
+
+  @0 extend : ∀ {@0 x} {σ : α ⇒ β} {Γ Δ} {a : Type α} {t : Term β} →
+    Env σ Γ Δ → Δ ⊢ⁱ t ∶ substType σ a → Env (σ ▹ x ↦ t) (Γ , x ∶ a) Δ
+  extend {x = x} {σ} {Γ} {Δ} {a} {t} (im , h) d = I.extend {x = x} {σ} {Γ} {Δ} {a = a} im d ,
+    bind-law {x = x} {σ} {Γ} {Δ} a t h
 
   -- Extending the equation law needs no typing assumption on the image.
   @0 define-law : ∀ {@0 x} {σ : α ⇒ β} {Γ Δ} {a : Type α} {v : Term α} →
