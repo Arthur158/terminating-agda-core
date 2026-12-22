@@ -173,14 +173,15 @@ computed-alias {Γ = Γ} {w} k {v} {u} {z} {s} eq ty ev h p {σ = σ} {Δ} e =
 alias {Γ = Γ} {w} k {v} {u} {s} eq ty h =
   computed-alias {Γ = Γ} {w} k {v} {u} {v} {s} eq ty (already {Γ = Γ} {v} h) h
 
-@0 weakening : ∀ {p : α ⊆ β} {Γ Δ} → CtxWk p Γ Δ → I.ContextOK Δ →
-  Env (subToSubst (singScope Γ) p) Γ Δ
-weakening {p = p} {Γ} {Δ} cw ok = I.weakening cw ok , law
-  where
-  @0 law : Law (subToSubst (singScope Γ) p) Γ Δ
-  law {w} k v eq = Right (coerce p k , lookup-subToSubst (singScope Γ) p w k ,
+@0 weakening-law : ∀ {p : α ⊆ β} {Γ Δ} → CtxWk p Γ Δ →
+  Law (subToSubst (singScope Γ) p) Γ Δ
+weakening-law {p = p} {Γ} cw {w} k v eq = Right (coerce p k , lookup-subToSubst (singScope Γ) p w k ,
     trans (wkLet cw k) (trans (cong (λ m → weakenTerm p <$> m) eq)
       (cong Just (sym (substTerm-subToSubst (singScope Γ) p v)))))
+
+@0 weakening : ∀ {p : α ⊆ β} {Γ Δ} → CtxWk p Γ Δ → I.ContextOK Δ →
+  Env (subToSubst (singScope Γ) p) Γ Δ
+weakening {p = p} {Γ} {Δ} cw ok = I.weakening cw ok , weakening-law cw
 
 @0 alias-conversion : ∀ {Γ : Context α} {@0 w} (k : w ∈ α) {v : Term α} {s : Sort α} →
   lookupLet Γ k ≡ Just v → IsStableWHNF v →
