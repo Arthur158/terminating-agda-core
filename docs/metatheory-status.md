@@ -273,6 +273,14 @@ The extracted workers now check data and record parameters, both parts of an exp
 
 The [audit](../src/Agda/Core/Metatheory/RecursiveValidityAudit.agda) constructs a valid let, rejects an alternative proof of the same term beneath any number of casts, inverts a twice-cast Pi type, and derives local evidence from successful public level inference. The public bridges still require `Checks` or `Covered`. General public success gives formation of the result and its sort. The function type rule now records both component levels. Deriving recursive evidence for all workers remains open.
 
+### Substitution at used variables
+
+For p witnessing a polymorphic family C in Γ, [FamilyUses.instantiate](../src/Agda/Core/Metatheory/FamilyUses.agda) proves **Uses σ Δ p → Formed Δ (σ C)** for an arbitrary simultaneous substitution σ. Level occurrences require intrinsic typing at Level. A type reference requires typing at its substituted universe and alignment of its actual image. Products check the outer sort in Δ, then recurse on the domain and on the codomain with the lifted substitution in the extended target. Only type references request alignment. The result concerns type formation and gives no typing theorem for unused images or the whole substitution.
+
+The search accepts a provider of intrinsic typings. [ResultFormation](../src/Agda/Core/Metatheory/ResultFormation.agda) uses this route when the existing whole-image proof is unavailable. The validator retains direct formation search and still certifies the original argument premise.
+
+[FamilyUsesAudit](../src/Agda/Core/Metatheory/FamilyUsesAudit.agda) proves formation of A → A with A mapped to Level and B mapped to any closed term. Mapping B to Set zero at an inconsistent universe blocks the selected search for B and A → B. A dependent let validates at depth zero where direct formation fails. These depths measure certificate search, with the worker fuel held at 24.
+
 ### From certified terms to types
 
 [TypeReadback](../src/Agda/Core/Metatheory/TypeReadback.agda) proves that a certified Γ ⊢ u ∶ sortType s yields formation of El s u when its boundary is aligned. For a written universe u = TSort k the condition is s = sucSort k. The proof follows conversions back to the introduction to recover the levels of k and constructs fresh canonical evidence. All other heads have trivial alignment. This proves existence of formation evidence without asserting that the original derivation satisfies the stricter boundary test.
@@ -1791,11 +1799,13 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `SortValidityAudit.agda` | 67 | All-budget rejection of the malformed annotation |
 | `PiSortAudit.agda` | 90 | All-budget rejection of malformed domain and codomain levels |
 | `ExpectedSortAudit.agda` | 40 | All-budget exclusion of a malformed expected or inferred type |
+| `FamilyUses.agda` | 139 | Form a polymorphic family under arbitrary substitutions from evidence at actual occurrences. |
+| `FamilyUsesAudit.agda` | 139 | Test unused images, alignment under a binder, mixed levels and reduced validation depth. |
 | `TypeReadback.agda` | 116 | Recover type formation from aligned intrinsic typing, including under weakening. |
 | `TypeReadbackAudit.agda` | 91 | Test computed type arguments, negative cases and unbounded conversion chains. |
-| `ResultFormation.agda` | 144 | Recognize result families for dependent applications and lets. |
+| `ResultFormation.agda` | 156 | Recognize result families for dependent applications and lets. |
 | `ResultFormationAudit.agda` | 96 | Check zero-depth certification, sort alignment and substitution under a binder. |
-| `FormationObligations.agda` | 264 | Reconstruct exact certificates from reduced local obligations and search for the remaining evidence. |
+| `FormationObligations.agda` | 243 | Reconstruct exact certificates from reduced local obligations and search for the remaining evidence. |
 | `FormationObligationsAudit.agda` | 85 | Verify dependent checking, constant search depth under casts and rejection of hidden invalidity. |
 | `RecursiveValidity.agda` | 377 | Local characterization and certified premise selection |
 | `BinderValidity.agda` | 77 | Hereditary validity of open and instantiated types |

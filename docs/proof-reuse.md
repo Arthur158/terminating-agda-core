@@ -2,6 +2,10 @@
 
 The useful test for an abstraction is what a new proof author must supply. This guide lists the existing clients and the parts a new client still has to prove. All source links refer to modules under `src/Agda/Core/Metatheory`.
 
+## When only some substituted variables matter
+
+Given a `Poly` proof p, use `FamilyUses.instantiate σ p` with evidence for `Uses σ Δ p`. A level occurrence takes a Level typing. A type reference takes alignment and intrinsic typing. The codomain uses the lifted substitution. A variable absent from these obligations needs no evidence. For automatic collection try `ResultFormation.Selected.close σ Δ p`, or instantiate `FamilyUses.Search` with your own provider. For concrete reductions of product sorts you may need to unfold `LevelFamilies.lower`. Search failure is inconclusive.
+
 ## When a certified term denotes a type
 
 Use `TypeReadback.readback` to form El s u from intrinsic typing at sortType s. Check `align` on the boundary first. Use `mobile-formation` when the typing survives weakening, or `mobile-image` for a finite Set parameter inside a telescope. Under general substitution use `stable-family` with alignment at each image. A source variable can become a sort, so its original alignment alone is insufficient. For a written sort use `written-family` to recover canonical formation through any certified conversions.
