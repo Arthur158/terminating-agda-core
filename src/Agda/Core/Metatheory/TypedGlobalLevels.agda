@@ -15,10 +15,11 @@ open import Agda.Core.Rules.WellFormed using (WfDef; MkWfFunDef; MkWfAxiomDef)
 open import Agda.Core.Checkers.ScopeCheck as SC
 open import Agda.Core.Checkers.Converter using (convertTermCheck)
 open import Agda.Core.Metatheory.LevelTermination using
-  (Kind; Local; LocalTerm; Lookup; here; there; nil; push; lvl; base; up; maximum; ref; ann; var; lam; app; let-in)
+  (Kind; Local; LocalTerm; Lookup; arrow; here; there; nil; push; lvl; base; up; maximum; ref; ann; var; lam; app; let-in)
 open import Agda.Core.Metatheory.LevelCalls using (Refs; Calls; module Extract)
 open import Agda.Core.Metatheory.CallAccessibility using (Access; enter; Link; accessible)
-open import Agda.Core.Metatheory.CoreSyntaxAlgebra using (substTerm-weaken-gen)
+open import Agda.Core.Metatheory.CoreSyntaxAlgebra using (substTerm-weaken-gen; substTerm-id)
+import Agda.Core.Metatheory.LevelTreeSearch as Search
 open import Agda.Core.Metatheory.ReductionReplay using (Connected; prefix)
 open import Agda.Core.Metatheory.ResumedConversion using (next; done)
 open import Agda.Core.Metatheory.CheckerCompleteness using (EventuallyOkGen)
@@ -162,12 +163,40 @@ module Check {{@0 sig : Signature}} where
       r ← interpret wf h d
       Just (ready (In.extend Δ {ρ = σ} {A = shape a} {f = u} ρ r))
 
+    -- The total route uses the existing context certificate. The mixed
+    -- route probes the type of each free variable only when it is needed.
+    @0 Target : Set
+    Target = Either (Levels Δ) Fuel
+
+    @0 atom : (fuel : Fuel) (i : NameIn α) (A : Kind) → Maybe (In.Red Δ A (TVar i))
+    atom fuel i (arrow _ _) = Nothing
+    atom fuel i lvl = do
+      _ ← C.inspect (sing sig) fuel Δ (lookupVar Δ i)
+      Search.search Δ fuel fuel (TVar i)
+
+    @0 run-in : ∀ {t A} → Target → LocalTerm Value (context Δ) t A → Maybe (In.Red Δ A t)
+    run-in (Left h) p = Just (From.run Δ Value (λ _ v → v) h p)
+    run-in {t} {A} (Right fuel) p = do
+      v ← Run.attempt {ρ = idSubst (singScope Δ)} obtain p
+      Just (transport (In.Red Δ A) (substTerm-id (singScope Δ) t) v)
+      where
+      @0 obtain : ∀ {i K} → Lookup (context Δ) i K →
+        Maybe (In.Red Δ K (substTerm (idSubst (singScope Δ)) (TVar i)))
+      obtain {i} {K} _ =
+        transport (In.Red Δ K) (sym (substTerm-id (singScope Δ) (TVar i))) <$> atom fuel i K
+
+    @0 image-in : ∀ {@0 β} {Γ : Context β} {σ} →
+      WfFullSignature sig → Target → CtxSubst σ Γ Δ → (i : NameIn β) (A : Kind) →
+      Maybe (In.Red Δ A (lookupSubst σ (proj₁ i) (proj₂ i)))
+    image-in {Γ = Γ} {σ} wf target cs i A = do
+      refl ← agree (shape (substType σ (lookupVar Γ i))) A
+      p ← Recognize.derive Value (resolve wf) (ctxSubst-apply cs (proj₂ i))
+      run-in target p
+
     @0 check-image : ∀ {@0 β} {Γ : Context β} {σ} →
       WfFullSignature sig → Levels Δ → CtxSubst σ Γ Δ → (i : NameIn β) (A : Kind) →
       Maybe (In.Red Δ A (lookupSubst σ (proj₁ i) (proj₂ i)))
-    check-image {Γ = Γ} {σ} wf h cs i A = do
-      refl ← agree (shape (substType σ (lookupVar Γ i))) A
-      interpret wf h (ctxSubst-apply cs (proj₂ i))
+    check-image wf h = image-in wf (Left h)
 
     @0 from-typing : ∀ {@0 β} {Γ : Context β} {σ} →
       WfFullSignature sig → Levels Δ → CtxSubst σ Γ Δ → Maybe (Ready (context Γ) σ)
@@ -191,20 +220,23 @@ module Check {{@0 sig : Signature}} where
 
     -- A variable bound inside the source program is discharged by
     -- Interpret.run. Only free computational occurrences reach check-image.
+    @0 used-in : ∀ {@0 β} {Γ : Context β} {σ f u a} → WfFullSignature sig →
+      Target → CtxSubst σ Γ Δ → Γ ⊢ TApp f u ∶ a →
+      Maybe (Application Δ (substTerm σ f) (substTerm σ u))
+    used-in {Γ = Γ} {σ} wf target cs d = do
+      app p q ← ground wf d
+      head-run , k ← Run.attempt {ρ = σ} obtain p
+      r ← Run.attempt {ρ = σ} obtain q
+      Just (head-run , k r)
+      where
+      @0 obtain : ∀ {i A} → Lookup (context Γ) i A →
+        Maybe (In.Red Δ A (lookupSubst σ (proj₁ i) (proj₂ i)))
+      obtain {i} {A} _ = image-in wf target cs i A
+
     @0 used : ∀ {@0 β} {Γ : Context β} {σ f u a} → WfFullSignature sig →
       Levels Δ → CtxSubst σ Γ Δ → Γ ⊢ TApp f u ∶ a →
       Maybe (Application Δ (substTerm σ f) (substTerm σ u))
-    used {Γ = Γ} {σ} wf h cs d = do
-      app p q ← ground wf d
-      l ← Run.ask P obtain-image p
-      r ← Run.ask P obtain-image q
-      let head-run , k = Run.run {ρ = σ} P p l (λ _ v → v)
-      Just (head-run , k (Run.run {ρ = σ} P q r (λ _ v → v)))
-      where
-      @0 P : In.Policy Δ (context Γ)
-      P {i} {A} _ = In.Red Δ A (lookupSubst σ (proj₁ i) (proj₂ i))
-      @0 obtain-image : ∀ {i A} (j : Lookup (context Γ) i A) → Maybe (P j)
-      obtain-image {i} {A} _ = check-image wf h cs i A
+    used wf h = used-in wf (Left h)
 
     @0 application : ∀ {f t a} → WfFullSignature sig → Levels Δ →
       Δ ⊢ TApp f t ∶ a → Maybe (Application Δ f t)
@@ -216,15 +248,29 @@ module Check {{@0 sig : Signature}} where
       Δ ⊢ t ∶ a → Maybe (In.Red Δ lvl t)
     tree wf h d = From.run Δ Value (λ _ v → v) h <$> ground wf d
 
+  @0 classify-in : ∀ {a} (rs : Singleton sig) → Fuel → WfFullSignature sig → At.Target Γ →
+    Γ ⊢ u ∶ a → Γ ⊢ v ∶ a →
+    Maybe (Either (EventuallyOkGen rs (λ i → convertTermCheck {{fl = i}} Γ u v a))
+      (Γ ⊢ u ≅ v ∶ a → ⊥))
+  classify-in {Γ = Γ} {a = a} rs fuel wf target d e = do
+    exposed ← C.inspect rs fuel Γ a
+    p ← At.ground Γ wf d
+    q ← At.ground Γ wf e
+    _ , l ← At.run-in Γ target p
+    _ , r ← At.run-in Γ target q
+    Just (C.compare-at rs exposed l r)
+
   @0 classify-computed : ∀ {a} (rs : Singleton sig) → Fuel → WfFullSignature sig → Levels Γ →
     Γ ⊢ u ∶ a → Γ ⊢ v ∶ a →
     Maybe (Either (EventuallyOkGen rs (λ i → convertTermCheck {{fl = i}} Γ u v a))
       (Γ ⊢ u ≅ v ∶ a → ⊥))
-  classify-computed {Γ = Γ} {a = a} rs fuel wf h d e = do
-    exposed ← C.inspect rs fuel Γ a
-    _ , l ← At.tree Γ wf h d
-    _ , r ← At.tree Γ wf h e
-    Just (C.compare-at rs exposed l r)
+  classify-computed rs fuel wf h = classify-in rs fuel wf (Left h)
+
+  @0 classify-mixed : ∀ {a} (rs : Singleton sig) → Fuel → WfFullSignature sig →
+    Γ ⊢ u ∶ a → Γ ⊢ v ∶ a →
+    Maybe (Either (EventuallyOkGen rs (λ i → convertTermCheck {{fl = i}} Γ u v a))
+      (Γ ⊢ u ≅ v ∶ a → ⊥))
+  classify-mixed rs fuel wf = classify-in rs fuel wf (Right fuel)
 
   @0 classify : (rs : Singleton sig) → WfFullSignature sig → Levels Γ →
     Γ ⊢ u ∶ levelType → Γ ⊢ v ∶ levelType →
@@ -270,16 +316,24 @@ module Check {{@0 sig : Signature}} where
       Γ ⊢ TApp f x ∶ levelType → Γ ⊢ TApp g y ∶ levelType → Maybe (R.At.Outcome eq rs n)
     from-source rs n wf h images = under rs n wf (At.environment Δ wf h images)
 
+  @0 recover-in : ∀ {@0 β γ} {σ : β ⇒ γ} {Γ Δ f g x y a b}
+    (cs : CtxSubst σ Γ Δ) (rs : Singleton sig)
+    (n : Γ ⊢ TApp f x ~ TApp g y ∶ a) →
+    C.LevelAt Δ (substType σ a) → WfFullSignature sig → At.Target Δ →
+    Γ ⊢ TApp f x ∶ a → Γ ⊢ TApp g y ∶ b →
+    Maybe (R.At.Outcome (equations (from-context cs)) rs n)
+  recover-in {Δ = Δ} cs rs n h wf levels d e = do
+    l ← At.used-in Δ wf levels cs d
+    r ← At.used-in Δ wf levels cs e
+    Just (R.At.computed (equations (from-context cs)) rs n h l r)
+
   @0 recover-at : ∀ {@0 β γ} {σ : β ⇒ γ} {Γ Δ f g x y a b}
     (cs : CtxSubst σ Γ Δ) (rs : Singleton sig)
     (n : Γ ⊢ TApp f x ~ TApp g y ∶ a) →
     C.LevelAt Δ (substType σ a) → WfFullSignature sig → Levels Δ →
     Γ ⊢ TApp f x ∶ a → Γ ⊢ TApp g y ∶ b →
     Maybe (R.At.Outcome (equations (from-context cs)) rs n)
-  recover-at {Δ = Δ} cs rs n h wf levels d e = do
-    l ← At.used Δ wf levels cs d
-    r ← At.used Δ wf levels cs e
-    Just (R.At.computed (equations (from-context cs)) rs n h l r)
+  recover-at cs rs n h wf levels = recover-in cs rs n h wf (Left levels)
 
   @0 recover-typed : ∀ {@0 β γ} {σ : β ⇒ γ} {Γ Δ f g x y}
     (cs : CtxSubst σ Γ Δ) (rs : Singleton sig)
@@ -298,3 +352,13 @@ module Check {{@0 sig : Signature}} where
   recover-computed {σ = σ} {Δ = Δ} {a = a} cs rs n fuel wf h d e = do
     exposed ← C.inspect rs fuel Δ (substType σ a)
     recover-at cs rs n exposed wf h d e
+
+  @0 recover-mixed : ∀ {@0 β γ} {σ : β ⇒ γ} {Γ Δ f g x y a b}
+    (cs : CtxSubst σ Γ Δ) (rs : Singleton sig)
+    (n : Γ ⊢ TApp f x ~ TApp g y ∶ a) →
+    Fuel → WfFullSignature sig →
+    Γ ⊢ TApp f x ∶ a → Γ ⊢ TApp g y ∶ b →
+    Maybe (R.At.Outcome (equations (from-context cs)) rs n)
+  recover-mixed {σ = σ} {Δ = Δ} {a = a} cs rs n fuel wf d e = do
+    exposed ← C.inspect rs fuel Δ (substType σ a)
+    recover-in cs rs n exposed wf (Right fuel) d e

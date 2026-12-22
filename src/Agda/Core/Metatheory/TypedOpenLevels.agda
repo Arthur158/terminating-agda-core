@@ -139,6 +139,18 @@ module In {@0 δ : Scope Name} (@0 Δ : Context δ) where
         (transport (Red B) (sym (body ρ w b))
           (run {ρ = ρ ▹ x ↦ w} (lift P) r t (extend-partial {ρ = ρ} {P = P} h (run P l s h))))
 
+    -- Resolve only the free occurrences of this program. This works
+    -- both for a substitution and for identity lookup in a mixed context.
+    @0 attempt : (∀ {i K} → Lookup L i K →
+      Maybe (Red K (lookupSubst ρ (proj₁ i) (proj₂ i)))) →
+      LocalTerm selected L u A → Maybe (Red A (substTerm ρ u))
+    attempt {L = L} {ρ = ρ} obtain d = do
+      requirements ← ask P obtain d
+      Just (run {ρ = ρ} P d requirements (λ _ v → v))
+      where
+      @0 P : Policy L
+      P {i} {K} _ = Red K (lookupSubst ρ (proj₁ i) (proj₂ i))
+
     @0 fundamental : LocalTerm selected L u A → Env L ρ → Red A (substTerm ρ u)
     fundamental d h = run (λ _ → ⊤) d (covered (λ _ → ⊤) (λ _ → tt) d) (λ j _ → h j)
 
