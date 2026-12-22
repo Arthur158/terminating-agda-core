@@ -13,6 +13,7 @@ open import Agda.Core.Metatheory.CheckerCoverage using (primitive-type)
 open import Agda.Core.Metatheory.ProductFormation using (form-pi)
 open import Agda.Core.Metatheory.SimpleWeakening using
   (Mobile; StableType; StableKind; stable; stable-kind; module General)
+open import Agda.Core.Metatheory.MobileContext using (Source; discover; supplied; under)
 open StableType
 open StableKind
 open import Agda.Core.Metatheory.CoreTypingMetatheory using
@@ -50,14 +51,23 @@ record Lookup (Γ : Context α) (i : NameIn α) (a : Type α) : Set where
   field
     @0 later : Mobile Γ (TVar i) a
 
-@0 lookup-at : Fuel → Provider → (Γ : Context α) (i : NameIn α) (a : Type α) →
+@0 lookup-in : Fuel → Provider → (Γ : Context α) → Source Γ → (i : NameIn α) (a : Type α) →
   StableType Γ a → Maybe (Lookup Γ i a)
-lookup-at fl prove Γ i a h
+lookup-in fl prove Γ env i a h
   with runTCM (convertType Γ (lookupVar Γ i) a) (MkTCEnv (sing sig) fl)
 ... | Left _ = Nothing
 ... | Right cv = do
-  d ← prove Γ (lookupVar Γ i)
+  d ← source env
   Just (found (General.cast cv h (General.variable′ i d)))
+
+  where
+  @0 source : Source Γ → Maybe (StableType Γ (lookupVar Γ i))
+  source discover = prove Γ (lookupVar Γ i)
+  source (supplied e) = Just (e i)
+
+@0 lookup-at : Fuel → Provider → (Γ : Context α) (i : NameIn α) (a : Type α) →
+  StableType Γ a → Maybe (Lookup Γ i a)
+lookup-at fl prove Γ = lookup-in fl prove Γ discover
 
 -- Reuse existing argument proofs for computations at the leaves.
 -- Successor and maximum compose their mobile typings directly.
@@ -90,73 +100,91 @@ at-type (arrow {x = x} {q} {a = El s t} {b = El k u} h g j) {Δ = Δ} {p} cw
     (transport (Kind Δ) (weakenSort-piSort {x = x} p s k) (at-sort j cw))
 
 module WithFuel (@0 fl : Fuel) where
-  @0 level : (Γ : Context α) (l : Term α) → Maybe (LevelImage Γ l)
-  level Γ TLZero = Just (image (λ _ → zero-level))
-  level Γ (TLSuc l) = do
-    image m ← level Γ l
+  @0 level-in : (Γ : Context α) → Source Γ → (l : Term α) → Maybe (LevelImage Γ l)
+  level-in Γ env TLZero = Just (image (λ _ → zero-level))
+  level-in Γ env (TLSuc l) = do
+    image m ← level-in Γ env l
     Just (image (λ cw → successor (m cw)))
-  level Γ (TLMax l k) = do
-    image m ← level Γ l
-    image n ← level Γ k
+  level-in Γ env (TLMax l k) = do
+    image m ← level-in Γ env l
+    image n ← level-in Γ env k
     Just (image (λ cw → maximum-level (m cw) (n cw)))
-  level Γ (TVar i) with argument Γ (TVar i) levelType
+  level-in Γ env (TVar i) with argument Γ (TVar i) levelType
   ... | Just (_ , m) = Just (image m)
   ... | Nothing = do
-    found m ← lookup-at fl computed Γ i levelType (stable (λ _ → level-type))
+    found m ← lookup-in fl computed Γ env i levelType (stable (λ _ → level-type))
     Just (image m)
-  level Γ l = do
+  level-in Γ env l = do
     _ , m ← argument Γ l levelType
     Just (image m)
 
+  @0 kinds-in : (Γ : Context α) → Source Γ → (s : Sort α) → Maybe (StableKind Γ s)
+  kinds-in Γ env (STyp l) = do
+    image m ← level-in Γ env l
+    Just (stable-kind λ cw → let t , n , h = m cw in n , t , h)
+  kinds-in Γ env (SProp l) = do
+    image m ← level-in Γ env l
+    Just (stable-kind λ cw → let t , n , h = m cw in n , t , h)
+  kinds-in Γ env (SSSet l) = do
+    image m ← level-in Γ env l
+    Just (stable-kind λ cw → let t , n , h = m cw in n , t , h)
+  kinds-in Γ env (SInf _) = Just (stable-kind (λ _ → 0 , tt))
+  kinds-in Γ env (SPropInf _) = Just (stable-kind (λ _ → 0 , tt))
+  kinds-in Γ env (SSSetInf _) = Just (stable-kind (λ _ → 0 , tt))
+
+  @0 level : (Γ : Context α) (l : Term α) → Maybe (LevelImage Γ l)
+  level Γ = level-in Γ discover
+
   @0 kinds : (Γ : Context α) (s : Sort α) → Maybe (StableKind Γ s)
-  kinds Γ (STyp l) = do
-    image m ← level Γ l
-    Just (stable-kind λ cw → let t , n , h = m cw in n , t , h)
-  kinds Γ (SProp l) = do
-    image m ← level Γ l
-    Just (stable-kind λ cw → let t , n , h = m cw in n , t , h)
-  kinds Γ (SSSet l) = do
-    image m ← level Γ l
-    Just (stable-kind λ cw → let t , n , h = m cw in n , t , h)
-  kinds Γ (SInf _) = Just (stable-kind (λ _ → 0 , tt))
-  kinds Γ (SPropInf _) = Just (stable-kind (λ _ → 0 , tt))
-  kinds Γ (SSSetInf _) = Just (stable-kind (λ _ → 0 , tt))
+  kinds Γ = kinds-in Γ discover
+
+  @0 as-type : Provider → (Γ : Context α) → Source Γ → (s : Sort α) (i : NameIn α) →
+    Maybe (StableType Γ (El s (TVar i)))
+  as-type prove Γ env s i = do
+    h ← kinds-in Γ env s
+    found m ← lookup-in fl prove Γ env i (sortType s) (sort-code h)
+    Just (stable (mobile-formation {s = s} {u = TVar i} tt m))
 
   -- Keep structural descent independent of the method used to certify
   -- computations at the leaves. Both children use the target telescope.
   module Search (@0 leaf : Provider) where
-    @0 recognize : (Γ : Context α) (a : Type α) → Maybe (StableType Γ a)
-    recognize Γ (El s TLevel) = do
+    @0 fallback : (Γ : Context α) → Source Γ → (s : Sort α) (i : NameIn α) →
+      Maybe (StableType Γ (El s (TVar i)))
+    fallback Γ discover s i = leaf Γ (El s (TVar i))
+    fallback Γ env@(supplied _) s i = as-type computed Γ env s i
+
+    @0 walk : (Γ : Context α) → Source Γ → (a : Type α) → Maybe (StableType Γ a)
+    walk Γ env (El s TLevel) = do
       Erased refl ← same-sort s levelSort
       Just (stable (λ _ → level-type))
-    recognize Γ (El s (TPrimTy pt)) = do
+    walk Γ env (El s (TPrimTy pt)) = do
       Erased refl ← same-sort s levelSort
       Just (stable (λ _ → primitive-type pt))
-    recognize Γ (El s (TSort k)) = do
+    walk Γ env (El s (TSort k)) = do
       Erased refl ← same-sort s (sucSort k)
-      h ← kinds Γ k
+      h ← kinds-in Γ env k
       Just (sort-code h)
-    recognize Γ (El s (TVar i)) with same-type (lookupVar Γ i) (sortType s)
-    ... | Nothing = leaf Γ (El s (TVar i))
+    walk Γ env (El s (TVar i)) with same-type (lookupVar Γ i) (sortType s)
+    ... | Nothing = fallback Γ env s i
     ... | Just (Erased e) = do
-      h ← kinds Γ s
+      h ← kinds-in Γ env s
       Just (reference {i = i} e h)
-    recognize Γ (El s (TPi q x a b)) = do
+    walk Γ env (El s (TPi q x a b)) = do
       Erased refl ← same-sort s (piSort (typeSort a) (typeSort b))
-      h ← recognize Γ a
-      g ← recognize (Γ , x ∶ a) b
-      j ← kinds Γ (piSort (typeSort a) (typeSort b))
+      h ← walk Γ env a
+      g ← walk (Γ , x ∶ a) (under env h) b
+      j ← kinds-in Γ env (piSort (typeSort a) (typeSort b))
       Just (arrow {x = x} {q} h g j)
-    recognize Γ a = leaf Γ a
+    walk Γ env a = leaf Γ a
+
+    @0 recognize : Provider
+    recognize Γ = walk Γ discover
 
   @0 recover : Provider → Provider
-  recover prove Γ (El s (TVar i)) = do
-    h ← kinds Γ s
-    found m ← lookup-at fl prove Γ i (sortType s) (sort-code h)
-    Just (stable (mobile-formation {s = s} {u = TVar i} tt m))
+  recover prove Γ (El s (TVar i)) = as-type prove Γ discover s i
   recover _ Γ a = computed Γ a
 
-open WithFuel default-fuel public using (level; kinds; module Search)
+open WithFuel default-fuel public using (level; kinds; kinds-in; module Search)
 
 @0 recognize : Provider
 recognize = WithFuel.Search.recognize None (λ _ _ → Nothing)
@@ -169,3 +197,7 @@ search (suc n) fl = WithFuel.Search.recognize fl (WithFuel.recover fl (search n 
 
 @0 extended : Provider
 extended = search 1 default-fuel
+
+@0 with-source : (Γ : Context α) → Source Γ → (a : Type α) → Maybe (StableType Γ a)
+with-source Γ discover = extended Γ
+with-source Γ env@(supplied _) = Search.walk computed Γ env

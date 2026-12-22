@@ -6,6 +6,8 @@ open import Agda.Core.Rules.Typing
 open import Agda.Core.Rules.Intrinsic
 open import Agda.Core.Rules.Conversion using (CTypeRefl; ConvType)
 import Agda.Core.Metatheory.MobileFormation as M
+import Agda.Core.Metatheory.MobileContext as E
+open E using (Source; supplied; discover; initial; under; local)
 import Agda.Core.Metatheory.ConversionFormation as C
 import Agda.Core.Metatheory.MobileInstantiation as R
 import Agda.Core.Metatheory.TypeReadback as T
@@ -33,78 +35,90 @@ private
     let f = sort-formed {s = s} k
     in fst (snd f) , formation {a = sortType s} f
 
-  @0 converted : ∀ {Γ : Context α} {a b u} → Γ ⊢ a ≅ᵀ b →
+  @0 converted : ∀ {Γ : Context α} {a b u} → Source Γ → Γ ⊢ a ≅ᵀ b →
     Witness Γ u a → Maybe (Witness Γ u b)
-  converted {Γ = Γ} {b = b} cv (witness m) with C.plan cv
+  converted {Γ = Γ} {b = b} env cv (witness m) with C.plan cv
   ... | Just r = Just (witness (C.move cv r m))
   ... | Nothing = do
-    h ← M.extended Γ b
+    h ← M.with-source Γ env b
     Just (witness (W.General.cast cv h m))
+
+private
+  @0 declaration : ∀ {Γ : Context α} → Source Γ → (i : NameIn α) →
+    Maybe (W.StableType Γ (lookupVar Γ i))
+  declaration {Γ = Γ} discover i = M.extended Γ (lookupVar Γ i)
+  declaration (supplied e) i = Just (e i)
 
 -- Reconstruct a typing after weakening from the rule and its premises.
 -- A successful reconstruction need not preserve the raw proof tree.
-@0 infer : Γ ⊢ u ∶ a → Maybe (Witness Γ u a)
-infer {Γ = Γ} {a = a} (TyTVar {x = i}) = do
-  h ← M.extended Γ a
+@0 replay : Source Γ → Γ ⊢ u ∶ a → Maybe (Witness Γ u a)
+replay {Γ = Γ} {a = a} env (TyTVar {x = i}) = do
+  h ← declaration env i
   Just (witness (W.General.variable′ i h))
-infer {Γ = Γ} {a = a} (TyDef {f = f}) = do
-  h ← M.extended Γ a
+replay {Γ = Γ} {a = a} env (TyDef {f = f}) = do
+  h ← M.with-source Γ env a
   Just (witness (W.General.global f h))
-infer {Γ = Γ} (TyLam {x = x} {a = b} {b = c} {q = q} t) = do
-  h ← M.extended Γ b
-  k ← M.kinds Γ (piSort (typeSort b) (typeSort c))
-  witness m ← infer t
+replay {Γ = Γ} env (TyLam {x = x} {a = b} {b = c} {q = q} t) = do
+  h ← M.with-source Γ env b
+  k ← M.kinds-in Γ env (piSort (typeSort b) (typeSort c))
+  witness m ← replay (under env h) t
   Just (witness (W.General.lambda {x = x} {q} h k m))
-infer (TyApp {x = x} {c = c} f t) = do
-  witness m ← infer f
-  witness n ← infer t
+replay env (TyApp {x = x} {c = c} f t) = do
+  witness m ← replay env f
+  witness n ← replay env t
   h ← R.result {x = x} n c
   Just (witness (W.General.apply {x = x} {b = c} h m n))
-infer (TyLet {x = x} {b = c} t b) = do
-  witness m ← infer t
-  witness n ← infer b
+replay env (TyLet {x = x} {b = c} t b) = do
+  witness m ← replay env t
+  witness n ← replay (local env m) b
   h ← R.result {x = x} m c
   Just (witness (W.General.let-in′ {x = x} {b = c} h m n))
-infer (TyAnn _ _ t) = do
-  witness m ← infer t
+replay env (TyAnn _ _ t) = do
+  witness m ← replay env t
   Just (witness (W.General.annotation m))
-infer (TyConv t CTypeRefl) = infer t
-infer (TyConv t cv) = do
-  w ← infer t
-  converted cv w
+replay env (TyConv t CTypeRefl) = replay env t
+replay env (TyConv t cv) = do
+  w ← replay env t
+  converted env cv w
 -- Recover the two formation proofs from the actual type premises.
 -- The stored levels still have to agree at universe boundaries.
-infer {Γ = Γ} {u = TPi q x (El s u) (El k v)} (TyPi _ _ t b) = do
+replay {Γ = Γ} {u = TPi q x (El s u) (El k v)} env (TyPi _ _ t b) = do
   ok ← T.align (boundary (El s u))
   yes ← T.align (boundary (El k v))
-  witness m ← infer t
-  witness n ← infer b
-  j ← M.kinds Γ (piSort s k)
+  witness m ← replay env t
   let d = W.stable (T.mobile-formation {s = s} {u = u} ok m)
-      c = W.stable (T.mobile-formation {s = k} {u = v} yes n)
+  witness n ← replay (under env d) b
+  j ← M.kinds-in Γ env (piSort s k)
+  let c = W.stable (T.mobile-formation {s = k} {u = v} yes n)
   Just (witness (W.General.type-code {a = El (piSort s k) (TPi q x (El s u) (El k v))}
     (M.arrow {x = x} {q} d c j)))
-infer TyLevel = Just (witness (W.type-code lev))
-infer (TyPrimTy pt) = Just (witness (W.type-code (prim {pt = pt})))
-infer (TyLit l) = Just (witness (λ _ → TyLit l , attach (TyLit l) (formed prim) 0 tt))
-infer TyLZero = Just (witness (λ _ → I.zero-level))
-infer (TyLSuc t) = do
-  witness m ← infer t
+replay env TyLevel = Just (witness (W.type-code lev))
+replay env (TyPrimTy pt) = Just (witness (W.type-code (prim {pt = pt})))
+replay env (TyLit l) = Just (witness (λ _ → TyLit l , attach (TyLit l) (formed prim) 0 tt))
+replay env TyLZero = Just (witness (λ _ → I.zero-level))
+replay env (TyLSuc t) = do
+  witness m ← replay env t
   Just (witness (λ cw → I.successor (m cw)))
-infer (TyLMax t u) = do
-  witness m ← infer t
-  witness n ← infer u
+replay env (TyLMax t u) = do
+  witness m ← replay env t
+  witness n ← replay env u
   Just (witness (λ cw → I.maximum-level (m cw) (n cw)))
-infer (TyType t) = do
-  witness m ← infer t
+replay env (TyType t) = do
+  witness m ← replay env t
   Just (witness λ cw → let d , n , p = m cw in written {s = STyp _} (n , d , p))
-infer (TyProp t) = do
-  witness m ← infer t
+replay env (TyProp t) = do
+  witness m ← replay env t
   Just (witness λ cw → let d , n , p = m cw in written {s = SProp _} (n , d , p))
-infer (TySSet t) = do
-  witness m ← infer t
+replay env (TySSet t) = do
+  witness m ← replay env t
   Just (witness λ cw → let d , n , p = m cw in written {s = SSSet _} (n , d , p))
-infer (TyInf {n}) = Just (witness (λ _ → written {s = SInf n} (0 , tt)))
-infer (TyPropInf {n}) = Just (witness (λ _ → written {s = SPropInf n} (0 , tt)))
-infer (TySSetInf {n}) = Just (witness (λ _ → written {s = SSSetInf n} (0 , tt)))
-infer _ = Nothing
+replay env (TyInf {n}) = Just (witness (λ _ → written {s = SInf n} (0 , tt)))
+replay env (TyPropInf {n}) = Just (witness (λ _ → written {s = SPropInf n} (0 , tt)))
+replay env (TySSetInf {n}) = Just (witness (λ _ → written {s = SSSetInf n} (0 , tt)))
+replay env _ = Nothing
+
+@0 infer-in : E.Entries Γ → Γ ⊢ u ∶ a → Maybe (Witness Γ u a)
+infer-in e = replay (supplied e)
+
+@0 infer : Γ ⊢ u ∶ a → Maybe (Witness Γ u a)
+infer {Γ = Γ} = replay (initial Γ)
