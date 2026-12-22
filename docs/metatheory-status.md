@@ -689,7 +689,9 @@ The generic `lift-head` theorem transfers sufficient fuel for comparison at an e
 
 For a checked signature, `TypedGlobalLevels.Check.Recovery.from-source` accepts a neutral application comparison at Level, both source typings, an equation-preserving substitution, typings for substitution images at matching simple shapes and a target context of level variables. It interprets the images once and uses the resulting environment for both endpoints. No typing derivation of either substituted application is required. Shape agreement alone does not establish dependent substitution for arbitrary types.
 
-When a Core `CtxSubst` proof is available, `Check.recover-typed` derives both the equation law and the interpretation of every context slot from that proof. It checks each substituted type against the simple shape of the original slot, including unused slots. An unsupported image or shape change can therefore give an inconclusive result even if the endpoints alone would be recognized.
+When a Core `CtxSubst` proof is available, `Check.recover-typed` and `Check.recover-computed` extract the equation law and ask for evidence only at free computational occurrences in the two recognized programs. The shared interpreter tracks local variables under lambdas and lets. Each requested image still needs a compatible simple shape and a successful interpretation. The traversal checks both application children and both parts of a let, including unused initializers. It does not predict which arguments evaluation will force.
+
+The global audit uses a substitution sending f to the identity and z to an opaque constant. Building a full environment fails. Recovery succeeds for f(let y = 0 in y) compared with f(0). Changing the body to z makes the result inconclusive, even beneath the binder.
 
 For example, substitute f = λ x → max(x, max(two, i)) into the comparison of f(max(0, 0)) with f(0). The global audit derives eventual success of the original recovery search from both source and destination typings in separate tests. A function image containing an opaque global gives an inconclusive result. The open audit separately refutes conversion between the identity function applied to distinct free variables. These are erased proofs for supported computations. The general recovery problem remains open.
 
@@ -1533,13 +1535,13 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `PredicativityAudit.agda` | 88 | Local certification versus whole-signature termination |
 | `CallAccessibility.agda` | 191 | Well-foundedness of the non-strict calls used by level constants |
 | `LevelCalls.agda` | 130 | Recover call edges under application spines and local bindings |
-| `TypedGlobalLevels.agda` | 272 | Resolve level definitions from checked body typings and graph accessibility. |
-| `TypedGlobalLevelsAudit.agda` | 163 | Audit multi-hop conversion, inequality and direct and indirect opaque dependencies. |
+| `TypedGlobalLevels.agda` | 300 | Resolve level definitions from checked body typings and graph accessibility. |
+| `TypedGlobalLevelsAudit.agda` | 204 | Audit multi-hop conversion, inequality and direct and indirect opaque dependencies. |
 | `ComputedLevelType.agda` | 139 | Transfer level comparison through type reduction. |
 | `ComputedLevelTypeAudit.agda` | 119 | Verify computed dependent codomains and inconclusive cases. |
 | `OpenLevelRecovery.agda` | 65 | Recover applications from typed open computations and refute unequal results. |
 | `LevelTree.agda` | 189 | Reflect declarative comparisons and rebuild symbolic checker paths. |
-| `TypedOpenLevels.agda` | 149 | Interpret supported Core typings with free level variables. |
+| `TypedOpenLevels.agda` | 202 | Interpret supported Core typings with free level variables. |
 | `TypedOpenLevelsAudit.agda` | 82 | Check higher-order calls and independent free variables. |
 | `TypedLevelEvaluation.agda` | 214 | Extract numeric evaluation and conversion bounds from supported Core typings. |
 | `TypedLevelEvaluationAudit.agda` | 86 | Check higher-order computation, unequal heights, local bindings and the global boundary. |
