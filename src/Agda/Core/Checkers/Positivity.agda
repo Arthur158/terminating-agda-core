@@ -203,14 +203,18 @@ checkNoOccFast _  _ _   (TLet _ _ _) = Nothing
 {-# COMPILE AGDA2HS checkNoOccFast      #-}
 {-# COMPILE AGDA2HS checkNoOccTermSFast #-}
 
+checkNoOccCheckFast : {{fl : Fuel}} → (pr : PosRanks) → (r : Nat) → (Γ : Context α) → (u : Term α)
+                    → Maybe (NoOcc pr r Γ u) → TCM (NoOcc pr r Γ u)
+checkNoOccCheckFast _ _ _ _ (Just p) = return p
+checkNoOccCheckFast pr r ctx u Nothing = do
+  u' ⟨ ru ⟩ ← reduceTo ctx u
+  NoOccRed ru <$> checkNoOccWhnf pr r ctx u'
+{-# COMPILE AGDA2HS checkNoOccCheckFast #-}
+
 checkNoOcc {{None}} _ _ _ _ =
   tcError "not enough fuel to check non-occurrence in positivity check"
 checkNoOcc {{More {{fl}}}} pr r ctx u =
-  case checkNoOccFast pr r ctx u of λ where
-    (Just p) → return p
-    Nothing  → do
-      u' ⟨ ru ⟩ ← reduceTo ctx u
-      NoOccRed ru <$> checkNoOccWhnf pr r ctx u'
+  checkNoOccCheckFast {{fl = fl}} pr r ctx u (checkNoOccFast pr r ctx u)
 {-# COMPILE AGDA2HS checkNoOcc #-}
 
 checkSPBranch : {{fl : Fuel}} → (pr : PosRanks) → (r : Nat) → (Γ : Context α)
