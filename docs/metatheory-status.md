@@ -687,6 +687,16 @@ On success, `At.classify` returns the conversion decision and a threshold above 
 
 [GlobalLevelFunctionAudit](../src/Agda/Core/Metatheory/GlobalLevelFunctionAudit.agda) checks a higher-order iterator and successor in one raw signature. It proves that twice inc i converts to suc (suc i), refutes conversion to suc i and derives eventual discovery. It also checks recovery after replacing a neutral function by twice inc and verifies that an axiom yields no decision. A further test defines four using two calls to double, which applies twice to inc. It checks both declaration directions, shared dependencies, recovery from source typings, a transitive axiom and a simulated back edge.
 
+### Inferring local comparison budgets
+
+[LevelLookupBudget](../src/Agda/Core/Metatheory/LevelLookupBudget.agda) lifts an eventual success proof for each requested variable to the whole interpreted program. The required evidence follows the existing `Needs` predicate. Variables bound by a lambda or let are discharged locally. Applications, maxima and lets combine their children’s thresholds by maximum. Unused context entries contribute no obligation.
+
+[MixedLevelBudget](../src/Agda/Core/Metatheory/MixedLevelBudget.agda) instantiates this result with a declaration exposing Level and a finite tree with declared leaves per used variable. `At.spine-ok` gives a threshold for mixed evaluation. `At.compare-levels-ok` gives one for the two-sided decision at literal Level. At every larger budget that comparison returns either eventual production checker success or a refutation. The threshold is sufficient and need not be minimal. This theorem concerns `compare-levels`, which does not request the separate direct-search certificate of `Mixed.classify`.
+
+`At.certify` tries to construct the evidence and returns the answer together with the threshold theorem. It interprets the supplied trees directly to compute the answer. The automatic route handles literal Level slots, including chains of aliases built from variables, zero, successor and maximum. The context length bounds the number of references on each path. Constructor depth is handled structurally. Axioms, used free functions and unsupported alias bodies can return no evidence. For richer declarations or computations the explicit `Demand` route remains available.
+
+[MixedLevelAudit](../src/Agda/Core/Metatheory/MixedLevelAudit.agda) derives budgets for a global call and an alias captured under a lambda. The automatic route proves inc i converts to z = suc i, rejects conversion of z to i and checks w = max z i against z. The unrelated g needs no evidence. Using g as a function makes the obligation impossible.
+
 ### Acyclic functions in mixed contexts
 
 `GlobalLevelFunctions.Check.Mixed` shares the global resolver and application interpreter with `At`. Free occurrences request their values from the target context on demand. A local alias may reduce to a symbolic expression, and unrelated declarations need no proof. A used free function is still unsupported. The budget limits local variable evaluation and declaration inspection. The shape-indexed interpretation supplies the enclosing computation.
@@ -1570,14 +1580,16 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `ComputedLevelType.agda` | 139 | Transfer level comparison through type reduction. |
 | `ComputedLevelTypeAudit.agda` | 119 | Verify computed dependent codomains and inconclusive cases. |
 | `OpenLevelRecovery.agda` | 65 | Recover applications from typed open computations and refute unequal results. |
-| `GlobalLevelFunctions.agda` | 195 | Interpret checked function spines and derive symbolic search thresholds. |
+| `GlobalLevelFunctions.agda` | 202 | Interpret checked function spines and derive symbolic search thresholds. |
 | `MixedFunctionAudit.agda` | 153 | Check acyclic calls and substitution images capturing a local alias. |
 | `GlobalLevelFunctionAudit.agda` | 187 | Check higher-order iteration, partial application, recovery and an opaque function. |
 | `LevelTreeSearch.agda` | 149 | Search symbolic trees with separate reduction and depth thresholds. |
 | `LevelSearchRecovery.agda` | 95 | Derive comparison and application recovery decisions from bounded search. |
-| `MixedLevelAudit.agda` | 136 | Check aliases, unrelated declarations and a global function applied to a level. |
+| `LevelLookupBudget.agda` | 81 | Combine eventual lookup bounds through applications, lets and lambdas. |
+| `MixedLevelBudget.agda` | 199 | Derive mixed comparison thresholds from evidence for used variables. |
+| `MixedLevelAudit.agda` | 193 | Check aliases, unrelated declarations and a global function applied to a level. |
 | `LevelTree.agda` | 189 | Reflect declarative comparisons and rebuild symbolic checker paths. |
-| `TypedOpenLevels.agda` | 221 | Interpret supported Core typings with free level variables. |
+| `TypedOpenLevels.agda` | 226 | Interpret supported Core typings with free level variables. |
 | `TypedOpenLevelsAudit.agda` | 82 | Check higher-order calls and independent free variables. |
 | `TypedLevelEvaluation.agda` | 225 | Extract numeric evaluation and conversion bounds from supported Core typings. |
 | `TypedLevelEvaluationAudit.agda` | 86 | Check higher-order computation, unequal heights, local bindings and the global boundary. |
