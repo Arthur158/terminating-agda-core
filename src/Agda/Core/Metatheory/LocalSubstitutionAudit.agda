@@ -29,8 +29,8 @@ open import Agda.Core.Metatheory.AuditSupport using (ok; fuel; extract)
 open import Agda.Core.Checkers.Unifier using (checkIsCtxVar)
 import Agda.Core.Metatheory.LocalSearch as LS
 import Agda.Core.Metatheory.EquationConversion as EC
-open import Agda.Core.Checkers.Converter using (synEqType)
-open import Agda.Core.TCM.TCM using (runTCM; MkTCEnv)
+open import Agda.Core.Checkers.Converter using (synEqType; convertType)
+open import Agda.Core.TCM.TCM using (runTCM; MkTCEnv; TCEnv)
 open import Agda.Core.Metatheory.CoreTypingMetatheory using (ctxWk-extend)
 import Agda.Core.Metatheory.PersistentTyping as P
 module Agda.Core.Metatheory.LocalSubstitutionAudit where
@@ -364,3 +364,35 @@ opaque
   @0 unification-excluded : ok (runTCM (Search.from-typing indexed)
     (MkTCEnv (sing sig) (fuel 24))) → ⊥
   unification-excluded ()
+
+opaque
+  unfolding ScopeThings RScope sig dependent cv annotated A extScope subExtScope subToSubst
+
+  -- The shared variable now denotes a computation, not a final answer.
+  @0 code : Term mempty
+  code = TAnn TLevel (sortType levelSort)
+
+  @0 computing : (mempty ▸ "A" ▸ "v") ⇒ mempty
+  computing = (SNil ▹ "A" ↦ code) ▹ "v" ↦ TLZero
+
+  @0 small : CtxEmpty ⊢ TLZero ∶ annotated code
+  small = extract (runTCM (LS.apply-images CtxEmpty computing
+    (TyConv (TyTVar {x = ⟨ "v" ⟩ inHere}) cv))
+    (MkTCEnv (sing sig) (fuel 24))) tt
+
+  @0 tight : TCEnv
+  tight = MkTCEnv (sing sig) (fuel 2)
+
+  @0 replay-wins : Cast computing CtxEmpty cv
+  replay-wins = extract (runTCM (Solver.cast LS.solver computing CtxEmpty cv) tight) tt
+
+  @0 fresh-check-fails : ok (runTCM
+    (convertType CtxEmpty (El levelSort code) (annotated code)) tight) → ⊥
+  fresh-check-fails ()
+
+  @0 paired : dependent ⊢ annotated A ≅ᵀ El levelSort (TLet "k" A (TVar (⟨ "k" ⟩ inHere)))
+  paired = CType CSortRefl (CTRedL (⟨ sing sig ⟩ (fuel 3 ⟨ refl ⟩))
+    (CTRedR (⟨ sing sig ⟩ (fuel 5 ⟨ refl ⟩)) CTRefl))
+
+  @0 two-prefixes : Cast computing CtxEmpty paired
+  two-prefixes = extract (runTCM (LS.replay-cast computing CtxEmpty paired) tight) tt
