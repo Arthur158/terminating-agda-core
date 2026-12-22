@@ -665,6 +665,16 @@ The application rule uses the type before the function cast to reconstruct the p
 
 [NeutralReplayAudit](../src/Agda/Core/Metatheory/NeutralReplayAudit.agda) uses forward checking at fuel 32. One hidden function needs two units, with failure at zero and one. A chain with costs two and three succeeds from three onward and fails at two. These checks do not imply global minimality. The theorem still requires a supported comparison and successful certificate preparation. It does not cover arbitrary casts between different product domains.
 
+### Dependent cases under substitution
+
+[CaseTransport](../src/Agda/Core/Metatheory/CaseTransport.agda) preserves a supported motive comparison and an entire list of branch comparisons. The substitution crosses the index telescope and then the scrutinee binder for the motive. Each ordinary branch instead crosses its constructor fields. The proof commutes renaming of the right motive with substitution, then uses the branch return type equation to recover the expected type of each pair of bodies. Absurd branches carry no body comparison.
+
+For a scrutinee that stays neutral, `NeutralTransport.At.replay` combines these results with the transported scrutinee and datatype reduction. The result index is exactly the image of the original left case return type. The motive and ordinary branches need `TypesOK` and `TermsOK` evidence respectively. The same certificates work in the uniform cast proof.
+
+For a scrutinee that becomes a constructor, `ComputingApplication.fire` records a successful machine step under a frame. The connection ends at the readback of the resulting state, including any saved fields. `frames` compares the two remainders at the expected type and lifts the comparison to the original terms. Applications and record projections share this proof. This route needs successful computation and local conversion. It yields term conversion and makes no claim that the endpoints are well typed.
+
+[CaseReplayAudit](../src/Agda/Core/Metatheory/CaseReplayAudit.agda) substitutes one for a free level index, renames the scrutinee and transports the comparison at zero checker fuel. A stale target index is rejected. Two closed substitutions select a field-bearing constructor and a nullary constructor. Both pairs of closed endpoints also pass separate typing checks.
+
 ### Conversion after a function starts computing
 
 [LambdaTransport](../src/Agda/Core/Metatheory/LambdaTransport.agda) shares a single open-body proof across two calls. Suppose f and g are connected to instances of λx.b in environments σ and τ preserving local equations. If b is connected to t under the binder, then
@@ -683,7 +693,7 @@ Here ↔ is `ReductionReplay.Connected`. The two environments can differ. The pr
 
 For a particular substitution, `At.transport-spine` checks the image of each variable root for a free variable of the expected type. `At.replay` also accepts explicit neutral evidence. Arguments can use structural conversion, recursive neutral comparison or a connection and one completed run. Failure of recognition is inconclusive.
 
-`Uniform.inspect` can certify supported opaque roots once for all intrinsic environments. `Uniform.stable-cast` additionally needs supported sort conversion, stable source typing and target formation. Neither recognizer handles a neutral case frame. A variable instantiated by a lambda also falls outside the neutral proof.
+`Uniform.inspect` can certify supported opaque roots once for all intrinsic environments. `Uniform.stable-cast` additionally needs supported sort conversion, stable source typing and target formation. Both recognizers support case frames with certified motives and branches. A variable instantiated by a lambda also falls outside the neutral proof.
 
 [NeutralTransportAudit](../src/Agda/Core/Metatheory/NeutralTransportAudit.agda) checks that substituting G for F and zero for n in F(max n n) versus F(n) retains the result indexed by max zero zero. It also checks nested applications, a delayed let, rejection of a lambda image and a parametric opaque definition.
 
@@ -1388,7 +1398,7 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `DependentCompleteness.agda` | 184 | Thresholds for application, renamed lambda, dependent function types, annotations and lets. |
 | `ConstructorCompleteness.agda` | 117 | Dependent spine, family and constructor checking thresholds. |
 | `EliminationCompleteness.agda` | 192 | Projection and known-constructor indexed case thresholds. |
-| `EliminationCompletenessAudit.agda` | 152 | Checked signature, uniform public runs, evaluation and rejection control. |
+| `EliminationCompletenessAudit.agda` | 171 | Checked signature, uniform public runs, evaluation and rejection control. |
 | `IndexOutcome.agda` | 139 | Recursive constructor matching and conflict trees yield eventual unifier outcomes. |
 | `IndexSolution.agda` | 619 | Solved, clashing and stalled plans with finite swap sequences, constructor cycles and conversion deletion. |
 | `IndexCycle.agda` | 87 | Completeness of constructor cycle search and characterization of failure. |
@@ -1416,9 +1426,10 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `ClosureMirror.agda` | 245 | Synchronize visible machine steps and preserve readback. |
 | `ClosureReplay.agda` | 133 | Transfer evaluation both ways between closures and their readbacks. |
 | `LambdaTransport.agda` | 139 | Share open body simplification and compare distinct answers. |
-| `ComputingApplication.agda` | 109 | Recover term conversion when a neutral function becomes a lambda. |
-| `ComputingApplicationAudit.agda` | 94 | Check nested calls, dependent universes and search boundaries. |
-| `NeutralTransport.agda` | 163 | Transport neutral applications and projections at the exact substituted type. |
+| `ComputingApplication.agda` | 143 | Recover term conversion after application, projection or case computation. |
+| `ComputingApplicationAudit.agda` | 104 | Check nested calls, dependent universes and search boundaries. |
+| `CaseTransport.agda` | 83 | Lift equation-preserving substitutions through dependent motives and branch lists. |
+| `NeutralTransport.agda` | 178 | Transport neutral applications and projections at the exact substituted type. |
 | `NeutralTransportAudit.agda` | 94 | Check dependent results, nested arguments, resumed reductions and the lambda boundary. |
 | `StackReplay.agda` | 266 | Transport finite prefixes through open elimination stacks. |
 | `ContextualConversion.agda` | 81 | Build and observe connections under beta, zeta and local definitions. |
@@ -1647,13 +1658,13 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `ConversionHeads.agda` | 105 | Reduction of either endpoint and unconditional head preservation |
 | `NeutralImages.agda` | 122 | Completed reductions under substitutions preserving free variables and local equations |
 | `NeutralImagesAudit.agda` | 58 | Pending application, negative lambda image and dependent universe replay |
-| `CaseReplayAudit.agda` | 123 | Indexed case reversal under changed binders, field reductions and rejected scrutinees |
+| `CaseReplayAudit.agda` | 202 | Indexed case reversal, forward substitution, computed branches and rejected scrutinees |
 | `NeutralReplayAudit.agda` | 243 | Reversed dependent index, changed function and rejected non-function |
 | `TypedReplay.agda` | 340 | Derive replay compatibility from endpoint typing and recognize supported checker derivations |
 | `ReplayExposure.agda` | 72 | Trim unused reduction fuel and prove product exposure at larger budgets |
 | `ReplayInference.agda` | 246 | Decide bounded replay certificates and prove uniqueness of the inferred spine index |
 | `ReplaySuccess.agda` | 248 | Structural sufficient conditions for reverse conversion at every fuel budget |
-| `ReverseDomain.agda` | 372 | Reverse domain comparisons by replay or a checked fallback |
+| `ReverseDomain.agda` | 374 | Reverse domain comparisons by replay or a checked fallback |
 | `CastBeta.agda` | 107 | Open beta contraction through function casts |
 | `CastBetaAudit.agda` | 202 | Polymorphic identity under casts and a nested function domain |
 | `TypedCastHeads.agda` | 65 | Head transport and dependent function inversion through typed casts |

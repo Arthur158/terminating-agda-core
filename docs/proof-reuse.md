@@ -2,6 +2,12 @@
 
 The useful test for an abstraction is what a new proof author must supply. This guide lists the existing clients and the parts a new client still has to prove. All source links refer to modules under `src/Agda/Core/Metatheory`.
 
+## When substitution changes a case or projection
+
+Try `NeutralTransport.At.transport-spine` when you need the exact neutral result index. For a dependent case, `CaseTransport.inspect` certifies the ordinary branch bodies and skips absurd arms. Use `ReverseDomain.Under.telescope` to lift through the index or field telescope. The arbitrary mode needs only local equations. The rigid mode also preserves freeness.
+
+Use `ComputingApplication.recover` for term conversion if the elimination may start computing. To derive a custom result from the chosen branch or projected field, use `fire` and the resulting connection. The two sides can take different machine steps. A successful step alone says nothing about conversion of their answers.
+
 ## When substitution exposes a lambda
 
 Use `ComputingApplication.recover eq n` for a neutral comparison n when term conversion at the substituted result type suffices. For a proof independent of search, use `LambdaTransport.call` with an open connection from body to remainder. A finite prefix is enough. Instantiate `Calls` once for both functions. Use `connected` when the remainder is the parameter, `data-result` or `record-result` for suspended fields, or `lift-answers` for a custom relation on results.
