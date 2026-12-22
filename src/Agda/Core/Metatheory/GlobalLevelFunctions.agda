@@ -10,15 +10,13 @@ open import Agda.Core.Rules.Conversion
 open import Agda.Core.Rules.WellFormed using (MkWfFunDef; MkWfAxiomDef)
 open import Agda.Core.Checkers.ScopeCheck as SC
 open import Agda.Core.Checkers.Converter using (convertTermCheck)
-open import Agda.Core.Metatheory.LevelTermination using (Kind; lvl)
-open import Agda.Core.Metatheory.TypedLevelEvaluation using (shape; agree; module Recognize)
-open import Agda.Core.Metatheory.TypedOpenLevels using (Application; Levels; module In)
-open import Agda.Core.Metatheory.CoreSubjectReduction using
-  (inBindCase-there; ReducesTo-refl-LSuc; ReducesTo-refl-LMax)
-open import Agda.Core.Metatheory.ReductionReplay using (structural)
-open import Agda.Core.Metatheory.ResumedConversion using (link; annL; same)
+open import Agda.Core.Metatheory.LevelTermination using (Kind; lvl; Lookup; app)
+open import Agda.Core.Metatheory.TypedLevelEvaluation using (context; shape; agree; module Indexed)
+open import Agda.Core.Metatheory.TypedOpenLevels using (Application; Levels; identity-env; module In)
+open import Agda.Core.Metatheory.CoreSubjectReduction using (inBindCase-there; CtxSubst; ctxSubst-apply)
+open import Agda.Core.Metatheory.CoreSyntaxAlgebra using (substTerm-id)
 open import Agda.Core.Metatheory.CheckerCompleteness using (EventuallyOkGen)
-open import Agda.Core.Metatheory.ReductionSubst using (Equations)
+open import Agda.Core.Metatheory.ReductionSubst using (Equations; equations; from-context)
 import Agda.Core.Metatheory.OpenLevelRecovery as R
 import Agda.Core.Metatheory.LevelTree as T
 import Agda.Core.Metatheory.LevelTreeSearch as S
@@ -62,46 +60,47 @@ module Check {{@0 sig : Signature}} where
 
   module At (@0 Δ : Context α) (@0 wf : WfFullSignature sig) (@0 h : Levels Δ) where
     private
-      module @0 Env = GL.Check.At raw Δ
-      @0 Value : NameIn defScope → Set
-      Value f = In.Red Δ lvl (TDef f)
-      module @0 Run = In.Interpret Δ Value (λ _ p → p)
-      module @0 Parse = Recognize Value (Env.resolve wf)
+      @0 Value : NameIn defScope → Kind → Set
+      Value f K = In.Red Δ K (TDef f)
+      module @0 Run = In.Indexed Δ Value (λ _ _ p → p)
 
-    -- Unfold one definition at any simple shape. References inside it
-    -- still have to pass the graph-based constant resolver.
+      -- References are resolved before interpreting a binder. A successful
+      -- body therefore works for every future interpreted argument.
+      @0 body : (resolve : ∀ f K → Maybe (Value f K)) → ∀ f K → Maybe (Value f K)
+      body resolve f K with PC.WithRawSig.wfFullSig-defs raw wf f
+      ... | MkWfAxiomDef _ _ _ = Nothing
+      ... | MkWfFunDef _ b eq _ d = do
+        r ← Indexed.derive Value resolve d >>= Indexed.move Value resolve K
+        Just (In.expand Δ {A = K} (GL.Check.delta raw eq) (Run.fundamental {ρ = SNil} r (λ ())))
+
+    -- One slot per definition bounds the length of a simple path.
+    -- The active set is branch-local, so siblings may share a dependency.
+    -- No assumption about declaration order or call matrices is needed.
+    @0 descend : List RawDefEntry → (Nat → Bool) → ∀ f K → Maybe (Value f K)
+    descend [] active f K = Nothing
+    descend (_ ∷ rest) active f K with active (nameInNat f)
+    ... | True = Nothing
+    ... | False = body (descend rest (λ i → (i == nameInNat f) || active i)) f K
+
+    @0 reject-active : ∀ slots active f K → active (nameInNat f) ≡ True →
+      descend slots active f K ≡ Nothing
+    reject-active [] active f K _ = refl
+    reject-active (_ ∷ rest) active f K hit rewrite hit = refl
+
     @0 definition : (f : NameIn defScope) (K : Kind) → Maybe (In.Red Δ K (TDef f))
-    definition f K with PC.WithRawSig.wfFullSig-defs raw wf f
-    ... | MkWfAxiomDef _ _ _ = Nothing
-    ... | MkWfFunDef _ b eq _ d = do
-      r ← Parse.derive d >>= Parse.move K
-      Just (In.expand Δ {A = K} (GL.Check.delta raw eq) (Run.fundamental {ρ = SNil} r (λ ())))
+    definition = descend (rawDefs raw) (λ _ → False)
 
     @0 move : ∀ {t} (A B : Kind) → In.Red Δ A t → Maybe (In.Red Δ B t)
     move A B p = do
       refl ← agree A B
       Just p
 
-    -- Both sides of an application may themselves be global spines.
-    -- Check the result shape again after dependent instantiation.
+    -- The same recognizer checks the caller and every referenced body.
     @0 spine : ∀ {t a} → Δ ⊢ t ∶ a → Maybe (In.Red Δ (shape a) t)
-    spine {a = a} (TyDef {f}) = definition f (shape a)
-    spine {t} {a} (TyApp {c = c} p q) = do
-      r ← spine p
-      s ← spine q
-      move {t} (shape c) (shape a) (snd r s)
-    spine {t} {a} (TyConv {a = b} p _) = spine p >>= move {t} (shape b) (shape a)
-    spine {a = a} (TyAnn _ _ p) = do
-      r ← spine p
-      Just (In.expand Δ {A = shape a} (structural (link (annL same))) r)
-    spine (TyLSuc p) = do
-      _ , r ← spine p
-      Just (_ , T.rise ReducesTo-refl-LSuc r)
-    spine (TyLMax p q) = do
-      _ , r ← spine p
-      _ , s ← spine q
-      Just (_ , T.join ReducesTo-refl-LMax r s)
-    spine d = Env.interpret wf h d
+    spine {t} {a} d = do
+      r ← Indexed.derive Value definition d
+      Just (transport (In.Red Δ (shape a)) (substTerm-id (singScope Δ) t)
+        (Run.fundamental {ρ = idSubst (singScope Δ)} r (identity-env {Γ = Δ} h)))
 
     @0 classify : ∀ {u v} (rs : Singleton sig) → Δ ⊢ u ∶ levelType → Δ ⊢ v ∶ levelType →
       Maybe (Either (EventuallyOkGen rs (λ i → convertTermCheck {{fl = i}} Δ u v levelType))
@@ -121,6 +120,16 @@ module Check {{@0 sig : Signature}} where
       Just (fst r , t)
     applied (TyConv p _) = applied p
 
+    @0 finish : ∀ {@0 β} {σ : β ⇒ α} {Γ f g x y a}
+      (eq : Equations σ Γ Δ) (rs : Singleton sig) (n : Γ ⊢ TApp f x ~ TApp g y ∶ a) →
+      C.LevelAt Δ (substType σ a) →
+      Application Δ (substTerm σ f) (substTerm σ x) →
+      Application Δ (substTerm σ g) (substTerm σ y) →
+      R.At.Outcome eq rs n × B.Found (B.At.recover eq rs n)
+    finish eq rs n exposed left@(lf , _ , l) right@(rg , _ , r) =
+      R.At.computed eq rs n exposed left right ,
+      B.At.recover-ok eq rs n exposed lf l (declared h l) rg r (declared h r)
+
     -- Clients can supply typings of the substituted endpoints directly.
     -- No interpretation of the entire substitution is required.
     @0 recover : ∀ {@0 β} {σ : β ⇒ α} {Γ f g x y a b c}
@@ -129,7 +138,33 @@ module Check {{@0 sig : Signature}} where
       Δ ⊢ substTerm σ (TApp f x) ∶ b → Δ ⊢ substTerm σ (TApp g y) ∶ c →
       Maybe (R.At.Outcome eq rs n × B.Found (B.At.recover eq rs n))
     recover eq rs n exposed p q = do
-      lf , _ , l ← applied p
-      rg , _ , r ← applied q
-      Just (R.At.computed eq rs n exposed (lf , _ , l) (rg , _ , r) ,
-        B.At.recover-ok eq rs n exposed lf l (declared h l) rg r (declared h r))
+      l ← applied p
+      r ← applied q
+      Just (finish eq rs n exposed l r)
+
+    -- Alternatively interpret only the substitution images demanded by
+    -- the source. Derive their values from the context substitution.
+    @0 substitute : ∀ {@0 β} {σ : β ⇒ α} {Γ f x a} → CtxSubst σ Γ Δ →
+      Γ ⊢ TApp f x ∶ a → Maybe (Application Δ (substTerm σ f) (substTerm σ x))
+    substitute {σ = σ} {Γ} cs d = do
+      app p q ← Indexed.derive Value definition d >>= Indexed.move Value definition lvl
+      lf , act ← Run.attempt {ρ = σ} obtain p
+      arg ← Run.attempt {ρ = σ} obtain q
+      Just (lf , act arg)
+      where
+      @0 obtain : ∀ {i K} → Lookup (context Γ) i K →
+        Maybe (In.Red Δ K (lookupSubst σ (proj₁ i) (proj₂ i)))
+      obtain {i} {K} _ = do
+        refl ← agree (shape (substType σ (lookupVar Γ i))) K
+        spine (ctxSubst-apply cs (proj₂ i))
+
+    @0 recover-source : ∀ {@0 β} {σ : β ⇒ α} {Γ f g x y a b}
+      (cs : CtxSubst σ Γ Δ) (rs : Singleton sig) (n : Γ ⊢ TApp f x ~ TApp g y ∶ a) →
+      C.LevelAt Δ (substType σ a) →
+      Γ ⊢ TApp f x ∶ a → Γ ⊢ TApp g y ∶ b →
+      let eq = equations (from-context cs) in
+      Maybe (R.At.Outcome eq rs n × B.Found (B.At.recover eq rs n))
+    recover-source cs rs n exposed p q = do
+      l ← substitute cs p
+      r ← substitute cs q
+      Just (finish (equations (from-context cs)) rs n exposed l r)
