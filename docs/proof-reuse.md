@@ -4,6 +4,8 @@ The useful test for an abstraction is what a new proof author must supply. This 
 
 ## When the endpoints have Core typings at Level
 
+For neutral applications at Level with a Core substitution proof, start with `TypedGlobalLevels.Check.recover-typed raw cs rs n wf h d e`. It extracts the equation law from `cs` and checks all images. If you have individual image typings instead, use `TypedGlobalLevels.Check.Recovery.from-source` when you have both original typings. Build `Images` with `empty` or `keep` and extend it with `bind-image` for each supplied typing. Carry the substitution equation law separately. Use `Recovery.recover` instead when the result type becomes Level after substitution and you already have both target typings. For local computations without global references, `OpenLevelRecovery.At.local` takes the target typings and support proofs directly.
+
 For checked global level constants, use `TypedGlobalLevels.Check.classify raw rs wf h d e`. Pass the raw signature, signature singleton, full certificate, evidence that the context contains only free level variables and the two endpoint typings. The proof extracts body derivations and graph edges itself. Use `Check.At.evaluate raw Γ wf h d` for one endpoint. A result of `Nothing` is inconclusive, including when a referenced body depends on an axiom.
 
 For contexts of free level variables, use `TypedOpenLevels.decide rs h d e a b`. Supply `Levels Γ`, two typings at Level and their `Supported` witnesses. Use `In.fundamental` directly for a substitution whose images have interpretations. For a different evaluator, build `LevelTree.Tree Γ u n` for each endpoint and reuse `LevelTree.decide`. This avoids repeating the symbolic search or proving a separate comparison procedure.

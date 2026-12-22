@@ -675,6 +675,16 @@ Given two closed typings at Level, `classify` returns one of three outcomes. Out
 
 [TypedLevelEvaluationAudit](../src/Agda/Core/Metatheory/TypedLevelEvaluationAudit.agda) obtains the typing of a higher-order application from the checker. Applying successor twice to zero converts to two and cannot convert to one. The nested identity application also receives a recovery bound without supplied runs or inequalities. These results concern weak-head evaluation and numeric comparison in a closed fragment. They leave termination of arbitrary typed terms and general strong normalization open.
 
+### Recovering open level applications
+
+[OpenLevelRecovery](../src/Agda/Core/Metatheory/OpenLevelRecovery.agda) connects the symbolic interpreter to the existing application recovery search. A function interpretation now retains a run to a lambda and its action on interpreted arguments. The first component supplies a machine step. The second yields the tree of the complete application. Each tree exposes its residual head while keeping its symbolic result index. This lets the positive branch build a frame certificate and the negative branch refute conversion of the original applications.
+
+For a checked signature, `TypedGlobalLevels.Check.Recovery.from-source` accepts a neutral application comparison at Level, both source typings, an equation-preserving substitution, typings for substitution images at matching simple shapes and a target context of level variables. It interprets the images once and uses the resulting environment for both endpoints. No typing derivation of either substituted application is required. Shape agreement alone does not establish dependent substitution for arbitrary types.
+
+When a Core `CtxSubst` proof is available, `Check.recover-typed` derives both the equation law and the interpretation of every context slot from that proof. It checks each substituted type against the simple shape of the original slot, including unused slots. An unsupported image or shape change can therefore give an inconclusive result even if the endpoints alone would be recognized.
+
+For example, substitute f = λ x → max(x, max(two, i)) into the comparison of f(max(0, 0)) with f(0). The global audit derives eventual success of the original recovery search from both source and destination typings in separate tests. A function image containing an opaque global gives an inconclusive result. The open audit separately refutes conversion between the identity function applied to distinct free variables. These are erased proofs for supported computations. The general recovery problem remains open.
+
 ### Computing across checked definitions
 
 [TypedGlobalLevels](../src/Agda/Core/Metatheory/TypedGlobalLevels.agda) consumes a full signature certificate and two Core typings in a context of free level variables. The certificate supplies both the body typings and the termination graph. The proof visits computational references in the requested terms. Unrelated entries may remain opaque.
@@ -1515,11 +1525,12 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `PredicativityAudit.agda` | 88 | Local certification versus whole-signature termination |
 | `CallAccessibility.agda` | 191 | Well-foundedness of the non-strict calls used by level constants |
 | `LevelCalls.agda` | 130 | Recover call edges under application spines and local bindings |
-| `TypedGlobalLevels.agda` | 124 | Resolve level definitions from checked body typings and graph accessibility. |
-| `TypedGlobalLevelsAudit.agda` | 102 | Audit multi-hop conversion, inequality and direct and indirect opaque dependencies. |
-| `LevelTree.agda` | 175 | Reflect declarative comparisons and rebuild symbolic checker paths. |
-| `TypedOpenLevels.agda` | 127 | Interpret supported Core typings with free level variables. |
-| `TypedOpenLevelsAudit.agda` | 71 | Check higher-order calls and independent free variables. |
+| `TypedGlobalLevels.agda` | 235 | Resolve level definitions from checked body typings and graph accessibility. |
+| `TypedGlobalLevelsAudit.agda` | 163 | Audit multi-hop conversion, inequality and direct and indirect opaque dependencies. |
+| `OpenLevelRecovery.agda` | 56 | Recover applications from typed open computations and refute unequal results. |
+| `LevelTree.agda` | 189 | Reflect declarative comparisons and rebuild symbolic checker paths. |
+| `TypedOpenLevels.agda` | 149 | Interpret supported Core typings with free level variables. |
+| `TypedOpenLevelsAudit.agda` | 82 | Check higher-order calls and independent free variables. |
 | `TypedLevelEvaluation.agda` | 214 | Extract numeric evaluation and conversion bounds from supported Core typings. |
 | `TypedLevelEvaluationAudit.agda` | 86 | Check higher-order computation, unequal heights, local bindings and the global boundary. |
 | `LevelTermination.agda` | 206 | Evaluation and depth for named levels with higher-order local computation |
