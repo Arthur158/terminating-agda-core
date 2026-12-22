@@ -12,9 +12,8 @@ open import Agda.Core.Checkers.ScopeCheck as SC
 open import Agda.Core.Checkers.Converter using (convertTermCheck)
 open import Agda.Core.Metatheory.LevelTermination using (Kind; lvl; Lookup; app)
 open import Agda.Core.Metatheory.TypedLevelEvaluation using (context; shape; agree; module Indexed)
-open import Agda.Core.Metatheory.TypedOpenLevels using (Application; Levels; identity-env; module In)
+open import Agda.Core.Metatheory.TypedOpenLevels using (Application; Levels; module In)
 open import Agda.Core.Metatheory.CoreSubjectReduction using (inBindCase-there; CtxSubst; ctxSubst-apply)
-open import Agda.Core.Metatheory.CoreSyntaxAlgebra using (substTerm-id)
 open import Agda.Core.Metatheory.CheckerCompleteness using (EventuallyOkGen)
 open import Agda.Core.Metatheory.ReductionSubst using (Equations; equations; from-context)
 import Agda.Core.Metatheory.OpenLevelRecovery as R
@@ -58,7 +57,14 @@ module Check {{@0 sig : Signature}} where
   declared h (T.rise _ p) = declared h p
   declared h (T.join _ p q) = declared h p , declared h q
 
-  module At (@0 Δ : Context α) (@0 wf : WfFullSignature sig) (@0 h : Levels Δ) where
+  -- Check leaf declarations on an already interpreted tree. This never
+  -- spends fuel evaluating the enclosing applications or constructors.
+  @0 leaves : GL.Check.At.Target raw Γ → T.Tree Γ u n → Maybe (S.Declared Γ n)
+  leaves (Left h) t = Just (declared h t)
+  leaves (Right i) t = S.leaves i t
+
+  module WithTarget (@0 Δ : Context α) (@0 wf : WfFullSignature sig)
+    (@0 target : GL.Check.At.Target raw Δ) where
     private
       @0 Value : NameIn defScope → Kind → Set
       Value f K = In.Red Δ K (TDef f)
@@ -99,8 +105,7 @@ module Check {{@0 sig : Signature}} where
     @0 spine : ∀ {t a} → Δ ⊢ t ∶ a → Maybe (In.Red Δ (shape a) t)
     spine {t} {a} d = do
       r ← Indexed.derive Value definition d
-      Just (transport (In.Red Δ (shape a)) (substTerm-id (singScope Δ) t)
-        (Run.fundamental {ρ = idSubst (singScope Δ)} r (identity-env {Γ = Δ} h)))
+      GL.Check.At.Execute.run raw Δ Value (λ _ _ p → p) target r
 
     @0 classify : ∀ {u v} (rs : Singleton sig) → Δ ⊢ u ∶ levelType → Δ ⊢ v ∶ levelType →
       Maybe (Either (EventuallyOkGen rs (λ i → convertTermCheck {{fl = i}} Δ u v levelType))
@@ -108,7 +113,9 @@ module Check {{@0 sig : Signature}} where
     classify rs p q = do
       _ , l ← spine p
       _ , r ← spine q
-      Just (T.decide rs l r , B.classify-ok rs C.exact l (declared h l) r (declared h r))
+      a ← leaves target l
+      b ← leaves target r
+      Just (T.decide rs l r , B.classify-ok rs C.exact l a r b)
 
     -- Retain the lambda at the last application, even when the head
     -- itself was obtained by partial application.
@@ -120,15 +127,17 @@ module Check {{@0 sig : Signature}} where
       Just (fst r , t)
     applied (TyConv p _) = applied p
 
-    @0 finish : ∀ {@0 β} {σ : β ⇒ α} {Γ f g x y a}
+    @0 try-finish : ∀ {@0 β} {σ : β ⇒ α} {Γ f g x y a}
       (eq : Equations σ Γ Δ) (rs : Singleton sig) (n : Γ ⊢ TApp f x ~ TApp g y ∶ a) →
       C.LevelAt Δ (substType σ a) →
       Application Δ (substTerm σ f) (substTerm σ x) →
       Application Δ (substTerm σ g) (substTerm σ y) →
-      R.At.Outcome eq rs n × B.Found (B.At.recover eq rs n)
-    finish eq rs n exposed left@(lf , _ , l) right@(rg , _ , r) =
-      R.At.computed eq rs n exposed left right ,
-      B.At.recover-ok eq rs n exposed lf l (declared h l) rg r (declared h r)
+      Maybe (R.At.Outcome eq rs n × B.Found (B.At.recover eq rs n))
+    try-finish eq rs n exposed left@(lf , _ , l) right@(rg , _ , r) = do
+      a ← leaves target l
+      b ← leaves target r
+      Just (R.At.computed eq rs n exposed left right ,
+        B.At.recover-ok eq rs n exposed lf l a rg r b)
 
     -- Clients can supply typings of the substituted endpoints directly.
     -- No interpretation of the entire substitution is required.
@@ -140,7 +149,7 @@ module Check {{@0 sig : Signature}} where
     recover eq rs n exposed p q = do
       l ← applied p
       r ← applied q
-      Just (finish eq rs n exposed l r)
+      try-finish eq rs n exposed l r
 
     -- Alternatively interpret only the substitution images demanded by
     -- the source. Derive their values from the context substitution.
@@ -167,4 +176,20 @@ module Check {{@0 sig : Signature}} where
     recover-source cs rs n exposed p q = do
       l ← substitute cs p
       r ← substitute cs q
-      Just (finish (equations (from-context cs)) rs n exposed l r)
+      try-finish (equations (from-context cs)) rs n exposed l r
+
+  module At (@0 Δ : Context α) (@0 wf : WfFullSignature sig) (@0 h : Levels Δ) where
+    open module @0 Result = WithTarget Δ wf (Left h) public
+
+    @0 finish : ∀ {@0 β} {σ : β ⇒ α} {Γ f g x y a}
+      (eq : Equations σ Γ Δ) (rs : Singleton sig) (n : Γ ⊢ TApp f x ~ TApp g y ∶ a) →
+      C.LevelAt Δ (substType σ a) →
+      Application Δ (substTerm σ f) (substTerm σ x) →
+      Application Δ (substTerm σ g) (substTerm σ y) →
+      R.At.Outcome eq rs n × B.Found (B.At.recover eq rs n)
+    finish eq rs n exposed left@(lf , _ , l) right@(rg , _ , r) =
+      R.At.computed eq rs n exposed left right ,
+      B.At.recover-ok eq rs n exposed lf l (declared h l) rg r (declared h r)
+
+  module Mixed (@0 Δ : Context α) (@0 wf : WfFullSignature sig) (@0 fuel : Fuel) where
+    open module @0 Result = WithTarget Δ wf (Right fuel) public
