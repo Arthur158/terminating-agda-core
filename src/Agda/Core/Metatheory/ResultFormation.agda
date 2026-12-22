@@ -10,7 +10,9 @@ open import Agda.Core.Metatheory.IntrinsicSubstitution using
 open import Agda.Core.Metatheory.IntrinsicUniverses using (Kind; level-type; sort-formed)
 open import Agda.Core.Checkers.Converter using (synEqSort; synEqType)
 import Agda.Core.Metatheory.TypeReadback as T
-open import Agda.Core.Metatheory.CoreSyntaxAlgebra using (substTerm-id; substType-id)
+open import Agda.Core.Metatheory.CoreSyntaxAlgebra using (substTerm-id; substType-id; weakenTerm-id; weakenType-id)
+open import Agda.Core.Metatheory.CoreTypingMetatheory using (ctxWk-refl)
+import Agda.Core.Metatheory.FamilyUses as U
 open import Agda.Core.Metatheory.CoreSubjectReduction using (substTerm-weaken-drop; subst-sortType)
 import Agda.Core.Metatheory.LevelFamilies as L
 import Agda.Core.Metatheory.PolyFamilies as P
@@ -47,6 +49,14 @@ via-image {x = x} {Γ = Γ} {a} {v} {Ξ} site p im _ =
   in case site of λ where
     argument → P.formed {σ = σ ▹ x ↦ v} env p
     binding → P.formed {σ = σ ▹ x ↦ v} env p
+
+@0 supply : U.Provider
+supply Δ v a = do
+  _ , m ← R.argument Δ v a
+  Just (transport (λ b → Δ ⊢ⁱ v ∶ b) (weakenType-id a)
+    (transport (λ t → Δ ⊢ⁱ t ∶ weakenType subRefl a) (weakenTerm-id v) (m (ctxWk-refl Δ))))
+
+module Selected = U.Search supply
 
 private
   -- For a level expression with no further binders we can avoid the
@@ -112,9 +122,11 @@ private
 
   @0 use : ∀ {Ξ n} {c : Type (α ▸ x)} → Site Γ x a v Ξ → P.Poly Ξ c n → Maybe (Result Γ a v c)
   use site P.lev = Just (λ _ → level-type)
-  use {Γ = Γ} {a = a} {v} site p with image Γ v a
-  ... | Nothing = Nothing
+  use {x = x} {Γ = Γ} {a = a} {v} site p with image Γ v a
   ... | Just im = Just (via-image site p im)
+  ... | Nothing = do
+    w ← Selected.close (idSubst (singScope Γ) ▹ x ↦ v) Γ p
+    Just (λ _ → w)
 
   @0 poly : ∀ {Ξ} → Site Γ x a v Ξ → (c : Type (α ▸ x)) → Maybe (Result Γ a v c)
   poly {Ξ = Ξ} site c = do

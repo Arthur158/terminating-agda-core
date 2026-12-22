@@ -9,11 +9,9 @@ open import Agda.Core.TCM.Instances
 open import Agda.Core.Checkers.TypeCheck using (checkTermS; checkType; inferType)
 import Agda.Core.Metatheory.IntrinsicChecker as I
 open import Agda.Core.Rules.Intrinsic
-open import Agda.Core.Metatheory.IntrinsicSubstitution using (Formed; formed; zero-level)
-open import Agda.Core.Metatheory.IntrinsicFormation using (formation)
+open import Agda.Core.Metatheory.IntrinsicSubstitution using (Formed)
 open import Agda.Core.Metatheory.IntrinsicUniverses
 open import Agda.Core.Metatheory.CheckerCoverage using (primitive-type)
-open import Agda.Core.Metatheory.IntroductionCoverage using (pi-formation)
 open import Agda.Core.Metatheory.RecursiveValidity
 
 import Agda.Core.Metatheory.IntrinsicApplication as A
@@ -21,6 +19,8 @@ import Agda.Core.Metatheory.ResultFormation as R
 
 module Agda.Core.Metatheory.FormationObligations
   {{@0 globals : Globals}} {{@0 sig : Signature}} where
+
+open import Agda.Core.Metatheory.FamilyUses public using (sort-kind; annotation; form-pi)
 
 private variable
   @0 α : Scope Name
@@ -50,27 +50,6 @@ module Using (@0 plan : ∀ {@0 α} {Γ : Context α} {u a} (d : Γ ⊢ u ∶ a)
 
   @0 certify : (d : Γ ⊢ u ∶ a) → Every Required d → Certified d
   certify d h = build-term d (restore d h)
-
--- Any intrinsically formed type also certifies its own sort annotation.
-@0 sort-kind : Formed Γ a → Kind Γ (typeSort a)
-sort-kind {a = El s t} w = kind-of {s = s} (formed (fst (snd w) , formation {a = El s t} w))
-
-@0 annotation : (s : Sort α) → Kind Γ s → Γ ⊢ⁱ annotationLevel s ∶ levelType
-annotation (STyp _) (n , t , h) = t , n , h
-annotation (SProp _) (n , t , h) = t , n , h
-annotation (SSSet _) (n , t , h) = t , n , h
-annotation (SInf _) _ = zero-level
-annotation (SPropInf _) _ = zero-level
-annotation (SSSetInf _) _ = zero-level
-
-@0 form-pi : ∀ {@0 x} (q : Qty) {b : Type α} {c : Type (α ▸ x)} →
-  Formed Γ b → Formed (Γ , x ∶ b) c → Kind Γ (piSort (typeSort b) (typeSort c)) →
-  Formed Γ (El (piSort (typeSort b) (typeSort c)) (TPi q x b c))
-form-pi {x = x} q {b} {c} dom cod = pi-formation {x = x} q {b} {c}
-  (annotation (typeSort b) (sort-kind {a = b} dom))
-  (annotation (typeSort c) (sort-kind {a = c} cod))
-  (fst (snd dom)) (formation {a = b} dom)
-  (fst (snd cod)) (formation {a = c} cod)
 
 -- Search is only one possible source of evidence for the rule.
 record Method (d : Γ ⊢ u ∶ a) : Set₁ where
