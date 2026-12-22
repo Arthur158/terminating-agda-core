@@ -2,6 +2,10 @@
 
 The useful test for an abstraction is what a new proof author must supply. This guide lists the existing clients and the parts a new client still has to prove. All source links refer to modules under `src/Agda/Core/Metatheory`.
 
+## When the context already has formation evidence
+
+Start with `MobileContext.empty`. Use `extend` for a stable domain or `define` for a mobile let value. Pass the resulting entries to `DerivationMobility.infer-in` or use `MobileFormation.with-source Γ (supplied entries)`. Use `MobileContext.current` for the older ContextOK interface. Closed replay supplies the empty table automatically. A proof of formation only in the current context cannot by itself fill a table that promises formation under every weakening.
+
 ## When lookup returns a computed type
 
 Use `MobileFormation.lookup-at fl prove Γ i a h` with stable target evidence h and a provider for the declared type. The result packages a mobile typing of the variable. Use `search n fl` for formation. Each non-exact type variable lookup can recurse into its declaration with one fewer layer. Product nesting costs no layers. Level variables use the computed leaf provider directly. Both conversion paths use fl. The default `extended` uses one layer and 24 units of fuel per comparison. Search failure is inconclusive.

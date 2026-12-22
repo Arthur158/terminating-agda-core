@@ -273,6 +273,14 @@ The extracted workers now check data and record parameters, both parts of an exp
 
 The [audit](../src/Agda/Core/Metatheory/RecursiveValidityAudit.agda) constructs a valid let, rejects an alternative proof of the same term beneath any number of casts, inverts a twice-cast Pi type, and derives local evidence from successful public level inference. The public bridges still require `Checks` or `Covered`. General public success gives formation of the result and its sort. The function type rule now records both component levels. Deriving recursive evidence for all workers remains open.
 
+### Stable declarations across binders
+
+[MobileContext](../src/Agda/Core/Metatheory/MobileContext.agda) defines `Entries Γ` by requiring stable formation of each variable's lookup type. The extension proof composes the weakening that adds a binder with every subsequent weakening. It handles both an ordinary assumption and a let. In the let case a mobile typing of the value supplies formation of its type. Restricting to identity weakening gives `IntrinsicSubstitution.ContextOK`. The table alone makes no claim about the values of arbitrary existing lets.
+
+[DerivationMobility](../src/Agda/Core/Metatheory/DerivationMobility.agda) starts closed replay with the empty table. Lambda, product and let premises populate the table as replay descends. Open replay accepts a supplied table or uses the earlier search. Type and level lookup can reuse the declared type's formation proof. Conversion and target formation remain separate obligations.
+
+[MobileContextAudit](../src/Agda/Core/Metatheory/MobileContextAudit.agda) checks a product whose domain is `(λ i → Set₀) 0` and whose codomain uses the bound type. Replay succeeds with the domain evidence and fails without it. A same-named let preserves access to the outer type while the inner level cannot serve as a type. The audit derives identity substitution images and also recovers a successor level at a beta-computed declaration.
+
 ### Computed declarations in variable lookup
 
 [MobileFormation](../src/Agda/Core/Metatheory/MobileFormation.agda) now supports a variable whose declared type computes to a universe or to Level. Given stable formation of the requested type, `lookup-at` runs the Core converter and obtains stable formation of the declared type from a provider. Variable introduction followed by a cast yields typing under every later weakening. No raw conversion rule changes.
@@ -1804,7 +1812,9 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `ConversionFormationAudit.agda` | 138 | Test computed casts, distinct sort annotations and rejection of ill-typed erased arguments. |
 | `MobileInstantiation.agda` | 86 | Build formation stable under weakening from an open result family and mobile images. |
 | `MobileInstantiationAudit.agda` | 96 | Check computed types and levels under binders, arbitrary later weakening and a mismatched use. |
-| `MobileFormation.agda` | 171 | Recognize types and sorts that stay formed under arbitrary context weakening. |
+| `MobileContext.agda` | 80 | Keep stable lookup types through variable and let extensions and derive ContextOK. |
+| `MobileContextAudit.agda` | 124 | Exercise beta-computed declarations, shadowing, level lookup and dependent replay. |
+| `MobileFormation.agda` | 203 | Recognize types and sorts that stay formed under arbitrary context weakening. |
 | `MobileFormationAudit.agda` | 116 | Exercise polymorphic identity, computed universe levels and invalid annotations. |
 | `SimpleWeakening.agda` | 167 | Certified typing under context weakening |
 | `ComputedFamilies.agda` | 145 | Formation and repeated instantiation with mobile level images |
@@ -1862,7 +1872,7 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `PiSortAudit.agda` | 90 | All-budget rejection of malformed domain and codomain levels |
 | `ExpectedSortAudit.agda` | 40 | All-budget exclusion of a malformed expected or inferred type |
 | `MobileImages.agda` | 100 | Carry typed substitution images through weakening and binder shadowing. |
-| `DerivationMobility.agda` | 110 | Recover weakening-stable intrinsic typings by inspecting supported derivations. |
+| `DerivationMobility.agda` | 124 | Recover weakening-stable intrinsic typings by inspecting supported derivations. |
 | `MobileImagesAudit.agda` | 130 | Check computed arguments under nested binders and reject mismatched uses. |
 | `OpenFormation.agda` | 142 | Search arbitrary result types structurally using the available typing premise and target context. |
 | `OpenFormationAudit.agda` | 117 | Exercise nested universes, arbitrary level arguments, invalid lookups and zero-depth let validation. |
