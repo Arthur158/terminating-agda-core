@@ -7,6 +7,7 @@ open import Agda.Core.Rules.Conversion
 open import Agda.Core.Metatheory.CoreSubjectReduction using (composeSubst-liftBind-cons)
 open import Agda.Core.Metatheory.CoreSyntaxAlgebra using (lookup-composeSubst; lookupSubst-cons-there-c)
 import Agda.Core.Metatheory.LevelTree as T
+import Agda.Core.Metatheory.OpenLevelRecovery as Recovery
 open import Agda.Core.Metatheory.CheckerCompleteness using (EventuallyOkGen)
 open import Agda.Core.Metatheory.TypedOpenLevels
 open import Agda.Core.Metatheory.TypedLevelEvaluation using (local-kind)
@@ -69,3 +70,13 @@ opaque
   @0 distinct : ctx ⊢ program ≅ TLSuc i ∶ levelType → ⊥
   distinct = witness-of (decide (sing sig) (refl , refl , tt) checked
     (TyLSuc (TyTVar {x = ⟨ "i" ⟩ inThere inHere})) tt tt)
+
+  -- A failed residual comparison refutes the unreduced applications.
+  @0 ident : Term ((mempty ▸ "i") ▸ "j")
+  ident = TLam "x" (TVar (⟨ "x" ⟩ inHere))
+  @0 typed-id : ctx ⊢ ident ∶ fn
+  typed-id = TyLam {a = levelType} {b = levelType} TyTVar
+  @0 apart : ctx ⊢ TApp ident i ≅ TApp ident j ∶ levelType → ⊥
+  apart = witness-of (Recovery.frames
+    (application {Γ = ctx} {u = i} (refl , refl , tt) (TyApp typed-id TyTVar) tt)
+    (application {Γ = ctx} {u = j} (refl , refl , tt) (TyApp typed-id TyTVar) tt))
