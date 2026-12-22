@@ -7,7 +7,7 @@ open import Agda.Core.Metatheory.ErasedCorrectness using (inBindCase-there)
 open import Agda.Core.Rules.Typing
 open import Agda.Core.Rules.Conversion
 open import Agda.Core.Metatheory.LevelTermination using
-  (Kind; lvl; arrow; Local; nil; push; Lookup; here; there; LocalTerm; base; up;
+  (Kind; lvl; arrow; Local; nil; push; Lookup; here; there; Program; Ground; global; constant; LocalTerm; base; up;
    maximum; ann; ref; var; lam; app; let-in)
 open import Agda.Core.Metatheory.TypedLevelEvaluation using (context; Supported; extract; no-global)
 open import Agda.Core.Metatheory.CoreSyntaxAlgebra using
@@ -87,13 +87,13 @@ module In {@0 δ : Scope Name} (@0 Δ : Context δ) where
     extend-partial {ρ = ρ} {f = f} h a {A = K} (there {i = ⟨ z ⟩ p} j) r =
       transport (Red K) (sym (lookupSubst-cons-there-c ρ f z p)) (h j r)
 
-  module Interpret (selected : NameIn (Globals.defScope globals) → Set)
-    (@0 resolve : ∀ f → selected f → Red lvl (TDef f)) where
-    @0 Needs : Policy L → LocalTerm selected L u A → Set
+  module Indexed (selected : NameIn (Globals.defScope globals) → Kind → Set)
+    (@0 resolve : ∀ f K → selected f K → Red K (TDef f)) where
+    @0 Needs : Policy L → Program selected L u A → Set
     Needs P base = ⊤
     Needs P (up a) = Needs P a
     Needs P (maximum a b) = Needs P a × Needs P b
-    Needs P (ref i) = ⊤
+    Needs P (global i) = ⊤
     Needs P (ann a) = Needs P a
     Needs P (var j) = P j
     Needs P (lam d) = Needs (lift P) d
@@ -104,11 +104,11 @@ module In {@0 δ : Scope Name} (@0 Δ : Context δ) where
     module Collect (F : Set → Set) (unit : ∀ {X} → X → F X)
       (pair : ∀ {X Y} → F X → F Y → F (X × Y)) where
       @0 collect : (P : Policy L) → (∀ {i A} (j : Lookup L i A) → F (P j)) →
-        (d : LocalTerm selected L u A) → F (Needs P d)
+        (d : Program selected L u A) → F (Needs P d)
       collect P get base = unit tt
       collect P get (up a) = collect P get a
       collect P get (maximum a b) = pair (collect P get a) (collect P get b)
-      collect P get (ref i) = unit tt
+      collect P get (global i) = unit tt
       collect P get (ann a) = collect P get a
       collect P get (var j) = get j
       collect P get (lam d) = collect (lift P) (λ where here → unit tt ; (there j) → get j) d
@@ -119,13 +119,13 @@ module In {@0 δ : Scope Name} (@0 Δ : Context δ) where
     open Collect Maybe Just (λ a b → _,_ <$> a <*> b) public renaming (collect to ask)
     open Collect (λ X → X) (λ x → x) _,_ renaming (collect to covered)
 
-    @0 run : (P : Policy L) → (d : LocalTerm selected L u A) → Needs P d →
+    @0 run : (P : Policy L) → (d : Program selected L u A) → Needs P d →
       Partial L P ρ → Red A (substTerm ρ u)
     run P base _ h = _ , T.base ReducesTo-refl-LZero
     run P (up a) r h = _ , T.rise ReducesTo-refl-LSuc (snd (run P a r h))
     run P (maximum a b) (r , s) h = _ , T.join ReducesTo-refl-LMax
       (snd (run P a r h)) (snd (run P b s h))
-    run P (ref i) _ h = resolve _ i
+    run P (global i) _ h = resolve _ _ i
     run P (var j) r h = h j r
     run {A = A} P (ann d) r h = expand {A = A} (structural (link (annL same))) (run P d r h)
     run {A = arrow A B} {ρ} P (lam {x = x} {b = b} d) r h =
@@ -143,7 +143,7 @@ module In {@0 δ : Scope Name} (@0 Δ : Context δ) where
     -- both for a substitution and for identity lookup in a mixed context.
     @0 attempt : (∀ {i K} → Lookup L i K →
       Maybe (Red K (lookupSubst ρ (proj₁ i) (proj₂ i)))) →
-      LocalTerm selected L u A → Maybe (Red A (substTerm ρ u))
+      Program selected L u A → Maybe (Red A (substTerm ρ u))
     attempt {L = L} {ρ = ρ} obtain d = do
       requirements ← ask P obtain d
       Just (run {ρ = ρ} P d requirements (λ _ v → v))
@@ -151,8 +151,15 @@ module In {@0 δ : Scope Name} (@0 Δ : Context δ) where
       @0 P : Policy L
       P {i} {K} _ = Red K (lookupSubst ρ (proj₁ i) (proj₂ i))
 
-    @0 fundamental : LocalTerm selected L u A → Env L ρ → Red A (substTerm ρ u)
+    @0 fundamental : Program selected L u A → Env L ρ → Red A (substTerm ρ u)
     fundamental d h = run (λ _ → ⊤) d (covered (λ _ → ⊤) (λ _ → tt) d) (λ j _ → h j)
+
+  module Interpret (selected : NameIn (Globals.defScope globals) → Set)
+    (@0 resolve : ∀ f → selected f → Red lvl (TDef f)) where
+    private
+      @0 ground : ∀ f K → Ground selected f K → Red K (TDef f)
+      ground f _ (constant i) = resolve f i
+    open Indexed (Ground selected) ground public
 
   open Interpret no-global (λ _ ()) public
 

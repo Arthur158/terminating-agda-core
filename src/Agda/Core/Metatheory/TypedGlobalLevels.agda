@@ -15,7 +15,7 @@ open import Agda.Core.Rules.WellFormed using (WfDef; MkWfFunDef; MkWfAxiomDef)
 open import Agda.Core.Checkers.ScopeCheck as SC
 open import Agda.Core.Checkers.Converter using (convertTermCheck)
 open import Agda.Core.Metatheory.LevelTermination using
-  (Kind; Local; LocalTerm; Lookup; arrow; here; there; nil; push; lvl; base; up; maximum; ref; ann; var; lam; app; let-in)
+  (Kind; Local; LocalTerm; Lookup; arrow; here; there; nil; push; lvl; base; up; maximum; global; constant; ref; ann; var; lam; app; let-in)
 open import Agda.Core.Metatheory.LevelCalls using (Refs; Calls; module Extract)
 open import Agda.Core.Metatheory.CallAccessibility using (Access; enter; Link; accessible)
 open import Agda.Core.Metatheory.CoreSyntaxAlgebra using (substTerm-weaken-gen; substTerm-id)
@@ -100,7 +100,7 @@ module Check {{@0 sig : Signature}} where
       visit base _ = Just base
       visit (up p) h = up <$> visit p h
       visit (maximum p q) (h , k) = maximum <$> visit p h <*> visit q k
-      visit (ref {f = f} _) h = ref <$> resolve f h
+      visit (global {f = f} (constant _)) h = (λ v → ref v) <$> resolve f h
       visit (ann p) h = ann <$> visit p h
       visit (var j) _ = Just (var j)
       visit (lam p) h = lam <$> visit p h

@@ -54,8 +54,8 @@ successor l = result _ EvCLSuc _ (rise (evalC-reduces EvCLSuc) (witness l))
 @0 join-results : Result u → Result v → Result (TLMax u v)
 join-results l r = result _ EvCLMax _ (join (evalC-reduces EvCLMax) (witness l) (witness r))
 
--- Local lambdas may have higher order. The selected globals are level
--- constants. This typing only describes computation, ignoring annotations.
+-- Local lambdas may have higher order. Each global supplies evidence
+-- at its use shape. This typing only describes computation, ignoring annotations.
 data Kind : Set where
   lvl : Kind
   arrow : Kind → Kind → Kind
@@ -76,20 +76,30 @@ data Lookup : ∀ {@0 α} → Local α → NameIn α → Kind → Set where
   there : ∀ {@0 x} {i : NameIn α} → Lookup Γ i A →
     Lookup (push {x = x} Γ B) (⟨ proj₁ i ⟩ inThere (proj₂ i)) A
 
-data LocalTerm (selected : NameIn defScope → Set) : ∀ {@0 α} → Local α → Term α → Kind → Set where
-  base : LocalTerm selected Γ TLZero lvl
-  up : LocalTerm selected Γ t lvl → LocalTerm selected Γ (TLSuc t) lvl
-  maximum : ∀ {a b} → LocalTerm selected Γ a lvl → LocalTerm selected Γ b lvl →
-    LocalTerm selected Γ (TLMax a b) lvl
-  ref : selected f → LocalTerm selected Γ (TDef f) lvl
-  ann : ∀ {a} → LocalTerm selected Γ t A → LocalTerm selected Γ (TAnn t a) A
-  var : ∀ {i} → Lookup Γ i A → LocalTerm selected Γ (TVar i) A
-  lam : ∀ {@0 x} {b} → LocalTerm selected (push {x = x} Γ A) b B →
-    LocalTerm selected Γ (TLam x b) (arrow A B)
-  app : ∀ {a b} → LocalTerm selected Γ a (arrow A B) → LocalTerm selected Γ b A →
-    LocalTerm selected Γ (TApp a b) B
-  let-in : ∀ {@0 x} {a b} → LocalTerm selected Γ a A → LocalTerm selected (push {x = x} Γ A) b B →
-    LocalTerm selected Γ (TLet x a b) B
+data Program (selected : NameIn defScope → Kind → Set) : ∀ {@0 α} → Local α → Term α → Kind → Set where
+  base : Program selected Γ TLZero lvl
+  up : Program selected Γ t lvl → Program selected Γ (TLSuc t) lvl
+  maximum : ∀ {a b} → Program selected Γ a lvl → Program selected Γ b lvl →
+    Program selected Γ (TLMax a b) lvl
+  global : selected f A → Program selected Γ (TDef f) A
+  ann : ∀ {a} → Program selected Γ t A → Program selected Γ (TAnn t a) A
+  var : ∀ {i} → Lookup Γ i A → Program selected Γ (TVar i) A
+  lam : ∀ {@0 x} {b} → Program selected (push {x = x} Γ A) b B →
+    Program selected Γ (TLam x b) (arrow A B)
+  app : ∀ {a b} → Program selected Γ a (arrow A B) → Program selected Γ b A →
+    Program selected Γ (TApp a b) B
+  let-in : ∀ {@0 x} {a b} → Program selected Γ a A → Program selected (push {x = x} Γ A) b B →
+    Program selected Γ (TLet x a b) B
+
+-- Keep the numeric interpretation and the zero-arity call graph
+-- restricted to constants by construction.
+data Ground (P : NameIn defScope → Set) (f : NameIn defScope) : Kind → Set where
+  constant : P f → Ground P f lvl
+
+LocalTerm : (NameIn defScope → Set) → ∀ {@0 α} → Local α → Term α → Kind → Set
+LocalTerm P = Program (Ground P)
+
+pattern ref i = global (constant i)
 
 Expression : (NameIn defScope → Set) → Term mempty → Set
 Expression selected u = LocalTerm selected nil u lvl
@@ -126,7 +136,7 @@ module Model (@0 Value : F.Predicate) (@0 back : F.Closed Value)
     fundamental base _ _ = initial
     fundamental (up a) p ρ = next (fundamental a p ρ)
     fundamental (maximum a b) (p , q) ρ = merge (fundamental a p ρ) (fundamental b q ρ)
-    fundamental (ref {f = f} i) p ρ = resolve f i p
+    fundamental (global {f = f} (constant i)) p ρ = resolve f i p
     fundamental {t = TAnn u a} {A = A} {θ} (ann d) p ρ =
       lift-result {A = A} (EvCAnn {u = substTerm θ u} {a = substType θ a}) (fundamental {θ = θ} d p ρ)
     fundamental (var j) p ρ = ρ j

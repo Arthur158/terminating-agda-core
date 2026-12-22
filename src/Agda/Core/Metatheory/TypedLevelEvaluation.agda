@@ -6,7 +6,7 @@ open import Agda.Core.Reduce
 open import Agda.Core.Rules.Typing
 open import Agda.Core.Rules.Conversion
 open import Agda.Core.Metatheory.LevelTermination
-  using (Kind; lvl; arrow; Local; nil; push; Lookup; here; there; LocalTerm; base; up;
+  using (Kind; lvl; arrow; Local; nil; push; Lookup; here; there; Program; Ground; global; constant; LocalTerm; base; up;
          maximum; ann; ref; var; lam; app; let-in; module Model; module Slice)
 open import Agda.Core.Metatheory.ErasureCorrectness using (EvalC; EvCLZero; EvCLSuc; EvCLMax)
 open import Agda.Core.Metatheory.ConversionSubst using (evalC-reduces)
@@ -60,17 +60,17 @@ no-global : NameIn defScope → Set
 no-global _ = ⊥
 
 -- Keep body recognition independent of the proof carried by a reference.
-module Recognize (selected : NameIn defScope → Set)
-  (@0 choose : ∀ f → Maybe (selected f)) where
-  @0 move : ∀ {g : Local α} {t A} (B : Kind) → LocalTerm selected g t A → Maybe (LocalTerm selected g t B)
+module Indexed (selected : NameIn defScope → Kind → Set)
+  (@0 choose : ∀ f K → Maybe (selected f K)) where
+  @0 move : ∀ {g : Local α} {t A} (B : Kind) → Program selected g t A → Maybe (Program selected g t B)
   move {A = A} B p = do
     refl ← agree A B
     Just p
 
-  @0 derive : Γ ⊢ t ∶ a → Maybe (LocalTerm selected (context Γ) t (shape a))
+  @0 derive : Γ ⊢ t ∶ a → Maybe (Program selected (context Γ) t (shape a))
   derive {Γ = Γ} {a = a} (TyTVar {x}) =
     let A , h = local-kind (context Γ) x in move (shape a) (var h)
-  derive {a = a} (TyDef {f}) = choose f >>= λ h → move (shape a) (ref h)
+  derive {a = a} (TyDef {f}) = global <$> choose f (shape a)
   derive TyLZero = Just base
   derive (TyLSuc p) = up <$> derive p
   derive (TyLMax p q) = maximum <$> derive p <*> derive q
@@ -86,6 +86,17 @@ module Recognize (selected : NameIn defScope → Set)
     move (shape a) (let-in h j)
   derive {a = a} (TyConv p _) = derive p >>= move (shape a)
   derive _ = Nothing
+
+module Recognize (selected : NameIn defScope → Set)
+  (@0 choose : ∀ f → Maybe (selected f)) where
+  private
+    @0 ground : ∀ f K → Maybe (Ground selected f K)
+    -- Reject an unavailable global even if its type is still abstract.
+    ground f K = do
+      v ← choose f
+      refl ← agree lvl K
+      Just (constant v)
+  open Indexed (Ground selected) ground public
 
 open Recognize no-global (λ _ → Nothing) public
 
