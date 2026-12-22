@@ -273,6 +273,16 @@ The extracted workers now check data and record parameters, both parts of an exp
 
 The [audit](../src/Agda/Core/Metatheory/RecursiveValidityAudit.agda) constructs a valid let, rejects an alternative proof of the same term beneath any number of casts, inverts a twice-cast Pi type, and derives local evidence from successful public level inference. The public bridges still require `Checks` or `Covered`. General public success gives formation of the result and its sort. The function type rule now records both component levels. Deriving recursive evidence for all workers remains open.
 
+### Reconstructing formation from typing premises
+
+[FormationObligations](../src/Agda/Core/Metatheory/FormationObligations.agda) proves **Certified d ⇔ Every Required d** for each exact typing derivation d. Each rule describes what evidence remains to be supplied. Its two proofs extract that evidence from the usual local certificate and reconstruct the certificate from the evidence and the child proofs. The `Using` module lifts these proofs through the entire derivation, including telescopes, motives and branch bodies. A new reconstruction rule only needs the two local directions.
+
+For a dependent lambda the domain and the kind of the product sort suffice at the parent. The body supplies formation of the codomain in the extended context. Intrinsic formation of each component certifies its sort annotation, so `form-pi` rebuilds the product. An annotation reuses the result type of its term. A cast can reuse its premise when the two types are provably identical. Conversion alone does not grant that shortcut. Constructor parameters and unrecognized result types retain their independent obligations.
+
+`Gather` runs one local search per explicit typing node. The parameter n limits recursive search for missing evidence, independently of the depth of the supplied derivation. `validate` certifies that derivation. `check` and `infer` also retain the exact public result equation. These are proof-level wrappers. Public checker success alone still does not establish that local search succeeds.
+
+The [audit](../src/Agda/Core/Metatheory/FormationObligationsAudit.agda) checks the dependent function λ i → Set i and a let expression with zero additional formation depth. The public checker still uses its own fuel. It also proves a fixed local budget suffices for arbitrary towers of reflexive casts over a valid let. Hiding the earlier invalid derivation under any number of casts still prevents certification at every depth.
+
 ### Certificates along checking paths
 
 [WorkerFormation](../src/Agda/Core/Metatheory/WorkerFormation.agda) proves that a certified formation proof returned by the worker can be stored at the intrinsic boundary and expanded back to a certificate for that same proof. This uses the single final cast produced when checking a sort. The `Supports` premise separates certification of the original level from checking the underlying type at its formed sort.
@@ -1765,6 +1775,8 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `SortValidityAudit.agda` | 67 | All-budget rejection of the malformed annotation |
 | `PiSortAudit.agda` | 90 | All-budget rejection of malformed domain and codomain levels |
 | `ExpectedSortAudit.agda` | 40 | All-budget exclusion of a malformed expected or inferred type |
+| `FormationObligations.agda` | 250 | Reconstruct exact certificates from reduced local obligations and search for the remaining evidence. |
+| `FormationObligationsAudit.agda` | 85 | Verify dependent checking, constant search depth under casts and rejection of hidden invalidity. |
 | `RecursiveValidity.agda` | 377 | Local characterization and certified premise selection |
 | `BinderValidity.agda` | 77 | Hereditary validity of open and instantiated types |
 | `RecursiveValidityAudit.agda` | 99 | Cast depth, let contexts, Pi inversion and public inference |

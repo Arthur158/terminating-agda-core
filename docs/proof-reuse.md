@@ -2,6 +2,12 @@
 
 The useful test for an abstraction is what a new proof author must supply. This guide lists the existing clients and the parts a new client still has to prove. All source links refer to modules under `src/Agda/Core/Metatheory`.
 
+## When a typing derivation needs a certificate
+
+Use `FormationObligations.validate n d` to search only for missing local facts. If the run equation matters, use `check ρ n Γ u a` or `infer ρ n Γ u`. The search depth n is independent of the worker fuel in ρ. A failed search is inconclusive.
+
+For a proof independent of search, supply `Every Required d` and use `certify`. The converse is `reduce`. When several proofs reconstruct the same formation fact, add a local rule with extraction and reconstruction proofs. The `Using` traversal handles children in other contexts. Always retain hidden parameter evidence and require actual type equality before reusing a cast premise.
+
 ## When the endpoints have Core typings at Level
 
 For checked global applications in a level-only context, use `GlobalLevelFunctions.Check.At.classify raw Δ wf levels rs p q`. The two typings suffice to try both the decision and eventual discovery proof. Use `At.recover` with the typings after substitution when a neutral function becomes a global application. Use `At.recover-source` with a context substitution and the two original typings to avoid reconstructing target typings. These routes follow acyclic dependencies through checked functions without a caller-supplied budget. An active dependency, unsupported body or opaque reference yields no evidence. For new interpretations specialize `LevelTermination.Program` by shape and reuse `TypedLevelEvaluation.Indexed` and `TypedOpenLevels.In.Indexed`.
