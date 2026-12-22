@@ -4,6 +4,8 @@ The useful test for an abstraction is what a new proof author must supply. This 
 
 ## When the endpoints have Core typings at Level
 
+For checked global level constants, use `TypedGlobalLevels.Check.classify raw rs wf h d e`. Pass the raw signature, signature singleton, full certificate, evidence that the context contains only free level variables and the two endpoint typings. The proof extracts body derivations and graph edges itself. Use `Check.At.evaluate raw Γ wf h d` for one endpoint. A result of `Nothing` is inconclusive, including when a referenced body depends on an axiom.
+
 For contexts of free level variables, use `TypedOpenLevels.decide rs h d e a b`. Supply `Levels Γ`, two typings at Level and their `Supported` witnesses. Use `In.fundamental` directly for a substitution whose images have interpretations. For a different evaluator, build `LevelTree.Tree Γ u n` for each endpoint and reuse `LevelTree.decide`. This avoids repeating the symbolic search or proving a separate comparison procedure.
 
 For closed local computations, try `TypedLevelEvaluation.classify rs d e`. A successful positive decision supplies eventual checker success. A negative decision supplies a refutation of declarative conversion. Treat `Nothing` as inconclusive. Use `numeric d h` for the numeric evaluation tree alone, or `At.recover` for the closed image of a neutral application. The latter needs an equation-preserving substitution, the original neutral comparison, the exact Level result index and supported endpoint typings.

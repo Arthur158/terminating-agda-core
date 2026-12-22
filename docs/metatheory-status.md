@@ -675,6 +675,16 @@ Given two closed typings at Level, `classify` returns one of three outcomes. Out
 
 [TypedLevelEvaluationAudit](../src/Agda/Core/Metatheory/TypedLevelEvaluationAudit.agda) obtains the typing of a higher-order application from the checker. Applying successor twice to zero converts to two and cannot convert to one. The nested identity application also receives a recovery bound without supplied runs or inequalities. These results concern weak-head evaluation and numeric comparison in a closed fragment. They leave termination of arbitrary typed terms and general strong normalization open.
 
+### Computing across checked definitions
+
+[TypedGlobalLevels](../src/Agda/Core/Metatheory/TypedGlobalLevels.agda) consumes a full signature certificate and two Core typings in a context of free level variables. The certificate supplies both the body typings and the termination graph. The proof visits computational references in the requested terms. Unrelated entries may remain opaque.
+
+At a body reference the traversal checks that the callee has zero leading lambdas before extracting the graph link. Accessibility justifies recursion even when declarations point forward. Each resolved occurrence carries a symbolic evaluation tree in the caller's context. A delta step connects the global to its closed body there. Local higher-order functions use the same interpretation as in TypedOpenLevels.
+
+[TypedGlobalLevelsAudit](../src/Agda/Core/Metatheory/TypedGlobalLevelsAudit.agda) obtains the certificate from the raw signature checker. The definitions of two and one refer forward to one and zero respectively. The audit derives eventual conversion of max(two, i) to max(i, suc(suc(zero))) and refutes conversion of two to one. It checks that an axiom and its successor hidden inside a definition both yield an inconclusive result.
+
+The classifier is an erased proof construction. It supplies no runtime change to the checker. Axioms, positive-arity global calls and unsupported body syntax can prevent classification. General normalization remains open.
+
 ### Computing with free level variables
 
 [TypedOpenLevels](../src/Agda/Core/Metatheory/TypedOpenLevels.agda) interprets supported Core typing proofs in contexts of arbitrary length whose declarations are level variables. Local lambdas, applications, annotations and lets can occur between level constructors. The interpretation of a function describes its action on every interpreted argument. Contextual replay carries this property through further applications.
@@ -1505,10 +1515,12 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `PredicativityAudit.agda` | 88 | Local certification versus whole-signature termination |
 | `CallAccessibility.agda` | 191 | Well-foundedness of the non-strict calls used by level constants |
 | `LevelCalls.agda` | 130 | Recover call edges under application spines and local bindings |
+| `TypedGlobalLevels.agda` | 124 | Resolve level definitions from checked body typings and graph accessibility. |
+| `TypedGlobalLevelsAudit.agda` | 102 | Audit multi-hop conversion, inequality and direct and indirect opaque dependencies. |
 | `LevelTree.agda` | 175 | Reflect declarative comparisons and rebuild symbolic checker paths. |
-| `TypedOpenLevels.agda` | 123 | Interpret supported Core typings with free level variables. |
+| `TypedOpenLevels.agda` | 127 | Interpret supported Core typings with free level variables. |
 | `TypedOpenLevelsAudit.agda` | 71 | Check higher-order calls and independent free variables. |
-| `TypedLevelEvaluation.agda` | 208 | Extract numeric evaluation and conversion bounds from supported Core typings. |
+| `TypedLevelEvaluation.agda` | 214 | Extract numeric evaluation and conversion bounds from supported Core typings. |
 | `TypedLevelEvaluationAudit.agda` | 86 | Check higher-order computation, unequal heights, local bindings and the global boundary. |
 | `LevelTermination.agda` | 206 | Evaluation and depth for named levels with higher-order local computation |
 | `GlobalLevels.agda` | 36 | Extract evaluation from whole-signature termination |
