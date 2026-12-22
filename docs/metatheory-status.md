@@ -273,11 +273,19 @@ The extracted workers now check data and record parameters, both parts of an exp
 
 The [audit](../src/Agda/Core/Metatheory/RecursiveValidityAudit.agda) constructs a valid let, rejects an alternative proof of the same term beneath any number of casts, inverts a twice-cast Pi type, and derives local evidence from successful public level inference. The public bridges still require `Checks` or `Covered`. General public success gives formation of the result and its sort. The function type rule now records both component levels. Deriving recursive evidence for all workers remains open.
 
+### Weakening dependent typings
+
+[SimpleWeakening.General](../src/Agda/Core/Metatheory/SimpleWeakening.agda) takes evidence that types and sorts remain formed under every context weakening. The original simple-type API supplies one implementation of that evidence. An annotation reuses formation from the weakened term. A lambda needs its domain and outer product sort, since its weakened body certifies the codomain. [ProductFormation](../src/Agda/Core/Metatheory/ProductFormation.agda) assembles the product and its annotations for both weakening and substitution.
+
+[MobileFormation](../src/Agda/Core/Metatheory/MobileFormation.agda) recognizes dependent products, context variables at matching universes, primitives, Level and all six sorts. Finite levels compose weakening evidence for zero, successor, maximum and recognized computations. The product typing rule can also recover domain and codomain formation from the actual type premises when their boundaries align.
+
+[MobileFormationAudit](../src/Agda/Core/Metatheory/MobileFormationAudit.agda) checks the identity at (A : Set zero) → A → A, then uses its application to Level and zero under a new binder. It checks a product over Prop, a computed level inside a lambda and rejection of incorrect lookups and product sorts. Automatic recovery remains partial for computed heads, conversions with unrecognized targets, constructors, projections and cases.
+
 ### Computed arguments under binders
 
 [MobileImages](../src/Agda/Core/Metatheory/MobileImages.agda) stores optional evidence for each substitution image. Each entry carries its assigned type and intrinsic typing after every context weakening. When crossing a binder, `lift` leaves the new slot empty and shifts older entries using composition of weakenings. Lookup checks the weakened assigned type against the requested type. Type uses also pass the existing universe alignment check.
 
-[DerivationMobility](../src/Agda/Core/Metatheory/DerivationMobility.agda) reconstructs this evidence for supported typing rules. [ResultFormation.from-typing](../src/Agda/Core/Metatheory/ResultFormation.agda) tries the earlier search first, then uses the actual derivation to obtain mobile evidence. The validator still visits all original premises. Some rules require simple intermediate types. There is no general implication from certification to mobility.
+[DerivationMobility](../src/Agda/Core/Metatheory/DerivationMobility.agda) reconstructs this evidence for supported typing rules. [ResultFormation.from-typing](../src/Agda/Core/Metatheory/ResultFormation.agda) tries the earlier search first, then uses the actual derivation to obtain mobile evidence. The validator still visits all original premises. Some rules require intermediate types whose formation survives weakening. There is no general implication from certification to mobility.
 
 [MobileImagesAudit](../src/Agda/Core/Metatheory/MobileImagesAudit.agda) covers an arbitrary mobile level under two binders with a repeated name. For an annotated successor, application and let both certify at search depth zero while the earlier recognizer and direct depth-zero search fail. Additional cases exercise a beta redex, a primitive type and rejection of interchanged level and type uses.
 
@@ -1760,7 +1768,10 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `LevelFunctions.agda` | 127 | Typed substitution and coverage for level families |
 | `LevelFunctionsAudit.agda` | 86 | Computed, open, constant and rejected calls |
 | `SimpleFormation.agda` | 184 | Simple type formation and closure under weakening and substitution |
-| `SimpleWeakening.agda` | 98 | Certified typing under context weakening |
+| `ProductFormation.agda` | 40 | Recover type annotations and assemble dependent products from formation evidence. |
+| `MobileFormation.agda` | 105 | Recognize types and sorts that stay formed under arbitrary context weakening. |
+| `MobileFormationAudit.agda` | 116 | Exercise polymorphic identity, computed universe levels and invalid annotations. |
+| `SimpleWeakening.agda` | 167 | Certified typing under context weakening |
 | `ComputedFamilies.agda` | 145 | Formation and repeated instantiation with mobile level images |
 | `ComputedSpines.agda` | 75 | Computed level arguments at every position |
 | `ComputedSpinesAudit.agda` | 81 | Open beta redex and let arguments under repeated binders |
@@ -1816,11 +1827,11 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `PiSortAudit.agda` | 90 | All-budget rejection of malformed domain and codomain levels |
 | `ExpectedSortAudit.agda` | 40 | All-budget exclusion of a malformed expected or inferred type |
 | `MobileImages.agda` | 88 | Carry typed substitution images through weakening and binder shadowing. |
-| `DerivationMobility.agda` | 90 | Recover weakening-stable intrinsic typings by inspecting supported derivations. |
+| `DerivationMobility.agda` | 104 | Recover weakening-stable intrinsic typings by inspecting supported derivations. |
 | `MobileImagesAudit.agda` | 130 | Check computed arguments under nested binders and reject mismatched uses. |
 | `OpenFormation.agda` | 142 | Search arbitrary result types structurally using the available typing premise and target context. |
 | `OpenFormationAudit.agda` | 117 | Exercise nested universes, arbitrary level arguments, invalid lookups and zero-depth let validation. |
-| `FamilyUses.agda` | 139 | Form a polymorphic family under arbitrary substitutions from evidence at actual occurrences. |
+| `FamilyUses.agda` | 118 | Form a polymorphic family under arbitrary substitutions from evidence at actual occurrences. |
 | `FamilyUsesAudit.agda` | 139 | Test unused images, alignment under a binder, mixed levels and reduced validation depth. |
 | `TypeReadback.agda` | 116 | Recover type formation from aligned intrinsic typing, including under weakening. |
 | `TypeReadbackAudit.agda` | 91 | Test computed type arguments, negative cases and unbounded conversion chains. |
