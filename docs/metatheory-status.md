@@ -665,6 +665,16 @@ The application rule uses the type before the function cast to reconstruct the p
 
 [NeutralReplayAudit](../src/Agda/Core/Metatheory/NeutralReplayAudit.agda) uses forward checking at fuel 32. One hidden function needs two units, with failure at zero and one. A chain with costs two and three succeeds from three onward and fails at two. These checks do not imply global minimality. The theorem still requires a supported comparison and successful certificate preparation. It does not cover arbitrary casts between different product domains.
 
+### Transporting distinct neutral arguments
+
+[NeutralTransport](../src/Agda/Core/Metatheory/NeutralTransport.agda) proves that a supported neutral comparison at type A transports along an equation-preserving substitution σ at exactly σA. At each application the function type may reduce to a dependent product. Replay transports that reduction and commutes substitution with instantiation by the left argument. The projection rule similarly transports the record parameters and preceding field projections.
+
+For a particular substitution, `At.transport-spine` checks the image of each variable root for a free variable of the expected type. `At.replay` also accepts explicit neutral evidence. Arguments can use structural conversion, recursive neutral comparison or a connection and one completed run. Failure of recognition is inconclusive.
+
+`Uniform.inspect` can certify supported opaque roots once for all intrinsic environments. `Uniform.stable-cast` additionally needs supported sort conversion, stable source typing and target formation. Neither recognizer handles a neutral case frame. A variable instantiated by a lambda also falls outside the neutral proof.
+
+[NeutralTransportAudit](../src/Agda/Core/Metatheory/NeutralTransportAudit.agda) checks that substituting G for F and zero for n in F(max n n) versus F(n) retains the result indexed by max zero zero. It also checks nested applications, a delayed let, rejection of a lambda image and a parametric opaque definition.
+
 ### Conversion under open elimination stacks
 
 [StackReplay](../src/Agda/Core/Metatheory/StackReplay.agda) lifts a finite machine path through an arbitrary pending stack. Each allocation weakens the pending frames. Reading them back through the extended environment recovers the original stack. This lets the proof remove the prefix from a completed run or put it back, even when the last state retains bindings.
@@ -1393,6 +1403,8 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `ClosureLookup.agda` | 166 | Resolve saved variable bindings by finite lookup chains. |
 | `ClosureMirror.agda` | 245 | Synchronize visible machine steps and preserve readback. |
 | `ClosureReplay.agda` | 133 | Transfer evaluation both ways between closures and their readbacks. |
+| `NeutralTransport.agda` | 163 | Transport neutral applications and projections at the exact substituted type. |
+| `NeutralTransportAudit.agda` | 94 | Check dependent results, nested arguments, resumed reductions and the lambda boundary. |
 | `StackReplay.agda` | 266 | Transport finite prefixes through open elimination stacks. |
 | `ContextualConversion.agda` | 81 | Build and observe connections under beta, zeta and local definitions. |
 | `StackReplayAudit.agda` | 79 | Exercise retained bindings, fresh destination names and repeated images. |

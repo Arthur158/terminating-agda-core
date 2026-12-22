@@ -2,6 +2,12 @@
 
 The useful test for an abstraction is what a new proof author must supply. This guide lists the existing clients and the parts a new client still has to prove. All source links refer to modules under `src/Agda/Core/Metatheory`.
 
+## When the arguments differ
+
+For a neutral comparison `p`, use `NeutralTransport.At.transport-spine eq p` to preserve the exact substituted result type. Keep the neutral judgment until all dependent eliminations have been reconstructed. Applying `CTNeu` too early discards the index needed for the next application.
+
+For a stable cast try `Uniform.inspect p` once. If a connected argument requires evaluation, `Uniform.connected` accepts a uniform readiness proof for its left side. A variable that becomes a lambda needs an evaluation proof outside this interface.
+
 ## When the evaluator has a pending elimination
 
 For a known reduction `r` of a scrutinee to a constructor, prove the case on that constructor by evaluation. Apply `StackReplay.backward (StackReplay.direct r (frame ∷ []))` to the result. See `ComputedIndexAudit.at-no` and `at-yes`. The same call accepts a whole stack.
