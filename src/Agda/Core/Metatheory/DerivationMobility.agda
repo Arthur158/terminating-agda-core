@@ -10,6 +10,9 @@ import Agda.Core.Metatheory.MobileContext as E
 open E using (Source; supplied; discover; initial; under; local)
 import Agda.Core.Metatheory.ConversionFormation as C
 import Agda.Core.Metatheory.MobileInstantiation as R
+import Agda.Core.Metatheory.BodyFamilies as B
+import Agda.Core.Metatheory.MobileFamilies as F
+import Agda.Core.Metatheory.IntrinsicApplication as A
 import Agda.Core.Metatheory.TypeReadback as T
 open import Agda.Core.Metatheory.SimpleFormation using (lev; prim; formed)
 open import Agda.Core.Metatheory.IntrinsicUniverses using (Kind; sort-formed)
@@ -49,6 +52,18 @@ private
   declaration {Γ = Γ} discover i = M.extended Γ (lookupVar Γ i)
   declaration (supplied e) i = Just (e i)
 
+  -- Keep the image-based path for families outside structural replay.
+  -- Only force the derivation search if the instantiated type was missed.
+  @0 recover : ∀ {@0 x} {Γ : Context α} {Ξ a v} (c : Type (α ▸ x)) →
+    Source Γ → A.Site Γ x a v Ξ → W.Mobile Γ v a → Maybe (B.Evidence Ξ c) →
+    Maybe (W.StableType Γ (substTop {t = Type} {x = x} (singScope Γ) v c))
+  recover {x = x} c env site m fam with R.result-in {x = x} env m c
+  ... | Just h = Just h
+  ... | Nothing = do
+    B.evidence h ← fam
+    e ← M.resolve env
+    Just (F.result {c = c} e site h m)
+
 -- Reconstruct a typing after weakening from the rule and its premises.
 -- A successful reconstruction need not preserve the raw proof tree.
 @0 replay : Source Γ → Γ ⊢ u ∶ a → Maybe (Witness Γ u a)
@@ -66,12 +81,12 @@ replay {Γ = Γ} env (TyLam {x = x} {a = b} {b = c} {q = q} t) = do
 replay env (TyApp {x = x} {c = c} f t) = do
   witness m ← replay env f
   witness n ← replay env t
-  h ← R.result-in {x = x} env n c
+  h ← recover {x = x} c env A.argument n (B.codomain f)
   Just (witness (W.General.apply {x = x} {b = c} h m n))
 replay env (TyLet {x = x} {b = c} t b) = do
   witness m ← replay env t
   witness n ← replay (local env m) b
-  h ← R.result-in {x = x} env m c
+  h ← recover {x = x} c env A.binding m (B.body b)
   Just (witness (W.General.let-in′ {x = x} {b = c} h m n))
 replay env (TyAnn _ _ t) = do
   witness m ← replay env t

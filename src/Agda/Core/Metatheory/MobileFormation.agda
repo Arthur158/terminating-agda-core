@@ -13,7 +13,8 @@ open import Agda.Core.Metatheory.CheckerCoverage using (primitive-type)
 open import Agda.Core.Metatheory.ProductFormation using (form-pi)
 open import Agda.Core.Metatheory.SimpleWeakening using
   (Mobile; StableType; StableKind; stable; stable-kind; module General)
-open import Agda.Core.Metatheory.MobileContext using (Source; discover; supplied; under)
+import Agda.Core.Metatheory.MobileContext as E
+open E using (Source; discover; supplied; under)
 open StableType
 open StableKind
 open import Agda.Core.Metatheory.CoreTypingMetatheory using
@@ -201,3 +202,20 @@ extended = search 1 default-fuel
 @0 with-source : (Γ : Context α) → Source Γ → (a : Type α) → Maybe (StableType Γ a)
 with-source Γ discover = extended Γ
 with-source Γ env@(supplied _) = Search.walk computed Γ env
+
+-- Search in each declaration's original scope and reuse the prefix
+-- when the next declaration mentions an earlier variable.
+@0 entries : (Γ : Context α) → Maybe (E.Entries Γ)
+entries CtxEmpty = Just E.empty
+entries (CtxExtend Γ x a) = do
+  e ← entries Γ
+  h ← with-source Γ (supplied e) a
+  Just (E.extend {x = x} e h)
+entries (CtxLet Γ x u a) = do
+  e ← entries Γ
+  h ← with-source Γ (supplied e) a
+  Just (E.declare-let {x = x} {u = u} e h)
+
+@0 resolve : ∀ {Γ : Context α} → Source Γ → Maybe (E.Entries Γ)
+resolve (supplied e) = Just e
+resolve {Γ = Γ} discover = entries Γ

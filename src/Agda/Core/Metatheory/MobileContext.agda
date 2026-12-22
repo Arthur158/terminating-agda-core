@@ -57,9 +57,15 @@ opaque
 @0 extend : ∀ {@0 x} → Entries Γ → StableType Γ a → Entries (Γ , x ∶ a)
 extend {Γ = Γ} {a} {x} = step {x = x} {a = a} (ctxWk-extend Γ a)
 
+-- A table records lookup types alone. A let value is still checked
+-- separately when replaying the typing rule.
+@0 declare-let : ∀ {@0 x} {Γ : Context α} {u a} → Entries Γ → StableType Γ a →
+  Entries (CtxLet Γ x u a)
+declare-let {x = x} {Γ} {u} {a} = step {x = x} {a = a} (ctxWk-let Γ u a)
+
 @0 define : ∀ {@0 x} {Γ : Context α} {u a} → Entries Γ → Mobile Γ u a →
   Entries (CtxLet Γ x u a)
-define {x = x} {Γ} {u} {a} e m = step {x = x} {a = a} (ctxWk-let Γ u a) e (result m)
+define {x = x} {Γ} {u} {a} e m = declare-let {x = x} {u = u} e (result m)
 
 -- An open derivation may arrive without any context evidence. Once
 -- available, a complete table stays complete through every binder.

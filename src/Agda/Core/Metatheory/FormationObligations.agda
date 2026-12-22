@@ -16,6 +16,7 @@ open import Agda.Core.Metatheory.RecursiveValidity
 
 import Agda.Core.Metatheory.IntrinsicApplication as A
 import Agda.Core.Metatheory.ResultFormation as R
+import Agda.Core.Metatheory.BodyFamilies as BF
 
 module Agda.Core.Metatheory.FormationObligations
   {{@0 globals : Globals}} {{@0 sig : Signature}} where
@@ -97,8 +98,8 @@ private
   -- family still gets the original search on the instantiated type.
   @0 specialize : ∀ {x v a Ξ} (c : Type (α ▸ x)) → A.Site Γ x a v Ξ →
     (d : Γ ⊢ u ∶ substTop {t = Type} {x = x} (singScope Γ) v c) →
-    Hidden d → (t : Γ ⊢ v ∶ a) → (Premises Local d → Certified t) → Method d
-  specialize c site d h t arg with R.from-typing site t c
+    Maybe (BF.Evidence Ξ c) → Hidden d → (t : Γ ⊢ v ∶ a) → (Premises Local d → Certified t) → Method d
+  specialize c site d fam h t arg with R.from-premises site t c fam
   ... | Just make = automatic d (λ p → make (t , arg p) , h)
   ... | Nothing = fallback _ d (λ _ → return h)
 
@@ -132,10 +133,10 @@ choose {Γ = Γ} {a = a} d@(TyRecCon {rn = r} {pars = ps} _) = fallback a d λ n
   return (p , n , h)
 choose {a = a} d@TyTVar = fallback a d (λ _ → return tt)
 choose {a = a} d@TyDef = fallback a d (λ _ → return tt)
-choose {u = TLet x v _} d@(TyLet {a = a} {b = c} t _) =
-  specialize {x = x} {v} {a} c A.binding d tt t (λ p → build-term t (fst p))
-choose {u = TApp _ v} d@(TyApp {x = x} {c = c} {b = a} _ t) =
-  specialize {x = x} {v} {a} c A.argument d tt t (λ p → build-term t (snd p))
+choose {u = TLet x v _} d@(TyLet {a = a} {b = c} t b) =
+  specialize {x = x} {v} {a} c A.binding d (BF.body b) tt t (λ p → build-term t (fst p))
+choose {u = TApp _ v} d@(TyApp {x = x} {c = c} {b = a} f t) =
+  specialize {x = x} {v} {a} c A.argument d (BF.codomain f) tt t (λ p → build-term t (snd p))
 choose d@(TyConv _ CTypeRefl) = automatic d (λ p → fst (fst p) , tt)
 choose d@(TyConv _ (CType CSortRefl CTRefl)) = automatic d (λ p → fst (fst p) , tt)
 -- Reuse formation only through a certified transfer. A conversion

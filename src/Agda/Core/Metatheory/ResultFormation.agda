@@ -15,6 +15,9 @@ import Agda.Core.Metatheory.FamilyUses as U
 import Agda.Core.Metatheory.OpenFormation as O
 import Agda.Core.Metatheory.MobileImages as B
 import Agda.Core.Metatheory.DerivationMobility as D
+import Agda.Core.Metatheory.MobileContext as E
+import Agda.Core.Metatheory.MobileFormation as MF
+import Agda.Core.Metatheory.BodyFamilies as BF
 open import Agda.Core.Metatheory.SimpleWeakening using (Mobile)
 open import Agda.Core.Metatheory.CoreSubjectReduction using (substTerm-weaken-drop; subst-sortType)
 import Agda.Core.Metatheory.LevelFamilies as L
@@ -193,3 +196,14 @@ from-typing site t c with recognize site c
 ... | Nothing = do
   D.witness m ← D.infer t
   carried site m c
+
+-- The validator supplies the actual certified argument later. Recover
+-- the family independently of that argument and of the validation depth.
+@0 from-premises : ∀ {Ξ} → Site Γ x a v Ξ → Γ ⊢ v ∶ a →
+  (c : Type (α ▸ x)) → Maybe (BF.Evidence Ξ c) → Maybe (Result Γ a v c)
+from-premises {Γ = Γ} site t c fam with from-typing site t c
+... | Just make = Just make
+... | Nothing = do
+  BF.evidence h ← fam
+  e ← MF.entries Γ
+  Just (via-family {c = c} site (E.current e) h)
