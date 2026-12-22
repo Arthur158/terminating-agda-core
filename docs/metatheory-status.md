@@ -677,7 +677,7 @@ Given two closed typings at Level, `classify` returns one of three outcomes. Out
 
 ### Checked global level functions
 
-[GlobalLevelFunctions](../src/Agda/Core/Metatheory/GlobalLevelFunctions.agda) interprets applications in contexts of free level variables. At a global head it obtains the closed body typing from the full signature. It recognizes that body at the requested simple shape and transfers its interpretation across one delta step. A function supplies both a reduction to a lambda and an action on every interpreted argument. Consequently a partially applied function may itself be passed to another function.
+[GlobalLevelFunctions](../src/Agda/Core/Metatheory/GlobalLevelFunctions.agda) interprets applications in level-only and mixed contexts. At a global head it obtains the closed body typing from the full signature. It recognizes that body at the requested simple shape and transfers its interpretation across one delta step. A function supplies both a reduction to a lambda and an action on every interpreted argument. Consequently a partially applied function may itself be passed to another function.
 
 The shared program syntax indexes global evidence by simple shape. The numeric proof specializes this to `Ground`, which has a constructor only at Level. The open interpreter can instead supply a function action. The same recognizer checks the caller and all reached bodies, including references under binders. It checks shapes at conversion and after dependent instantiation.
 
@@ -686,6 +686,14 @@ The shared program syntax indexes global evidence by simple shape. The numeric p
 On success, `At.classify` returns the conversion decision and a threshold above which the symbolic search always returns a decision. Every variable leaf is declared at Level by induction on the target context. `At.recover` takes the substituted endpoint typings, substitution equations, source neutral comparison and result type exposure. It derives both lambda exposures and both trees, yielding the recovery decision and eventual search success. `At.recover-source` accepts the original typings and a context substitution instead. It interprets only the images demanded by free occurrences. The search threshold concerns discovery of evidence. A positive decision separately supplies the production checker bound.
 
 [GlobalLevelFunctionAudit](../src/Agda/Core/Metatheory/GlobalLevelFunctionAudit.agda) checks a higher-order iterator and successor in one raw signature. It proves that twice inc i converts to suc (suc i), refutes conversion to suc i and derives eventual discovery. It also checks recovery after replacing a neutral function by twice inc and verifies that an axiom yields no decision. A further test defines four using two calls to double, which applies twice to inc. It checks both declaration directions, shared dependencies, recovery from source typings, a transitive axiom and a simulated back edge.
+
+### Acyclic functions in mixed contexts
+
+`GlobalLevelFunctions.Check.Mixed` shares the global resolver and application interpreter with `At`. Free occurrences request their values from the target context on demand. A local alias may reduce to a symbolic expression, and unrelated declarations need no proof. A used free function is still unsupported. The budget limits local variable evaluation and declaration inspection. The shape-indexed interpretation supplies the enclosing computation.
+
+`LevelTreeSearch.leaves` walks an existing tree and inspects the declarations of the variables in its result. Given valid declarations, `leaves-ok` supplies a threshold for this pass by combining the bounds for both children of a maximum. An accepted comparison or recovery includes a separate eventual discovery guarantee for direct search. This does not imply success for every well-typed input.
+
+[MixedFunctionAudit](../src/Agda/Core/Metatheory/MixedFunctionAudit.agda) uses a free level i, a free function g and the alias z = suc i. The checked definition double calls inc twice. Direct search for double z with reduction budget 6 and depth 12 fails. With budget 6 the mixed interpreter proves double z converts to suc (double i) and refutes conversion to double i. It also recovers a source comparison after substituting a lambda that captures z and calls double. Budget 1 and a request for the value of g both yield no evidence.
 
 ### Mixed contexts and symbolic search
 
@@ -1557,14 +1565,15 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `PredicativityAudit.agda` | 88 | Local certification versus whole-signature termination |
 | `CallAccessibility.agda` | 191 | Well-foundedness of the non-strict calls used by level constants |
 | `LevelCalls.agda` | 130 | Recover call edges under application spines and local bindings |
-| `TypedGlobalLevels.agda` | 364 | Resolve level definitions from checked body typings and graph accessibility. |
+| `TypedGlobalLevels.agda` | 373 | Resolve level definitions from checked body typings and graph accessibility. |
 | `TypedGlobalLevelsAudit.agda` | 204 | Audit multi-hop conversion, inequality and direct and indirect opaque dependencies. |
 | `ComputedLevelType.agda` | 139 | Transfer level comparison through type reduction. |
 | `ComputedLevelTypeAudit.agda` | 119 | Verify computed dependent codomains and inconclusive cases. |
 | `OpenLevelRecovery.agda` | 65 | Recover applications from typed open computations and refute unequal results. |
-| `GlobalLevelFunctions.agda` | 170 | Interpret checked function spines and derive symbolic search thresholds. |
+| `GlobalLevelFunctions.agda` | 195 | Interpret checked function spines and derive symbolic search thresholds. |
+| `MixedFunctionAudit.agda` | 153 | Check acyclic calls and substitution images capturing a local alias. |
 | `GlobalLevelFunctionAudit.agda` | 187 | Check higher-order iteration, partial application, recovery and an opaque function. |
-| `LevelTreeSearch.agda` | 127 | Search symbolic trees with separate reduction and depth thresholds. |
+| `LevelTreeSearch.agda` | 149 | Search symbolic trees with separate reduction and depth thresholds. |
 | `LevelSearchRecovery.agda` | 95 | Derive comparison and application recovery decisions from bounded search. |
 | `MixedLevelAudit.agda` | 136 | Check aliases, unrelated declarations and a global function applied to a level. |
 | `LevelTree.agda` | 189 | Reflect declarative comparisons and rebuild symbolic checker paths. |
