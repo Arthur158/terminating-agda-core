@@ -1,7 +1,7 @@
 {-# OPTIONS --erasure #-}
 
 -- A family with different datatype heads in the two branches.
-import Agda.Core.Metatheory.CaseContext as CC
+import Agda.Core.Metatheory.StackReplay as SR
 import Agda.Core.Metatheory.UnificationReplay as UR
 import Agda.Core.Metatheory.GuardedCase as GC
 open import Agda.Core.Prelude
@@ -82,27 +82,16 @@ opaque
   @0 frame : ∀ {@0 α} → Frame α
   frame = FCase {x = "x"} B (sing (dataIxScope B)) branches motive
 
-  @0 natural : ∀ {@0 α β} (p : α ⊆ β) → weakenFrame p frame ≡ frame
-  natural p = refl
-
   @0 choose : Term mempty → Term mempty
   choose = unFrame frame
 
-  @0 finish-no : ∀ {@0 α} (e : Environment mempty α) (us : TermS α (dataFieldScope {d = B} noC))
-    → CC.Runs (MkState e (TDataCon {d = B} noC us) (frame ∷ [])) bool
-  finish-no e TSNil = fuel 2 , refl
-
-  @0 finish-yes : ∀ {@0 α} (e : Environment mempty α) (us : TermS α (dataFieldScope {d = B} yesC))
-    → CC.Runs (MkState e (TDataCon {d = B} yesC us) (frame ∷ [])) unitTy
-  finish-yes e TSNil = fuel 2 , refl
-
   @0 at-no : ∀ {u} → RI.Tag.Seen B noC u → ReducesTo CtxEmpty (choose u) bool
-  at-no (RI.Tag.exposes r) with CC.Under.Select.select frame natural B noC bool finish-no r
-  ... | f , p = ⟨ sing sig ⟩ (More {{f}} ⟨ p ⟩)
+  at-no (RI.Tag.exposes {TSNil} r) =
+    SR.backward (SR.direct r (frame ∷ [])) (⟨ sing sig ⟩ (fuel 3 ⟨ refl ⟩))
 
   @0 at-yes : ∀ {u} → RI.Tag.Seen B yesC u → ReducesTo CtxEmpty (choose u) unitTy
-  at-yes (RI.Tag.exposes r) with CC.Under.Select.select frame natural B yesC unitTy finish-yes r
-  ... | f , p = ⟨ sing sig ⟩ (More {{f}} ⟨ p ⟩)
+  at-yes (RI.Tag.exposes {TSNil} r) =
+    SR.backward (SR.direct r (frame ∷ [])) (⟨ sing sig ⟩ (fuel 3 ⟨ refl ⟩))
 
   @0 flag item : RI.Slot (dataIxScope D)
   flag = RI.first
