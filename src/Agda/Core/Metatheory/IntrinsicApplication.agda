@@ -7,8 +7,8 @@ open import Agda.Core.Rules.Intrinsic
 open import Agda.Core.Metatheory.CoreSyntaxAlgebra
 open import Agda.Core.Metatheory.CoreSubjectReduction
   using (lookup-idSubst; substType-substTop; subst-sortType)
-open import Agda.Core.Metatheory.IntrinsicLets using (Env; Stable; extend)
-open import Agda.Core.Metatheory.IntrinsicSubstitution using (Formed)
+open import Agda.Core.Metatheory.IntrinsicLets using (Env; Stable; extend; define; identity)
+open import Agda.Core.Metatheory.IntrinsicSubstitution using (Formed; ContextOK; formed)
 open import Agda.Core.Metatheory.CheckerCoverage using (attach)
 import Agda.Core.Metatheory.IntrinsicDepth as H
 
@@ -76,11 +76,52 @@ opaque
           (trans (cong (substTerm σ) (lookup-idSubst r w (i ⟨ k ⟩)))
             (sym (lookupSubst-cons-there-c {y = x} σ (substTerm σ v) w (i ⟨ k ⟩)))))
 
+-- Both typing rules instantiate the same open type. Only the let
+-- environment must also account for an equation at the newest slot.
+data Site (Γ : Context α) (@0 x : Name) (a : Type α) (v : Term α) : Context (α ▸ x) → Set where
+  argument : Site Γ x a v (Γ , x ∶ a)
+  binding : Site Γ x a v (CtxLet Γ x v a)
+
+@0 enter : ∀ {Γ : Context α} {Ξ a v} {σ : α ⇒ β} {Δ} →
+  Site Γ x a v Ξ → Env σ Γ Δ → Δ ⊢ⁱ substTerm σ v ∶ substType σ a →
+  Env (σ ▹ x ↦ substTerm σ v) Ξ Δ
+enter {Γ = Γ} {a = a} {v} {σ} {Δ} argument e d =
+  extend {σ = σ} {Γ} {Δ} {a} {substTerm σ v} e d
+enter {Γ = Γ} {a = a} {v} {σ} {Δ} binding e d =
+  define {σ = σ} {Γ} {Δ} {a} {v} e d
+
+-- The argument only needs certification at this particular image.
+@0 instantiate : ∀ {Γ : Context α} {Ξ a v} {c : Type (α ▸ x)} {σ : α ⇒ β} {Δ} →
+  Site Γ x a v Ξ → Family Ξ c → Env σ Γ Δ →
+  Δ ⊢ⁱ substTerm σ v ∶ substType σ a →
+  Formed Δ (substType σ (substTop {t = Type} {x = x} (singScope Γ) v c))
+instantiate {x = x} {Γ = Γ} {v = v} {c} {σ} {Δ} site cod e d =
+  transport (Formed Δ) (sym (direct {x = x} σ (singScope Γ) v c)) (cod (enter site e d))
+
+@0 at-identity : ∀ {Γ : Context α} {Ξ a v} {c : Type (α ▸ x)} →
+  Site Γ x a v Ξ → ContextOK Γ → Family Ξ c → Γ ⊢ⁱ v ∶ a →
+  Formed Γ (substTop {t = Type} {x = x} (singScope Γ) v c)
+at-identity {x = x} {Γ = Γ} {a = a} {v} {c} site ok cod d =
+  let r = singScope Γ
+      arg = transport (λ z → Γ ⊢ⁱ z ∶ substType (idSubst r) a) (sym (substTerm-id r v))
+        (transport (λ b → Γ ⊢ⁱ v ∶ b) (sym (substType-id r a)) d)
+  in transport (Formed Γ) (substType-id r (substTop {t = Type} {x = x} r v c))
+    (instantiate {c = c} site cod (identity Γ ok) arg)
+
+@0 result-at : ∀ {Γ : Context α} {Ξ a v} {c : Type (α ▸ x)} →
+  Site Γ x a v Ξ → Stable Γ v a → Family Ξ c → Family Γ (substTop {t = Type} {x = x} (singScope Γ) v c)
+result-at {c = c} site arg cod e = instantiate {c = c} site cod e (arg e)
+
 @0 result-family : ∀ {Γ : Context α} {b v} {c : Type (α ▸ x)} →
   Stable Γ v b → Family (Γ , x ∶ b) c → Family Γ (substTop {t = Type} {x = x} (singScope Γ) v c)
-result-family {x = x} {Γ} {b} {v} {c} arg cod {σ = σ} {Δ} e =
-  transport (Formed Δ) (sym (direct {x = x} σ (singScope Γ) v c))
-    (cod (extend {x = x} {σ} {Γ} {Δ} {b} {substTerm σ v} e (arg e)))
+result-family {x = x} {Γ} {b} {v} {c} = result-at {x = x} {Γ} {a = b} {v} {c} argument
+
+@0 let-family : ∀ {Γ : Context α} {b v} {c : Type (α ▸ x)} →
+  Stable Γ v b → Family (CtxLet Γ x v b) c → Family Γ (substTop {t = Type} {x = x} (singScope Γ) v c)
+let-family {x = x} {Γ} {b} {v} {c} = result-at {x = x} {Γ} {a = b} {v} {c} binding
+
+@0 from-body : ∀ {Γ : Context α} {u b} → Stable Γ u b → Family Γ b
+from-body body e = formed (body e)
 
 @0 application : ∀ {Γ : Context α} {s q b f v} {c : Type (α ▸ x)} →
   Stable Γ f (El s (TPi q x b c)) → Stable Γ v b → Family (Γ , x ∶ b) c →
