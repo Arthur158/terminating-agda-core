@@ -87,6 +87,17 @@ private
   reduce rigid (e , h) p _ = N.preserve e h p
 
 module Under (m : Mode) where
+  -- The fields have the same names but their types can depend on
+  -- different parameters. Lift the chosen environment at each field.
+  opaque
+    unfolding RScope extScope substExtScopeKeep
+    @0 telescope : ∀ {σ : α ⇒ β} {Γ Δ} {@0 r : RScope Name} (rs : Singleton r)
+      (as : Telescope α r) (bs : Telescope β r) → Env m σ Γ Δ →
+      Env m (substExtScopeKeep rs σ) (addContextTel Γ as) (addContextTel Δ bs)
+    telescope (sing []) ⌈⌉ ⌈⌉ h = h
+    telescope (sing (_ ∷ r)) (ExtendTel _ x a as) (ExtendTel _ .x b bs) h =
+      telescope (sing r) as bs (lift m a b h)
+
   private
     @0 keep : ∀ {σ : α ⇒ β} {@0 x} {Γ Δ} (a : Type α) → Env m σ Γ Δ →
       Env m (liftBindSubst {x = x} {y = x} σ) (Γ , x ∶ a) (Δ , x ∶ substType σ a)
@@ -169,7 +180,7 @@ module Under (m : Mode) where
   ... | Just (Erased refl) = Just (mobile-head (λ _ → CTRefl))
   ... | Nothing = Nothing
 
-open Under arbitrary public
+open Under arbitrary public hiding (telescope)
 module Rename = Under rigid
 
 -- A free variable can acquire a different type on rebinding. Rebuild the
@@ -199,16 +210,7 @@ module Target where
   data-head Δ (TData d ps is) = return (d , (ps , is) ⟨ ReducesTo-refl-Data ⟩)
   data-head Δ v = reduceToData Δ v "replay expected a datatype"
 
-  -- The fields have the same names but their types can depend on
-  -- different parameters. Only local equations and freeness are needed.
-  opaque
-    unfolding RScope extScope substExtScopeKeep
-    @0 telescope : ∀ {σ : α ⇒ β} {Γ Δ} {@0 r : RScope Name} (rs : Singleton r)
-      (as : Telescope α r) (bs : Telescope β r) → Env rigid σ Γ Δ →
-      Env rigid (substExtScopeKeep rs σ) (addContextTel Γ as) (addContextTel Δ bs)
-    telescope (sing []) ⌈⌉ ⌈⌉ h = h
-    telescope (sing (_ ∷ r)) (ExtendTel _ x a as) (ExtendTel _ .x b bs) h =
-      telescope (sing r) as bs (lift rigid a b h)
+  open Rename public using (telescope)
 
   @0 root : (Δ : Context β) (t : Term β) → TCM (Σ[ a ∈ Type β ] Δ ⊢ t ~ t ∶ a)
   root Δ (TVar x) = neutralLookup Δ x (lookupLet Δ (proj₂ x)) refl
