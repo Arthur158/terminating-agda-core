@@ -273,6 +273,14 @@ The extracted workers now check data and record parameters, both parts of an exp
 
 The [audit](../src/Agda/Core/Metatheory/RecursiveValidityAudit.agda) constructs a valid let, rejects an alternative proof of the same term beneath any number of casts, inverts a twice-cast Pi type, and derives local evidence from successful public level inference. The public bridges still require `Checks` or `Covered`. General public success gives formation of the result and its sort. The function type rule now records both component levels. Deriving recursive evidence for all workers remains open.
 
+### Automatic substitution through casts
+
+[DeclarationFamilies](../src/Agda/Core/Metatheory/DeclarationFamilies.agda) now constructs the evidence required by StructuralSubstitution for non-reflexive casts. Each cast requires a stable source derivation, a comparison accepted by EquationInspection and a target that remains formed in every admissible environment. The raw conversion rules are unchanged.
+
+Application codomains, definition types and cast targets share a formation search. It recognizes level expressions directly and can check more complex annotations with the Core checker. The resulting typing tree must itself pass structural inspection, including any inserted casts. The level proof commutes with substitution for all six sorts. The default adds 24 steps to the explicit derivation size for synthesized proofs. Search failure is inconclusive.
+
+[CastFamiliesAudit](../src/Agda/Core/Metatheory/CastFamiliesAudit.agda) replaces manual evidence for a cast to an annotated Level, carries a converted abstract application through a let and substitutes an arbitrary certified level into both sides of a comparison. It rejects malformed type and level annotations despite successful reductions. A reduction ending at a stuck variable still falls outside the stable-head test.
+
 ### Functions without a visible body
 
 [DeclarationFamilies](../src/Agda/Core/Metatheory/DeclarationFamilies.agda) extracts the open codomain from a certified product using binder inversion. A structural proof of the type code plus a substitution-invariant boundary can supply a uniform family. When a variable may change its head, `specialize` instead checks the actual substituted type before reading back formation. With ContextOK and both premise certificates, `certify` reconstructs the exact application certificate on success.
@@ -287,7 +295,7 @@ For raw derivations, `BodyFamilies.codomain` can also check the declared result 
 
 After image-based search misses, mobile replay uses the family with stable context entries and the mobile argument. The validator uses the actual certified argument at identity substitution. If needed, entries can be reconstructed by checking successive declaration types in their original scopes. This only certifies the lookup types. The validator still visits all premises.
 
-[BodyFamiliesAudit](../src/Agda/Core/Metatheory/BodyFamiliesAudit.agda) recovers a variable's family for an arbitrary lookup type. It exercises application and let results whose type is a beta redex, including a nested example with shadowing. It separately checks that the validator needs no extra parent evidence and that an ill-typed discarded argument still blocks certification. The declaration route above covers additional function heads. General conversion stability remains open.
+[BodyFamiliesAudit](../src/Agda/Core/Metatheory/BodyFamiliesAudit.agda) recovers a variable's family for an arbitrary lookup type. It exercises application and let results whose type is a beta redex, including a nested example with shadowing. It separately checks that the validator needs no extra parent evidence and that an ill-typed discarded argument still blocks certification. The declaration route above covers additional function heads. Automatic cast support is partial. General conversion stability remains open.
 
 ### Substitution with surviving declarations
 
@@ -1834,9 +1842,10 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `UniverseLookupAudit.agda` | 104 | Check converted variables at universes and Level, including exhausted fuel and malformed declarations. |
 | `ProductTransferAudit.agda` | 95 | Check nested product casts and application, including malformed computations and incorrect binder selection. |
 | `ConversionFormationAudit.agda` | 138 | Test computed casts, distinct sort annotations and rejection of ill-typed erased arguments. |
-| `DeclarationFamilies.agda` | 206 | Recover families from certified product formation or a checked codomain and specialize at individual arguments. |
+| `DeclarationFamilies.agda` | 252 | Recover families from certified product formation or a checked codomain and specialize at individual arguments. |
+| `CastFamiliesAudit.agda` | 119 | Test structural recovery under casts, substituted levels and malformed targets. |
 | `DeclarationFamiliesAudit.agda` | 135 | Test abstract function application, nested uses and universe boundaries after substitution. |
-| `BodyFamilies.agda` | 55 | Recover result families from structural derivations and compose them through applications and lets. |
+| `BodyFamilies.agda` | 45 | Recover result families from structural derivations and compose them through applications and lets. |
 | `BodyFamiliesAudit.agda` | 150 | Check automatic family recovery, parent obligations and rejection of malformed casts. |
 | `MobileFamilies.agda` | 75 | Use stable declarations and substitution families to form application and let results under weakening. |
 | `ContextInstantiationAudit.agda` | 126 | Check surviving type and level variables, shadowing and arbitrary mobile arguments. |

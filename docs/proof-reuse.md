@@ -2,6 +2,10 @@
 
 The useful test for an abstraction is what a new proof author must supply. This guide lists the existing clients and the parts a new client still has to prove. All source links refer to modules under `src/Agda/Core/Metatheory`.
 
+## When the derivation contains a cast
+
+Use `BodyFamilies.derive d` to obtain stability under substitutions respecting local equations. Use `DeclarationFamilies.structural-at n d` for an explicit bound. To diagnose a miss, test `EquationInspection.inspect-types cv` and `DeclarationFamilies.target n Γ a` separately. The former certifies transport of a comparison. The latter must establish stable formation of the target, including computed levels. A successful raw type check alone cannot supply either guarantee.
+
 ## When the function body is unavailable
 
 Use `DeclarationFamilies.certified` on an intrinsic function typing for a uniform family. For a particular argument, `result` can check the substituted boundary even if the uniform route fails. Use `certify` to preserve the application tree. These latter operations require ContextOK. For a raw derivation use `BodyFamilies.codomain` to check a supported declaration or `BodyFamilies.derive` for substitution stability of a supported application. A result-family proof alone does not establish that the function is typed.
