@@ -4,7 +4,7 @@ The useful test for an abstraction is what a new proof author must supply. This 
 
 ## When the endpoints have Core typings at Level
 
-For checked global applications in a level-only context, use `GlobalLevelFunctions.Check.At.classify raw Δ wf levels rs p q`. The two typings suffice to try both the decision and eventual discovery proof. Use `At.recover` with the typings after substitution when a neutral function becomes a global application. Neither route asks for a search budget. The body recognizer accepts higher-order local code and delegates references inside the body to the checked constant resolver.
+For checked global applications in a level-only context, use `GlobalLevelFunctions.Check.At.classify raw Δ wf levels rs p q`. The two typings suffice to try both the decision and eventual discovery proof. Use `At.recover` with the typings after substitution when a neutral function becomes a global application. Use `At.recover-source` with a context substitution and the two original typings to avoid reconstructing target typings. These routes follow acyclic dependencies through checked functions without a caller-supplied budget. An active dependency, unsupported body or opaque reference yields no evidence. For new interpretations specialize `LevelTermination.Program` by shape and reuse `TypedLevelEvaluation.Indexed` and `TypedOpenLevels.In.Indexed`.
 
 For mixed contexts, use `TypedGlobalLevels.Check.classify-mixed raw rs fuel wf d e` or `recover-mixed raw cs rs n fuel wf d e`. These check the free variables that occur, including aliases defined by context lets. They do not need a `Levels` proof for the target.
 

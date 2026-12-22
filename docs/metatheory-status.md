@@ -679,11 +679,13 @@ Given two closed typings at Level, `classify` returns one of three outcomes. Out
 
 [GlobalLevelFunctions](../src/Agda/Core/Metatheory/GlobalLevelFunctions.agda) interprets applications in contexts of free level variables. At a global head it obtains the closed body typing from the full signature. It recognizes that body at the requested simple shape and transfers its interpretation across one delta step. A function supplies both a reduction to a lambda and an action on every interpreted argument. Consequently a partially applied function may itself be passed to another function.
 
-The proof follows the typing derivation on both sides of each application. It checks simple shapes at conversion and after dependent instantiation. The body recognizer can use local binders and checked global constants. It still delegates global dependencies to the constant graph proof, which requires zero arity. In particular this gives no rule for arbitrary recursive calls. Axioms, unrecognized bodies and shape mismatches can yield `Nothing`.
+The shared program syntax indexes global evidence by simple shape. The numeric proof specializes this to `Ground`, which has a constructor only at Level. The open interpreter can instead supply a function action. The same recognizer checks the caller and all reached bodies, including references under binders. It checks shapes at conversion and after dependent instantiation.
 
-On success, `At.classify` returns the conversion decision and a threshold above which the symbolic search always returns a decision. Every variable leaf is declared at Level by induction on the target context. `At.recover` takes the substituted endpoint typings, substitution equations, source neutral comparison and result type exposure. It derives both lambda exposures and both trees, yielding the recovery decision and eventual search success. The search threshold concerns discovery of evidence. A positive decision separately supplies the production checker bound.
+`At.descend` follows computational dependencies in either declaration order. Each path starts with one slot per signature entry and consumes one per definition. Sibling branches inherit the same remaining slots and active set. They can reuse a definition. The theorem `reject-active` proves that revisiting a name on the current path yields `Nothing`. Axioms, exhausted slots and unsupported code also yield no decision. The bound controls proof construction only. It does not bound machine evaluation. Success proves the interpretation at the requested shape. Completeness for every acyclic signature and termination of recursive functions remain open.
 
-[GlobalLevelFunctionAudit](../src/Agda/Core/Metatheory/GlobalLevelFunctionAudit.agda) checks a higher-order iterator and successor in one raw signature. It proves that twice inc i converts to suc (suc i), refutes conversion to suc i and derives eventual discovery. It also checks recovery after replacing a neutral function by twice inc and verifies that an axiom yields no decision.
+On success, `At.classify` returns the conversion decision and a threshold above which the symbolic search always returns a decision. Every variable leaf is declared at Level by induction on the target context. `At.recover` takes the substituted endpoint typings, substitution equations, source neutral comparison and result type exposure. It derives both lambda exposures and both trees, yielding the recovery decision and eventual search success. `At.recover-source` accepts the original typings and a context substitution instead. It interprets only the images demanded by free occurrences. The search threshold concerns discovery of evidence. A positive decision separately supplies the production checker bound.
+
+[GlobalLevelFunctionAudit](../src/Agda/Core/Metatheory/GlobalLevelFunctionAudit.agda) checks a higher-order iterator and successor in one raw signature. It proves that twice inc i converts to suc (suc i), refutes conversion to suc i and derives eventual discovery. It also checks recovery after replacing a neutral function by twice inc and verifies that an axiom yields no decision. A further test defines four using two calls to double, which applies twice to inc. It checks both declaration directions, shared dependencies, recovery from source typings, a transitive axiom and a simulated back edge.
 
 ### Mixed contexts and symbolic search
 
@@ -1560,17 +1562,17 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `ComputedLevelType.agda` | 139 | Transfer level comparison through type reduction. |
 | `ComputedLevelTypeAudit.agda` | 119 | Verify computed dependent codomains and inconclusive cases. |
 | `OpenLevelRecovery.agda` | 65 | Recover applications from typed open computations and refute unequal results. |
-| `GlobalLevelFunctions.agda` | 135 | Interpret checked function spines and derive symbolic search thresholds. |
-| `GlobalLevelFunctionAudit.agda` | 135 | Check higher-order iteration, partial application, recovery and an opaque function. |
+| `GlobalLevelFunctions.agda` | 170 | Interpret checked function spines and derive symbolic search thresholds. |
+| `GlobalLevelFunctionAudit.agda` | 187 | Check higher-order iteration, partial application, recovery and an opaque function. |
 | `LevelTreeSearch.agda` | 127 | Search symbolic trees with separate reduction and depth thresholds. |
 | `LevelSearchRecovery.agda` | 95 | Derive comparison and application recovery decisions from bounded search. |
 | `MixedLevelAudit.agda` | 136 | Check aliases, unrelated declarations and a global function applied to a level. |
 | `LevelTree.agda` | 189 | Reflect declarative comparisons and rebuild symbolic checker paths. |
-| `TypedOpenLevels.agda` | 214 | Interpret supported Core typings with free level variables. |
+| `TypedOpenLevels.agda` | 221 | Interpret supported Core typings with free level variables. |
 | `TypedOpenLevelsAudit.agda` | 82 | Check higher-order calls and independent free variables. |
-| `TypedLevelEvaluation.agda` | 214 | Extract numeric evaluation and conversion bounds from supported Core typings. |
+| `TypedLevelEvaluation.agda` | 225 | Extract numeric evaluation and conversion bounds from supported Core typings. |
 | `TypedLevelEvaluationAudit.agda` | 86 | Check higher-order computation, unequal heights, local bindings and the global boundary. |
-| `LevelTermination.agda` | 206 | Evaluation and depth for named levels with higher-order local computation |
+| `LevelTermination.agda` | 216 | Evaluation and depth for named levels with higher-order local computation |
 | `GlobalLevels.agda` | 36 | Extract evaluation from whole-signature termination |
 | `GlobalLevelsAudit.agda` | 108 | Checked higher-order example and rejection of an indirect cycle |
 | `SizeDomain.agda` | 98 | Well-founded size domains, natural numbers and path orders |
