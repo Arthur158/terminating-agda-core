@@ -8,6 +8,10 @@ open import Agda.Core.Checkers.Converter using (reduceTo)
 open import Agda.Core.TCM.Instances
 open import Agda.Core.Rules.Conversion
 import Agda.Core.Metatheory.ClosureReplay as Closure
+import Agda.Core.Metatheory.StackReplay as S
+open import Agda.Core.Metatheory.IntrinsicLets using (compose-law)
+open import Agda.Core.Metatheory.CoreSyntaxAlgebra using (substTerm-comp)
+open import Agda.Core.Metatheory.CoreSubjectReduction using (substStack)
 open import Agda.Core.Metatheory.IntrinsicApplication using (Family)
 open import Agda.Core.Metatheory.IntrinsicLets using (Stable)
 open import Agda.Core.Metatheory.ReductionSubst using (Equations; equations; isStableWHNF-stuck; isStableWHNF-subst)
@@ -40,22 +44,36 @@ extract p e = Closure.resume e p
 
 -- After substitution any finite zigzag preserves the entire set of
 -- results. A single completed run suffices for the whole chain.
-data Connected (Γ : Context α) : Term α → Term α → Set where
+data Connected : ∀ {@0 α} → Context α → Term α → Term α → Set where
   identity : Connected Γ u u
   structural : R.Chain u v → Connected Γ u v
   edge : ReducesTo Γ u v → Connected Γ u v
+  prefix : ∀ {t} → R.Path Γ (sing sig) (makeState u) t → Connected Γ u (unState (singScope Γ) t)
   reverse-edge : Connected Γ u v → Connected Γ v u
   chain : Connected Γ u v → Connected Γ v w → Connected Γ u w
+  eliminate : ∀ (k : Stack α) {Γ : Context α} {u v} → Connected Γ u v →
+    Connected Γ (unStack k u) (unStack k v)
+  image : ∀ {σ : α ⇒ β} {Γ Δ u v} → Equations σ Γ Δ → Connected Γ u v →
+    Connected Δ (substTerm σ u) (substTerm σ v)
+
+-- Quantify over destination stacks. A subsequent substitution can
+-- introduce a new elimination whose argument has no source preimage.
+@0 contextual : ∀ {σ : α ⇒ β} {Γ Δ u v} → Connected Γ u v → Equations σ Γ Δ →
+  (k : Stack β) → S.Same Δ (unStack k (substTerm σ u)) (unStack k (substTerm σ v))
+contextual identity e k = S.both (λ h → h) (λ h → h)
+contextual {σ = σ} (structural p) e k = S.structural σ p k
+contextual (edge p) e k = S.replay e p k
+contextual (prefix p) e k = S.partial e p k
+contextual (reverse-edge p) e k = S.flip-same (contextual p e k)
+contextual (chain p q) e k = S.compose (contextual p e k) (contextual q e k)
+contextual {σ = σ} (eliminate st {u = u} {v} p) e k =
+  S.nest σ {u = u} {v} st k (contextual p e (substStack σ st ++ k))
+contextual {σ = τ} {Δ = Θ} (image {σ = σ} {Γ} {Δ} {u = u} {v} (equations h) p) (equations g) k
+  rewrite substTerm-comp σ τ u | substTerm-comp σ τ v =
+  contextual p (equations (compose-law {σ = σ} {τ} {Γ} {Δ} {Θ} h g)) k
 
 @0 transfer : Connected Γ u v → Continue Γ v u × Continue Γ u v
-transfer identity = (λ _ h → h) , (λ _ h → h)
-transfer (structural p) = (λ {σ = σ} _ → R.run-chain {σ = σ} p) , (λ {σ = σ} _ → R.reverse-chain {σ = σ} p)
-transfer (edge p) = (λ eq → Closure.residual eq p) , extract p
-transfer (reverse-edge p) = let f , g = transfer p in g , f
-transfer (chain p q) =
-  let f , g = transfer p
-      h , k = transfer q
-  in (λ eq x → h eq (f eq x)) , (λ eq x → g eq (k eq x))
+transfer p = (λ e → S.forward (contextual p e [])) , (λ e → S.backward (contextual p e []))
 
 -- The resulting join is local. Its common reduct can itself be neutral.
 data Result (Γ : Context α) : Term α → Term α → Set where
