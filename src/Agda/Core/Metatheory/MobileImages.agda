@@ -44,13 +44,25 @@ now {Γ = Γ} {v} {a} h =
   transport (λ b → Γ ⊢ⁱ v ∶ b) (weakenType-id a)
     (transport (λ t → Γ ⊢ⁱ t ∶ weakenType subRefl a) (weakenTerm-id v) (h (ctxWk-refl Γ)))
 
+-- Keep the full weakening proof when a caller must cross more binders.
+record Witness (Γ : Context α) (v : Term α) (a : Type α) : Set where
+  constructor witness
+  field
+    @0 later : Mobile Γ v a
+
+@0 recover : ∀ {σ : α ⇒ β} {Δ : Context β} → Table σ Δ → (t : Term α) (b : Type β) →
+  Maybe (Witness Δ (substTerm σ t) b)
+recover tab (TVar (⟨ w ⟩ k)) b = do
+  entry a h ← tab k
+  Erased refl ← synEqType a b
+  Just (witness h)
+recover _ _ _ = Nothing
+
 @0 use : ∀ {σ : α ⇒ β} {Δ : Context β} → Table σ Δ → (t : Term α) (b : Type β) →
   Maybe (Δ ⊢ⁱ substTerm σ t ∶ b)
-use {Δ = Δ} tab (TVar (⟨ w ⟩ k)) b = do
-  entry a h ← tab k
-  Erased e ← synEqType a b
-  Just (transport (λ c → Δ ⊢ⁱ _ ∶ c) e (now h))
-use _ _ _ = Nothing
+use {σ = σ} tab t b = do
+  witness m ← recover {σ = σ} tab t b
+  Just (now m)
 
 -- Keep the assigned type computationally visible even when the
 -- equality of substitution images is proved by an opaque lemma.
