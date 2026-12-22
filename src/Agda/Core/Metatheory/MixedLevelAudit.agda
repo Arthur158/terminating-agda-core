@@ -29,6 +29,13 @@ import Agda.Core.Metatheory.LevelTreeSearch as S
 
 import Agda.Core.Metatheory.LevelSearchRecovery as B
 
+import Agda.Core.Metatheory.MixedLevelBudget as M
+import Agda.Core.Metatheory.LevelTree as T
+import Agda.Core.Metatheory.ComputedLevelType as C
+import Agda.Core.Metatheory.ProductionCorrectness as PC
+open import Agda.Core.Metatheory.NeutralReduction using (neutral)
+open import Agda.Core.Metatheory.CoreSubjectReduction using (ReducesTo-refl-LSuc)
+
 module Agda.Core.Metatheory.MixedLevelAudit where
 
 private
@@ -55,7 +62,7 @@ opaque
     ctxSubst-cons-extend ctxSubst-empty weakenTerm-id weakenType-id ctxWk-refl
     local-kind consume-agree In.extend O.decide coerce-subRefl coerce-subBindKeep-id
     substTerm-id substTerm-ext substTerm-comp lookup-composeSubst lookupSubst-cons-there-c
-    composeSubst-liftBind-cons R.fn R.f R.ctx
+    composeSubst-liftBind-cons R.fn R.f R.ctx PC.WithRawSig.wfFullSig-defs PC.WithRawSig.lookupWfDefTab
 
   instance
     @0 sig : Signature
@@ -134,3 +141,53 @@ opaque
     (λ _ → A.recover {σ = SNil ▹ "f" ↦ inc} {Δ = ctx} (equations (from-context global-cs)) source)
   global-recovered = witness (B.At.recover {σ = SNil ▹ "f" ↦ inc} {Δ = ctx}
     (equations (from-context global-cs)) (sing sig) source (fuel 12))
+
+  -- No local budget is specified. The alias demands a tree for its body.
+  -- The intervening free function has no interpretation.
+  module @0 Budget = M.At raw ctx checked
+
+  @0 i-known : Budget.Demand ti
+  i-known = Budget.free (⟨ "i" ⟩ inThere (inThere inHere)) C.exact refl
+
+  @0 z-known : Budget.Demand tz
+  z-known = Budget.alias (⟨ "z" ⟩ inHere) {u = TLSuc i} C.exact refl
+    (T.rise ReducesTo-refl-LSuc (T.atom (neutral (CNVar refl)) refl)) C.exact
+
+  @0 inferred : B.Found (Budget.compare-levels (sing sig) applied tz)
+  inferred = Budget.compare-levels-ok (sing sig) applied tz (tt , i-known) z-known
+
+  @0 captured : ctx ⊢ TApp fn i ∶ levelType
+  captured = TyApp typed ti
+
+  @0 under-binder : B.Found (Budget.compare-levels (sing sig) captured tz)
+  under-binder = Budget.compare-levels-ok (sing sig) captured tz ((tt , z-known) , i-known) z-known
+
+  @0 demanded-function : Budget.Demand tg → ⊥
+  demanded-function h = fst h
+
+  @0 automatic-alias : EventuallyOkGen (sing sig)
+    (λ fl → convertTermCheck {{fl = fl}} ctx (TApp inc i) z levelType)
+  automatic-alias = witness (fst <$> Budget.certify (sing sig) applied tz)
+
+  @0 automatic-apart : ctx ⊢ z ≅ i ∶ levelType → ⊥
+  automatic-apart = witness (fst <$> Budget.certify (sing sig) tz ti)
+
+  @0 reject-used : Budget.infer tg ≡ Nothing
+  reject-used = refl
+
+  -- The second alias depends on the first and shares its free leaf.
+  @0 more : Context (mempty ▸ "i" ▸ "g" ▸ "z" ▸ "w")
+  more = CtxLet ctx "w" (TLMax z i) levelType
+
+  @0 w older-z : Term (mempty ▸ "i" ▸ "g" ▸ "z" ▸ "w")
+  w = TVar (⟨ "w" ⟩ inHere)
+  older-z = TVar (⟨ "z" ⟩ inThere inHere)
+
+  @0 tw : more ⊢ w ∶ levelType
+  tw = TyTVar
+  @0 toz : more ⊢ older-z ∶ levelType
+  toz = TyTVar
+
+  @0 nested : EventuallyOkGen (sing sig)
+    (λ fl → convertTermCheck {{fl = fl}} more w older-z levelType)
+  nested = witness (fst <$> M.At.certify raw more checked (sing sig) tw toz)
