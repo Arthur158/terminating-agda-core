@@ -707,6 +707,14 @@ Given a derivation `h : Γ ⊢ u ∶ a`, [TyTerm-local](../src/Agda/Core/Metathe
 
 [LocalEvidence](../src/Agda/Core/Metatheory/LocalEvidence.agda) builds units, pairs, reflexive equalities and structurally supported casts by Agda instance search. For transparent derivations, `persistent h (λ _ → auto)` can establish validity under all typed substitutions. Search can get stuck on opaque terms or residual obligations. [LocalSearch](../src/Agda/Core/Metatheory/LocalSearch.agda) can also attempt these obligations given the source derivation and substitution. A single traversal in LocalSubstitution computes both the proof type and the search procedure. When unification solves the target equations, BranchFactor checks exact reconstruction and image typing before search enters the refined body. An absurd branch needs a certified conflict. Stuck outcomes supply neither proof. The search is partial and uses the existing typing rules. [LocalContraction](../src/Agda/Core/Metatheory/LocalContraction.agda) gives open beta and zeta substitution for weakening-stable arguments and bodies with the corresponding local evidence.
 
+### Replaying casts through a shared reduct
+
+Suppose the two sides reduce to the same variable A. After substitution, σ(A) may itself compute. LocalSearch.pivot reads the reductions on either side of a type comparison and builds two continuations. Given the equations of the typed substitution, each continuation turns a completed run of σ(A) into a run of its endpoint with the same result. The shared term can be arbitrary. The search checks sort transport separately and runs the shared term once. LocalSubstitution.convert supplies the equations when consuming the certificate.
+
+LocalSearch.replay-ok proves eventual success given successful sort and pivot inspection and a completed reduction of the substituted shared term. The bound comes from that reduction alone. The solver tries structural transport first and retains convertType as a fallback. This is a local result for one substitution. Uniform stability still requires evidence across all environments.
+
+In LocalSubstitutionAudit, A becomes an annotated Level. At fuel 2 the solver succeeds while convertType fails on the same types. A second comparison puts an annotation and a let on opposite sides. These are fuel tests for erased proof search, with no claim about production checker speed.
+
 [LocalSubstitutionAudit](../src/Agda/Core/Metatheory/LocalSubstitutionAudit.agda) exercises all five branch rules. In the example from BranchAudit, the original trace solves x = no. Substituting no changes the target trace to deletion. Substituting yes cannot satisfy the obligations, by the existing impossibility theorem. The audit also proves persistence for a case nested inside a lambda and let, and for a cast through a local type alias. These results leave unrestricted subject reduction and automatic certification of arbitrary worker runs open.
 
 ### Structural substitution
@@ -1951,8 +1959,8 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `EquationConversion.agda` | 235 | Operational conversion under let equations |
 | `IntrinsicApplication.agda` | 137 | Formation of dependent application results |
 | `IntrinsicApplicationAudit.agda` | 84 | Dependent application and cast boundaries |
-| `LocalSearch.agda` | 68 | Proof search for casts, refined branches and conflicts |
-| `LocalSubstitution.agda` | 416 | Typed substitution through casts and dependent branches |
+| `LocalSearch.agda` | 118 | Proof search for casts, refined branches and conflicts |
+| `LocalSubstitution.agda` | 424 | Typed substitution through casts and dependent branches |
 | `TraceComposition.agda` | 109 | Induced substitution of appended traces and composition of replay proofs |
 | `DependentReplay.agda` | 108 | Replay a fresh solution with a dependent suffix |
 | `TraceCompositionAudit.agda` | 123 | Transport a computed payload case and replay two dependent solutions |
@@ -1965,7 +1973,7 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `SubstitutionImages.agda` | 56 | Direct images, equality transport and typed substitutions |
 | `DirectInspection.agda` | 77 | Decide directness of terms, fields and branch derivations |
 | `SubstitutionSearch.agda` | 48 | Check images in arbitrary target contexts |
-| `LocalSubstitutionAudit.agda` | 366 | Positive and negative substitution tests across all branch rules |
+| `LocalSubstitutionAudit.agda` | 398 | Positive and negative substitution tests across all branch rules |
 | `StructuralSubstitution.agda` | 164 | Mutual derivation of stability for terms and arguments |
 | `IntrinsicSpineAudit.agda` | 171 | Indexed constructor, record and malformed hidden parameter |
 | `IntrinsicLetAudit.agda` | 136 | Retained and inlined aliases, incompatible same-universe replacement and open annotation |

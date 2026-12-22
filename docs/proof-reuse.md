@@ -2,6 +2,10 @@
 
 The useful test for an abstraction is what a new proof author must supply. This guide lists the existing clients and the parts a new client still has to prove. All source links refer to modules under `src/Agda/Core/Metatheory`.
 
+## When a variable starts computing after substitution
+
+For one substitution use `LocalSearch.apply-typed` with a typed substitution or `apply-images` to validate the images first. For a cast alone use `replay-cast`. With `CType p q`, inspect the sorts in p and use `pivot q` to expose the shared reduct. For eventual success apply `replay-ok` to the two inspection equations and a run of the substituted reduct. No run of either enclosing expression is required. Keep target formation separate for intrinsic typing.
+
 ## When the derivation contains a cast
 
 Use `BodyFamilies.derive d` to obtain stability under substitutions respecting local equations. Use `DeclarationFamilies.structural-at n d` for an explicit bound. To diagnose a miss, test `EquationInspection.inspect-types cv` and `DeclarationFamilies.target n Γ a` separately. The former certifies transport of a comparison. The latter must establish stable formation of the target, including computed levels. A successful raw type check alone cannot supply either guarantee.
