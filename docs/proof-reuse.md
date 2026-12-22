@@ -2,6 +2,10 @@
 
 The useful test for an abstraction is what a new proof author must supply. This guide lists the existing clients and the parts a new client still has to prove. All source links refer to modules under `src/Agda/Core/Metatheory`.
 
+## When the function body is unavailable
+
+Use `DeclarationFamilies.certified` on an intrinsic function typing for a uniform family. For a particular argument, `result` can check the substituted boundary even if the uniform route fails. Use `certify` to preserve the application tree. These latter operations require ContextOK. For a raw derivation use `BodyFamilies.codomain` to check a supported declaration or `BodyFamilies.derive` for substitution stability of a supported application. A result-family proof alone does not establish that the function is typed.
+
 ## When the open body has a typing derivation
 
 Try `BodyFamilies.body d` for a let body or `BodyFamilies.codomain f` for a function derivation. A successful `evidence h` supplies the family expected by `MobileFamilies.result`. For nested applications and lets the inner argument needs substitution stability, whereas the outer argument only needs mobility. Failure leaves the existing searches available. A result family alone cannot certify the child derivations.

@@ -273,13 +273,21 @@ The extracted workers now check data and record parameters, both parts of an exp
 
 The [audit](../src/Agda/Core/Metatheory/RecursiveValidityAudit.agda) constructs a valid let, rejects an alternative proof of the same term beneath any number of casts, inverts a twice-cast Pi type, and derives local evidence from successful public level inference. The public bridges still require `Checks` or `Covered`. General public success gives formation of the result and its sort. The function type rule now records both component levels. Deriving recursive evidence for all workers remains open.
 
+### Functions without a visible body
+
+[DeclarationFamilies](../src/Agda/Core/Metatheory/DeclarationFamilies.agda) extracts the open codomain from a certified product using binder inversion. A structural proof of the type code plus a substitution-invariant boundary can supply a uniform family. When a variable may change its head, `specialize` instead checks the actual substituted type before reading back formation. With ContextOK and both premise certificates, `certify` reconstructs the exact application certificate on success.
+
+For raw derivations, `BodyFamilies.codomain` can also check the declared result type of an abstract function. This covers Level, primitive types, infinite sorts and finite sorts indexed by recognized level expressions. Function typing is a separate obligation. `BodyFamilies.derive` composes persistent application premises using the recovered family.
+
+[DeclarationFamiliesAudit](../src/Agda/Core/Metatheory/DeclarationFamiliesAudit.agda) revisits `f : (ℓ : Level) → Set ℓ` without the earlier manual structural support proof. It certifies the original application, then uses it inside a let. A separate local assumption `g : (X : Set₁) → X` exercises argument-specific recovery. Set₀ succeeds, while a converted argument with a mismatched written universe fails the alignment test. This is a limit on certificate recovery. The conversion rules are unchanged.
+
 ### Result families from body derivations
 
 [BodyFamilies](../src/Agda/Core/Metatheory/BodyFamilies.agda) computes a structural depth from the typing proof and builds support for the existing substitution theorem. This covers variables, level operations, universes, primitive types, literals, supported annotations and reflexive casts. A stable typing yields formation of its result in each admissible environment. For nested lets and applications with a visible lambda, the search composes the inner argument's substitution stability with the family of the inner body. It does not require stability of the whole lambda.
 
 After image-based search misses, mobile replay uses the family with stable context entries and the mobile argument. The validator uses the actual certified argument at identity substitution. If needed, entries can be reconstructed by checking successive declaration types in their original scopes. This only certifies the lookup types. The validator still visits all premises.
 
-[BodyFamiliesAudit](../src/Agda/Core/Metatheory/BodyFamiliesAudit.agda) recovers a variable's family for an arbitrary lookup type. It exercises application and let results whose type is a beta redex, including a nested example with shadowing. It separately checks that the validator needs no extra parent evidence and that an ill-typed discarded argument still blocks certification. Arbitrary function heads and nontrivial conversions remain outside this derivation search.
+[BodyFamiliesAudit](../src/Agda/Core/Metatheory/BodyFamiliesAudit.agda) recovers a variable's family for an arbitrary lookup type. It exercises application and let results whose type is a beta redex, including a nested example with shadowing. It separately checks that the validator needs no extra parent evidence and that an ill-typed discarded argument still blocks certification. The declaration route above covers additional function heads. General conversion stability remains open.
 
 ### Substitution with surviving declarations
 
@@ -1826,7 +1834,9 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `UniverseLookupAudit.agda` | 104 | Check converted variables at universes and Level, including exhausted fuel and malformed declarations. |
 | `ProductTransferAudit.agda` | 95 | Check nested product casts and application, including malformed computations and incorrect binder selection. |
 | `ConversionFormationAudit.agda` | 138 | Test computed casts, distinct sort annotations and rejection of ill-typed erased arguments. |
-| `BodyFamilies.agda` | 100 | Recover result families from structural derivations and compose them through applications and lets. |
+| `DeclarationFamilies.agda` | 206 | Recover families from certified product formation or a checked codomain and specialize at individual arguments. |
+| `DeclarationFamiliesAudit.agda` | 135 | Test abstract function application, nested uses and universe boundaries after substitution. |
+| `BodyFamilies.agda` | 55 | Recover result families from structural derivations and compose them through applications and lets. |
 | `BodyFamiliesAudit.agda` | 150 | Check automatic family recovery, parent obligations and rejection of malformed casts. |
 | `MobileFamilies.agda` | 75 | Use stable declarations and substitution families to form application and let results under weakening. |
 | `ContextInstantiationAudit.agda` | 126 | Check surviving type and level variables, shadowing and arbitrary mobile arguments. |
