@@ -10,6 +10,9 @@ open import Agda.Core.Metatheory.CoreSubjectReduction using (ReducesTo-refl-Pi)
 open import Agda.Core.Metatheory.ReductionSubst using (Equations; equations)
 open import Agda.Core.Metatheory.NeutralTransport
 import Agda.Core.Metatheory.ResumedConversionAudit as R
+import Agda.Core.Metatheory.NeutralSearchBound as NB
+import Agda.Core.Metatheory.ComputingApplication as Compute
+open import Agda.Core.Metatheory.CheckerCompleteness using (_≤F_; TCMOk)
 open import Agda.Core.Metatheory.CheckerAgreementAudit using (from-just)
 
 module Agda.Core.Metatheory.NeutralTransportAudit
@@ -78,6 +81,16 @@ opaque
 
   @0 resumed : Δ ⊢ TApp g (wrap TLZero) ~ TApp g TLZero ∶ sortType (STyp (wrap TLZero))
   resumed = extract (runTCM (At.transport-spine law delayed) (testEnv 8)) tt
+
+  @0 nested-bound : ∀ i → fuel 0 ≤F i →
+    TCMOk (MkTCEnv (sing sig) i) (Compute.recover keep nested)
+  nested-bound = snd (NB.At.Bound.recover-ok keep (sing sig) nested
+    ((refl , tt) , Left ((refl , tt) , tt)))
+
+  @0 delayed-bound : ∀ i → fuel 4 ≤F i →
+    TCMOk (MkTCEnv (sing sig) i) (Compute.recover law delayed)
+  delayed-bound = snd (NB.At.Bound.recover-ok law (sing sig) delayed
+    ((refl , tt) , Right (tt , TLZero , (⟨ sing sig ⟩ (fuel 4 ⟨ refl ⟩)))))
 
 -- No image, redex or destination context is supplied to the recognizer.
 private open module @0 G = Globals globals

@@ -1,18 +1,21 @@
 {-# OPTIONS --erasure #-}
 
 open import Agda.Core.Prelude
+import Agda.Core.Metatheory.FrameCompleteness as FC
+import Agda.Core.Metatheory.ConversionArguments as Arg
+open import Agda.Core.Metatheory.CheckerCompleteness using (EventuallyOk)
 open import Agda.Core.Name
 open import Agda.Core.Raw
 open import Agda.Core.Syntax
 open import Agda.Core.Rules.Typing
 open import Agda.Core.Rules.Conversion using (ConvNeutral; ConvTerm; CNProj; CNVar)
-open import Agda.Core.Metatheory.ReductionSubst using (equations)
+open import Agda.Core.Metatheory.ReductionSubst using (Equations; equations)
 import Agda.Core.Metatheory.ComputingApplication as Compute
 open import Agda.Core.Checkers.ScopeCheck as SC
 open import Agda.Core.Checkers.TypeCheck using (inferType; checkType)
 open import Agda.Core.TCM.Instances
 open import Agda.Core.Metatheory.AuditSupport
-open import Agda.Core.Reduce using (reduce)
+open import Agda.Core.Reduce using (reduce; ReducesTo)
 open import Agda.Core.Metatheory.CoreTypingMetatheory using (ReducesTo-det)
 open import Agda.Core.Metatheory.ConversionFragment using (same)
 open import Agda.Core.Metatheory.LevelComparison using (equal-sort)
@@ -164,8 +167,25 @@ opaque
     read-box variable-box ~ read-box variable-box ∶ levelType
   neutral-field = CNProj (sing _) (CNVar refl) ReducesTo-refl-Rec
 
+  @0 install-box : Equations (SNil ▹ "r" ↦ boxed) (CtxExtend CtxEmpty "r" box-ty) CtxEmpty
+  install-box = equations λ where
+    (Zero ⟨ IsZero refl ⟩) _ ()
+    (Suc _ ⟨ IsSuc () ⟩)
+
   @0 computed-field : CtxEmpty ⊢ read-box boxed ≅ read-box boxed ∶ levelType
-  computed-field = extract (runTCM (Compute.recover {σ = SNil ▹ "r" ↦ boxed} {Δ = CtxEmpty}
-    (equations λ where
-      (Zero ⟨ IsZero refl ⟩) _ ()
-      (Suc _ ⟨ IsSuc () ⟩)) neutral-field) (MkTCEnv (sing sig) (fuel 12))) tt
+  computed-field = extract (runTCM (Compute.recover install-box neutral-field)
+    (MkTCEnv (sing sig) (fuel 12))) tt
+
+  @0 bare : Term mempty
+  bare = TRecCon box (TSCons {x = "f"} TLZero TSNil)
+
+  @0 exposed : ReducesTo CtxEmpty boxed bare
+  exposed = ⟨ sing sig ⟩ (fuel 2 ⟨ refl ⟩)
+
+  @0 projected-run : ReducesTo CtxEmpty (read-box boxed) TLZero
+  projected-run = ⟨ sing sig ⟩ (fuel 4 ⟨ refl ⟩)
+
+  @0 projection-bound : EventuallyOk (sing sig) (λ _ → Compute.recover install-box neutral-field)
+  projection-bound = FC.At.recover-ok install-box (sing sig) neutral-field
+    (FC.runs (FC.fires exposed refl) (FC.fires exposed refl)
+      (FC.whole projected-run) (FC.whole projected-run) (Arg.identical refl))

@@ -1,6 +1,11 @@
 {-# OPTIONS --erasure #-}
 open import Agda.Core.Prelude
+import Agda.Core.Metatheory.FrameCompleteness as FC
+import Agda.Core.Metatheory.NeutralSearchBound as NB
+import Agda.Core.Metatheory.ConversionArguments as Arg
+open import Agda.Core.Metatheory.CheckerCompleteness using (EventuallyOk; TCMOk; _≤F_)
 open import Agda.Core.Name
+open import Agda.Core.Reduce using (ReducesTo)
 open import Agda.Core.Raw
 open import Agda.Core.Syntax
 open import Agda.Core.Rules.Conversion
@@ -10,7 +15,7 @@ open import Agda.Core.Checkers.TypeCheck using (checkType)
 open import Agda.Core.TCM.Instances
 open import Agda.Core.Metatheory.AuditSupport using (fuel; extract; ok)
 open import Agda.Core.Metatheory.CoreSubjectReduction using (ReducesTo-refl-Data)
-open import Agda.Core.Metatheory.ReductionSubst using (equations)
+open import Agda.Core.Metatheory.ReductionSubst using (Equations; equations)
 import Agda.Core.Metatheory.NeutralImages as N
 import Agda.Core.Metatheory.EquationConversion as C
 import Agda.Core.Metatheory.ReverseDomain as R
@@ -143,15 +148,22 @@ opaque
       (CRedR (⟨ sing sig ⟩ (fuel 2 ⟨ refl ⟩)) CRefl))
     (CBranchesCons (CBBranch other (sing other) (sing _) (sing _) _ _ CRefl) CBranchesNil))
 
+  @0 forward-law : (b : Type mempty) →
+    Equations ((SNil ▹ "n" ↦ TLSuc TLZero) ▹ "u" ↦ TVar (⟨ "v" ⟩ inHere))
+      openCtx (CtxExtend CtxEmpty "v" b)
+  forward-law b = equations λ where
+    (Zero ⟨ IsZero refl ⟩) _ ()
+    (Suc _ ⟨ IsSuc (IsZero refl) ⟩) _ ()
+    (Suc _ ⟨ IsSuc (IsSuc ()) ⟩)
+
   @0 forward : (b : Type mempty) → TCM (CtxExtend CtxEmpty "v" b ⊢
     split "v" "x" False ~ split "v" "y" True ∶ result (TLSuc TLZero))
-  forward b = Forward.At.transport-spine
-    {σ = (SNil ▹ "n" ↦ TLSuc TLZero) ▹ "u" ↦ TVar (⟨ "v" ⟩ inHere)}
-    {Δ = CtxExtend CtxEmpty "v" b}
-    (equations λ where
-      (Zero ⟨ IsZero refl ⟩) _ ()
-      (Suc _ ⟨ IsSuc (IsZero refl) ⟩) _ ()
-      (Suc _ ⟨ IsSuc (IsSuc ()) ⟩)) indexed
+  forward b = Forward.At.transport-spine (forward-law b) indexed
+
+  @0 neutral-bound : ∀ i → fuel 0 ≤F i →
+    TCMOk (MkTCEnv (sing sig) i) (forward (atIndex (TLSuc TLZero)))
+  neutral-bound = snd (NB.At.Bound.transport-ok (forward-law (atIndex (TLSuc TLZero)))
+    (sing sig) indexed ((refl , tt) , tt , tt))
 
   @0 transported : CtxExtend CtxEmpty "v" (atIndex (TLSuc TLZero)) ⊢
     split "v" "x" False ~ split "v" "y" True ∶ result (TLSuc TLZero)
@@ -164,14 +176,16 @@ opaque
   @0 closed : (t : Term mempty) (x : Name) → Bool → Term mempty
   closed t x b = TCase {x = x} D (sing _) t (arms b) (mark b (motive x))
 
+  @0 close-law : (l t : Term mempty) →
+    Equations ((SNil ▹ "n" ↦ l) ▹ "u" ↦ t) openCtx CtxEmpty
+  close-law l t = equations λ where
+    (Zero ⟨ IsZero refl ⟩) _ ()
+    (Suc _ ⟨ IsSuc (IsZero refl) ⟩) _ ()
+    (Suc _ ⟨ IsSuc (IsSuc ()) ⟩)
+
   @0 evaluate : (l t : Term mempty) → TCM (CtxEmpty ⊢
     closed t "x" False ≅ closed t "y" True ∶ result l)
-  evaluate l t = Compute.recover
-    {σ = (SNil ▹ "n" ↦ l) ▹ "u" ↦ t} {Δ = CtxEmpty}
-    (equations λ where
-      (Zero ⟨ IsZero refl ⟩) _ ()
-      (Suc _ ⟨ IsSuc (IsZero refl) ⟩) _ ()
-      (Suc _ ⟨ IsSuc (IsSuc ()) ⟩)) indexed
+  evaluate l t = Compute.recover (close-law l t) indexed
 
   @0 one : Term mempty
   one = TLSuc TLZero
@@ -200,3 +214,15 @@ opaque
 
   @0 checked-nullary : typed TLZero second
   checked-nullary = tt , tt
+
+  @0 bare-first : Term mempty
+  bare-first = TDataCon {d = D} k (TSCons {x = "f"} one TSNil)
+
+  @0 expose-first : ReducesTo CtxEmpty first bare-first
+  expose-first = ⟨ sing sig ⟩ (fuel 2 ⟨ refl ⟩)
+
+  @0 field-bound : EventuallyOk (sing sig) (λ _ → evaluate one first)
+  field-bound = FC.At.recover-ok (close-law one first) (sing sig) indexed
+    (FC.runs {p = TSort (STyp one)} {q = TSort (STyp one)}
+      (FC.fires expose-first refl) (FC.fires expose-first refl)
+      (FC.whole (⟨ sing sig ⟩ (fuel 8 ⟨ refl ⟩))) (FC.whole (⟨ sing sig ⟩ (fuel 8 ⟨ refl ⟩))) (Arg.identical refl))

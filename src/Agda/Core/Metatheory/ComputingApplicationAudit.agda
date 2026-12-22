@@ -1,5 +1,10 @@
 {-# OPTIONS --erasure #-}
 open import Agda.Core.Prelude
+import Agda.Core.Metatheory.FrameCompleteness as FC
+import Agda.Core.Metatheory.ConversionFragment as CF
+import Agda.Core.Metatheory.LevelComparison as LC
+import Agda.Core.Metatheory.ConversionArguments as Arg
+open import Agda.Core.Metatheory.CheckerCompleteness using (EventuallyOk; TCMOk; _≤F_)
 open import Agda.Core.Name
 open import Agda.Core.Syntax
 open import Agda.Core.Reduce
@@ -102,3 +107,46 @@ opaque
   @0 different-results : ok (runTCM (frames CtxEmpty R.ident successor
     (FApp z) (FApp TLZero) levelType) (N.testEnv 24)) → ⊥
   different-results ()
+
+  -- No successful checker run is supplied. The two results are max(0,0)
+  -- and 0, and the level comparison requires both inequalities.
+  @0 zero-run : ReducesTo CtxEmpty TLZero TLZero
+  zero-run = ⟨ sing sig ⟩ (fuel 1 ⟨ refl ⟩)
+
+  @0 max-run : ReducesTo CtxEmpty z z
+  max-run = ⟨ sing sig ⟩ (fuel 1 ⟨ refl ⟩)
+
+  @0 related : Arg.Argument CtxEmpty z TLZero levelType
+  related = Arg.levels
+    (LC.maximum-of max-run (LC.bottom zero-run (LC.at-zero zero-run))
+      (LC.bottom zero-run (LC.at-zero zero-run)))
+    (LC.bottom zero-run (LC.left-max max-run (LC.at-zero zero-run)))
+
+  @0 identity-run : ReducesTo CtxEmpty R.ident R.ident
+  identity-run = ⟨ sing sig ⟩ (fuel 1 ⟨ refl ⟩)
+
+  @0 guaranteed : EventuallyOk (sing sig) (λ _ → recover R.law N.nested)
+  guaranteed = FC.At.recover-ok R.law (sing sig) N.nested
+    (FC.runs (FC.fires identity-run refl) (FC.fires identity-run refl)
+      (FC.whole (⟨ sing sig ⟩ (fuel 16 ⟨ refl ⟩))) (FC.whole (⟨ sing sig ⟩ (fuel 16 ⟨ refl ⟩))) related)
+
+  @0 universe-run : ReducesTo CtxEmpty universe universe
+  universe-run = ⟨ sing sig ⟩ (fuel 1 ⟨ refl ⟩)
+
+  @0 sorts : CF.Fragment CtxEmpty (sortType (STyp z))
+    (El (STyp (TLSuc z)) (TSort (STyp TLZero)))
+  sorts = CF.universe (LC.equal-sort refl)
+    (LC.types (LC.maximum-of max-run (LC.bottom zero-run (LC.at-zero zero-run))
+        (LC.bottom zero-run (LC.at-zero zero-run)))
+      (LC.bottom zero-run (LC.left-max max-run (LC.at-zero zero-run))))
+    (⟨ sing sig ⟩ (fuel 1 ⟨ refl ⟩)) (⟨ sing sig ⟩ (fuel 1 ⟨ refl ⟩))
+
+  @0 dependent-bound : EventuallyOk (sing sig) (λ _ → recover law source)
+  dependent-bound = FC.At.recover-ok law (sing sig) source
+    (FC.type-runs (FC.fires universe-run refl) (FC.fires universe-run refl)
+      (FC.remainder (⟨ sing sig ⟩ (fuel 1 ⟨ refl ⟩))) (FC.remainder (⟨ sing sig ⟩ (fuel 1 ⟨ refl ⟩))) sorts)
+
+  -- This threshold is derived by normalization of the certificate.
+  @0 from-seven : ∀ i → fuel 7 ≤F i →
+    TCMOk (MkTCEnv (sing sig) i) (recover law source)
+  from-seven = snd dependent-bound
