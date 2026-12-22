@@ -7,7 +7,7 @@ open import Agda.Core.Rules.Typing
 open import Agda.Core.Rules.Conversion
 open import Agda.Core.Metatheory.LevelTermination
   using (Kind; lvl; arrow; Local; nil; push; Lookup; here; there; LocalTerm; base; up;
-         maximum; ann; var; lam; app; let-in; module Model; module Slice)
+         maximum; ann; ref; var; lam; app; let-in; module Model; module Slice)
 open import Agda.Core.Metatheory.ErasureCorrectness using (EvalC; EvCLZero; EvCLSuc; EvCLMax)
 open import Agda.Core.Metatheory.ConversionSubst using (evalC-reduces)
 import Agda.Core.Metatheory.NumericLevels as N
@@ -59,29 +59,35 @@ opaque
 no-global : NameIn defScope → Set
 no-global _ = ⊥
 
-@0 move : ∀ {g : Local α} {t A} (B : Kind) → LocalTerm no-global g t A → Maybe (LocalTerm no-global g t B)
-move {A = A} B p = do
-  refl ← agree A B
-  Just p
+-- Keep body recognition independent of the proof carried by a reference.
+module Recognize (selected : NameIn defScope → Set)
+  (@0 choose : ∀ f → Maybe (selected f)) where
+  @0 move : ∀ {g : Local α} {t A} (B : Kind) → LocalTerm selected g t A → Maybe (LocalTerm selected g t B)
+  move {A = A} B p = do
+    refl ← agree A B
+    Just p
 
-@0 derive : Γ ⊢ t ∶ a → Maybe (LocalTerm no-global (context Γ) t (shape a))
-derive {Γ = Γ} {a = a} (TyTVar {x}) =
-  let A , h = local-kind (context Γ) x in move (shape a) (var h)
-derive TyLZero = Just base
-derive (TyLSuc p) = up <$> derive p
-derive (TyLMax p q) = maximum <$> derive p <*> derive q
-derive (TyAnn _ _ p) = ann <$> derive p
-derive (TyLam p) = lam <$> derive p
-derive {a = a} (TyApp p q) = do
-  h ← derive p
-  j ← derive q
-  move (shape a) (app h j)
-derive {a = a} (TyLet p q) = do
-  h ← derive p
-  j ← derive q
-  move (shape a) (let-in h j)
-derive {a = a} (TyConv p _) = derive p >>= move (shape a)
-derive _ = Nothing
+  @0 derive : Γ ⊢ t ∶ a → Maybe (LocalTerm selected (context Γ) t (shape a))
+  derive {Γ = Γ} {a = a} (TyTVar {x}) =
+    let A , h = local-kind (context Γ) x in move (shape a) (var h)
+  derive {a = a} (TyDef {f}) = choose f >>= λ h → move (shape a) (ref h)
+  derive TyLZero = Just base
+  derive (TyLSuc p) = up <$> derive p
+  derive (TyLMax p q) = maximum <$> derive p <*> derive q
+  derive (TyAnn _ _ p) = ann <$> derive p
+  derive (TyLam p) = lam <$> derive p
+  derive {a = a} (TyApp p q) = do
+    h ← derive p
+    j ← derive q
+    move (shape a) (app h j)
+  derive {a = a} (TyLet p q) = do
+    h ← derive p
+    j ← derive q
+    move (shape a) (let-in h j)
+  derive {a = a} (TyConv p _) = derive p >>= move (shape a)
+  derive _ = Nothing
+
+open Recognize no-global (λ _ → Nothing) public
 
 -- Numeric evidence keeps the entire tree of successors and maxima.
 -- EvalC additionally lets the arrow interpretation perform beta steps.

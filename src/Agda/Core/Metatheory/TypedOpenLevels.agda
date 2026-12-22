@@ -72,22 +72,26 @@ module In {@0 δ : Scope Name} (@0 Δ : Context δ) where
   body {x = x} σ w b = trans (substTerm-comp (liftBindSubst σ) (idSubst (singScope Δ) ▹ x ↦ w) b)
     (substTerm-ext (consume-agree σ Δ w) b)
 
-  @0 fundamental : LocalTerm no-global L u A → Env L ρ → Red A (substTerm ρ u)
-  fundamental base h = _ , T.base ReducesTo-refl-LZero
-  fundamental (up a) h = _ , T.rise ReducesTo-refl-LSuc (snd (fundamental a h))
-  fundamental (maximum a b) h = _ , T.join ReducesTo-refl-LMax
-    (snd (fundamental a h)) (snd (fundamental b h))
-  fundamental (ref ()) h
-  fundamental (var j) h = h j
-  fundamental {A = A} (ann d) h = expand {A = A} (structural (link (annL same))) (fundamental d h)
-  fundamental {A = arrow A B} {ρ} (lam {x = x} {b = b} d) h {w} a =
-    expand {A = B} (beta Δ w (substTerm (liftBindSubst ρ) b))
-      (transport (Red B) (sym (body ρ w b)) (fundamental {ρ = ρ ▹ x ↦ w} d (extend {ρ = ρ} h a)))
-  fundamental (app a b) h = fundamental a h (fundamental b h)
-  fundamental {A = B} {ρ} (let-in {x = x} {a = a} {b} l r) h =
-    let w = substTerm ρ a in expand {A = B} (zeta Δ w (substTerm (liftBindSubst ρ) b))
-      (transport (Red B) (sym (body ρ w b))
-        (fundamental {ρ = ρ ▹ x ↦ w} r (extend {ρ = ρ} h (fundamental l h))))
+  module Interpret (selected : NameIn (Globals.defScope globals) → Set)
+    (@0 resolve : ∀ f → selected f → Red lvl (TDef f)) where
+    @0 fundamental : LocalTerm selected L u A → Env L ρ → Red A (substTerm ρ u)
+    fundamental base h = _ , T.base ReducesTo-refl-LZero
+    fundamental (up a) h = _ , T.rise ReducesTo-refl-LSuc (snd (fundamental a h))
+    fundamental (maximum a b) h = _ , T.join ReducesTo-refl-LMax
+      (snd (fundamental a h)) (snd (fundamental b h))
+    fundamental (ref i) h = resolve _ i
+    fundamental (var j) h = h j
+    fundamental {A = A} (ann d) h = expand {A = A} (structural (link (annL same))) (fundamental d h)
+    fundamental {A = arrow A B} {ρ} (lam {x = x} {b = b} d) h {w} a =
+      expand {A = B} (beta Δ w (substTerm (liftBindSubst ρ) b))
+        (transport (Red B) (sym (body ρ w b)) (fundamental {ρ = ρ ▹ x ↦ w} d (extend {ρ = ρ} h a)))
+    fundamental (app a b) h = fundamental a h (fundamental b h)
+    fundamental {A = B} {ρ} (let-in {x = x} {a = a} {b} l r) h =
+      let w = substTerm ρ a in expand {A = B} (zeta Δ w (substTerm (liftBindSubst ρ) b))
+        (transport (Red B) (sym (body ρ w b))
+          (fundamental {ρ = ρ ▹ x ↦ w} r (extend {ρ = ρ} h (fundamental l h))))
+
+  open Interpret no-global (λ _ ()) public
 
 @0 Levels : Context α → Set
 Levels CtxEmpty = ⊤
