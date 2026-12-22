@@ -37,7 +37,7 @@ private
   require-present (Just p) _ = p
 
 opaque
-  unfolding ScopeThings RScope extScope subExtScope subToSubst R.bound
+  unfolding ScopeThings RScope extScope subExtScope subToSubst R.bound R.premise
 
   @0 code : ∀ {@0 α} → Term α
   code = TLet "k" TLZero TLevel

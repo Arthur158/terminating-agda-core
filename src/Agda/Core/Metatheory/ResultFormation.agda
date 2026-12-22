@@ -13,6 +13,7 @@ import Agda.Core.Metatheory.TypeReadback as T
 open import Agda.Core.Metatheory.CoreSyntaxAlgebra using (substTerm-id; substType-id; weakenTerm-id; weakenType-id)
 open import Agda.Core.Metatheory.CoreTypingMetatheory using (ctxWk-refl)
 import Agda.Core.Metatheory.FamilyUses as U
+import Agda.Core.Metatheory.OpenFormation as O
 open import Agda.Core.Metatheory.CoreSubjectReduction using (substTerm-weaken-drop; subst-sortType)
 import Agda.Core.Metatheory.LevelFamilies as L
 import Agda.Core.Metatheory.PolyFamilies as P
@@ -146,11 +147,33 @@ opaque
     Just λ d → T.readback {s = k} {u = v} ok (transport (λ b → Γ ⊢ⁱ v ∶ b) e d)
   bound site s _ = Nothing
 
-@0 recognize : ∀ {Ξ} → Site Γ x a v Ξ → (c : Type (α ▸ x)) → Maybe (Result Γ a v c)
-recognize site (El k (TSort s)) with synEqSort k (sucSort s)
+@0 known : ∀ {Ξ} → Site Γ x a v Ξ → (c : Type (α ▸ x)) → Maybe (Result Γ a v c)
+known site (El k (TSort s)) with synEqSort k (sucSort s)
 ... | Just (Erased refl) = sort-result site s
 ... | Nothing = Nothing
-recognize site c@(El s (TVar i)) with bound site s i
+known site c@(El s (TVar i)) with bound site s i
 ... | Just proof = Just proof
 ... | Nothing = poly site c
-recognize site c = poly site c
+known site c = poly site c
+
+module Open = O.Build supply
+
+opaque
+  unfolding ScopeThings
+  -- In the original target context the argument premise can discharge
+  -- a use directly, even if its computation is outside the recognizer.
+  @0 premise : (Γ : Context α) (x : Name) (a : Type α) (v : Term α) →
+    O.Resolve (Γ ⊢ⁱ v ∶ a) (idSubst (singScope Γ) ▹ x ↦ v) Γ
+  premise Γ x a v (TVar (⟨ _ ⟩ (Zero ⟨ IsZero refl ⟩))) b = do
+    Erased e ← synEqType a b
+    Just (transport (λ c → Γ ⊢ⁱ v ∶ c) e)
+  premise Γ x a v t b = Open.independent (idSubst (singScope Γ) ▹ x ↦ v) Γ t b
+
+@0 structural : ∀ {Ξ} → Site Γ x a v Ξ → (c : Type (α ▸ x)) → Maybe (Result Γ a v c)
+structural {Γ = Γ} {x} {a} {v} site c =
+  Open.derive (idSubst (singScope Γ) ▹ x ↦ v) Γ (premise Γ x a v) c
+
+@0 recognize : ∀ {Ξ} → Site Γ x a v Ξ → (c : Type (α ▸ x)) → Maybe (Result Γ a v c)
+recognize site c with known site c
+... | Just make = Just make
+... | Nothing = structural site c
