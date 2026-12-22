@@ -4,7 +4,9 @@ open import Agda.Core.Name
 open import Agda.Core.Syntax
 open import Agda.Core.Rules.Typing
 open import Agda.Core.Rules.Intrinsic
-open import Agda.Core.Metatheory.SimpleRecognition using (shape)
+open import Agda.Core.Rules.Conversion using (CTypeRefl)
+import Agda.Core.Metatheory.MobileFormation as M
+import Agda.Core.Metatheory.TypeReadback as T
 open import Agda.Core.Metatheory.SimpleFormation using (lev; prim; formed)
 open import Agda.Core.Metatheory.IntrinsicUniverses using (Kind; sort-formed)
 open import Agda.Core.Metatheory.IntrinsicFormation using (formation)
@@ -35,35 +37,47 @@ private
 -- Reconstruct a typing after weakening from the rule and its premises.
 -- A successful reconstruction need not preserve the raw proof tree.
 @0 infer : Γ ⊢ u ∶ a → Maybe (Witness Γ u a)
-infer {a = a} (TyTVar {x = i}) = do
-  h ← shape a
-  Just (witness (W.variable′ i h))
-infer {a = a} (TyDef {f = f}) = do
-  h ← shape a
-  Just (witness (W.global f h))
-infer (TyLam {x = x} {a = b} {b = c} {q = q} t) = do
-  h ← shape b
-  k ← shape c
+infer {Γ = Γ} {a = a} (TyTVar {x = i}) = do
+  h ← M.recognize Γ a
+  Just (witness (W.General.variable′ i h))
+infer {Γ = Γ} {a = a} (TyDef {f = f}) = do
+  h ← M.recognize Γ a
+  Just (witness (W.General.global f h))
+infer {Γ = Γ} (TyLam {x = x} {a = b} {b = c} {q = q} t) = do
+  h ← M.recognize Γ b
+  k ← M.kinds Γ (piSort (typeSort b) (typeSort c))
   witness m ← infer t
-  Just (witness (W.lambda {x = x} {q} h k m))
-infer {a = a} (TyApp {x = x} {c = c} f t) = do
-  h ← shape a
+  Just (witness (W.General.lambda {x = x} {q} h k m))
+infer {Γ = Γ} {a = a} (TyApp {x = x} {c = c} f t) = do
+  h ← M.recognize Γ a
   witness m ← infer f
   witness n ← infer t
-  Just (witness (W.apply {x = x} {b = c} h m n))
-infer {a = a} (TyLet {x = x} {b = c} t b) = do
-  h ← shape a
+  Just (witness (W.General.apply {x = x} {b = c} h m n))
+infer {Γ = Γ} {a = a} (TyLet {x = x} {b = c} t b) = do
+  h ← M.recognize Γ a
   witness m ← infer t
   witness n ← infer b
-  Just (witness (W.let-in′ {x = x} {b = c} h m n))
-infer {a = a} (TyAnn _ _ t) = do
-  h ← shape a
+  Just (witness (W.General.let-in′ {x = x} {b = c} h m n))
+infer (TyAnn _ _ t) = do
   witness m ← infer t
-  Just (witness (W.annotation h m))
-infer {a = a} (TyConv t cv) = do
-  h ← shape a
+  Just (witness (W.General.annotation m))
+infer (TyConv t CTypeRefl) = infer t
+infer {Γ = Γ} {a = a} (TyConv t cv) = do
+  h ← M.recognize Γ a
   witness m ← infer t
-  Just (witness (W.cast cv h m))
+  Just (witness (W.General.cast cv h m))
+-- Recover the two formation proofs from the actual type premises.
+-- The stored levels still have to agree at universe boundaries.
+infer {Γ = Γ} {u = TPi q x (El s u) (El k v)} (TyPi _ _ t b) = do
+  ok ← T.align (boundary (El s u))
+  yes ← T.align (boundary (El k v))
+  witness m ← infer t
+  witness n ← infer b
+  j ← M.kinds Γ (piSort s k)
+  let d = W.stable (T.mobile-formation {s = s} {u = u} ok m)
+      c = W.stable (T.mobile-formation {s = k} {u = v} yes n)
+  Just (witness (W.General.type-code {a = El (piSort s k) (TPi q x (El s u) (El k v))}
+    (M.arrow {x = x} {q} d c j)))
 infer TyLevel = Just (witness (W.type-code lev))
 infer (TyPrimTy pt) = Just (witness (W.type-code (prim {pt = pt})))
 infer (TyLit l) = Just (witness (λ _ → TyLit l , attach (TyLit l) (formed prim) 0 tt))
