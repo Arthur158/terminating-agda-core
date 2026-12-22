@@ -4,7 +4,7 @@ open import Agda.Core.Name
 open import Agda.Core.Syntax
 open import Agda.Core.Rules.Typing
 open import Agda.Core.Rules.Intrinsic
-open import Agda.Core.Checkers.Converter using (synEqSort; synEqType)
+open import Agda.Core.Metatheory.ComputedSyntax using (same-sort; same-type)
 open import Agda.Core.Metatheory.IntrinsicSubstitution using
   (Formed; variable-at; zero-level; successor; maximum-level)
 open import Agda.Core.Metatheory.IntrinsicUniverses using (Kind; level-type; sort-formed)
@@ -37,7 +37,7 @@ private
   @0 from-lookup : (Δ : Context β) (v : Term β) (b : Type β) →
     Maybe (H → Formed Δ b) → Maybe (H → Δ ⊢ⁱ v ∶ b)
   from-lookup Δ (TVar i) b (Just f) = do
-    Erased e ← synEqType (lookupVar Δ i) b
+    Erased e ← same-type (lookupVar Δ i) b
     Just λ h → lookup-at Δ i b e (f h)
   from-lookup _ _ _ _ = Nothing
 
@@ -111,19 +111,19 @@ module Build (@0 supply : Provider) where
   @0 carry : (σ : α ⇒ β) (Δ : Context β) → M.Store σ Δ → Resolve H σ Δ → (a : Type α) →
     Maybe (H → Formed Δ (substType σ a))
   carry σ Δ store r (El s TLevel) = do
-    Erased refl ← synEqSort s levelSort
+    Erased refl ← same-sort s levelSort
     Just (λ _ → level-type)
   carry σ Δ store r (El s (TPrimTy pt)) = do
-    Erased refl ← synEqSort s levelSort
+    Erased refl ← same-sort s levelSort
     Just (λ _ → primitive-type pt)
   carry σ Δ store r (El s (TSort k)) = do
-    Erased refl ← synEqSort s (sucSort k)
+    Erased refl ← same-sort s (sucSort k)
     f ← kinds σ Δ r k
     Just λ h → transport (Formed Δ) (sym (subst-sortType σ k))
       (sort-formed {s = substSort σ k} (f h))
   carry σ Δ store r (El s (TPi q x a b)) = do
     let k = piSort {x = x} (typeSort a) (typeSort b)
-    Erased refl ← synEqSort s k
+    Erased refl ← same-sort s k
     f ← kinds σ Δ r k
     d ← carry σ Δ store r a
     let τ = liftBindSubst {x = x} {y = x} σ

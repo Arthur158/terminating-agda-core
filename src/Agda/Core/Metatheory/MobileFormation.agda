@@ -4,7 +4,7 @@ open import Agda.Core.Name
 open import Agda.Core.Syntax
 open import Agda.Core.Rules.Typing
 open import Agda.Core.Rules.Intrinsic
-open import Agda.Core.Checkers.Converter using (synEqType; synEqSort)
+open import Agda.Core.Metatheory.ComputedSyntax using (same-type; same-sort)
 open import Agda.Core.Metatheory.IntrinsicSubstitution using (Formed; zero-level; successor; maximum-level)
 open import Agda.Core.Metatheory.IntrinsicUniverses using (Kind; level-type; sort-formed)
 open import Agda.Core.Metatheory.CheckerCoverage using (primitive-type)
@@ -83,21 +83,21 @@ at-type (arrow {x = x} {q} {a = El s t} {b = El k u} h g j) {Δ = Δ} {p} cw
 
 @0 recognize : (Γ : Context α) (a : Type α) → Maybe (StableType Γ a)
 recognize Γ (El s TLevel) = do
-  Erased refl ← synEqSort s levelSort
+  Erased refl ← same-sort s levelSort
   Just (stable (λ _ → level-type))
 recognize Γ (El s (TPrimTy pt)) = do
-  Erased refl ← synEqSort s levelSort
+  Erased refl ← same-sort s levelSort
   Just (stable (λ _ → primitive-type pt))
 recognize Γ (El s (TSort k)) = do
-  Erased refl ← synEqSort s (sucSort k)
+  Erased refl ← same-sort s (sucSort k)
   h ← kinds Γ k
   Just (sort-code h)
 recognize Γ (El s (TVar i)) = do
-  Erased e ← synEqType (lookupVar Γ i) (sortType s)
+  Erased e ← same-type (lookupVar Γ i) (sortType s)
   h ← kinds Γ s
   Just (reference {i = i} e h)
 recognize Γ (El s (TPi q x a b)) = do
-  Erased refl ← synEqSort s (piSort (typeSort a) (typeSort b))
+  Erased refl ← same-sort s (piSort (typeSort a) (typeSort b))
   h ← recognize Γ a
   g ← recognize (Γ , x ∶ a) b
   j ← kinds Γ (piSort (typeSort a) (typeSort b))

@@ -4,7 +4,7 @@ open import Agda.Core.Name
 open import Agda.Core.Syntax
 open import Agda.Core.Rules.Typing
 open import Agda.Core.Rules.Intrinsic
-open import Agda.Core.Checkers.Converter using (synEqType)
+open import Agda.Core.Metatheory.ComputedSyntax using (same-type)
 open import Agda.Core.Metatheory.SimpleWeakening using (Mobile)
 open import Agda.Core.Metatheory.CoreTypingMetatheory using (CtxWk; ctxWk-refl; ctxWk-extend)
 open import Agda.Core.Metatheory.CoreSubjectReduction using (ctxWk-comp)
@@ -54,7 +54,7 @@ record Witness (Γ : Context α) (v : Term α) (a : Type α) : Set where
   Maybe (Witness Δ (substTerm σ t) b)
 recover tab (TVar (⟨ w ⟩ k)) b = do
   entry a h ← tab k
-  Erased refl ← synEqType a b
+  Erased refl ← same-type a b
   Just (witness h)
 recover _ _ _ = Nothing
 

@@ -8,7 +8,7 @@ open import Agda.Core.Metatheory.IntrinsicApplication using (Site; argument; bin
 open import Agda.Core.Metatheory.IntrinsicSubstitution using
   (ContextOK; Formed; zero-level; successor; maximum-level)
 open import Agda.Core.Metatheory.IntrinsicUniverses using (Kind; level-type; sort-formed)
-open import Agda.Core.Checkers.Converter using (synEqSort; synEqType)
+open import Agda.Core.Metatheory.ComputedSyntax using (same-sort; same-type)
 import Agda.Core.Metatheory.TypeReadback as T
 open import Agda.Core.Metatheory.CoreSyntaxAlgebra using (substTerm-id; substType-id)
 import Agda.Core.Metatheory.FamilyUses as U
@@ -92,7 +92,7 @@ private
     Just (M.level m)
   image Γ v (El s (TPi _ _ _ _)) = Just (λ _ → (λ ()) , (λ l ()))
   image Γ v (El s (TSort (STyp l))) = do
-    Erased refl ← synEqSort s (STyp (TLSuc l))
+    Erased refl ← same-sort s (STyp (TLSuc l))
     ok ← T.align (boundary (El (STyp l) v))
     _ , h ← R.argument Γ v (sortType (STyp l))
     Just (T.mobile-image {l = l} {u = v} ok h)
@@ -143,13 +143,13 @@ opaque
     Maybe (Result Γ a v (El s (TVar i)))
   bound {Γ = Γ} {x} {a} {v} site s (⟨ _ ⟩ (Zero ⟨ IsZero refl ⟩)) = do
     let k = substSort (idSubst (singScope Γ) ▹ x ↦ v) s
-    Erased e ← synEqType a (sortType k)
+    Erased e ← same-type a (sortType k)
     ok ← T.align (boundary (El k v))
     Just λ d → T.readback {s = k} {u = v} ok (transport (λ b → Γ ⊢ⁱ v ∶ b) e d)
   bound site s _ = Nothing
 
 @0 known : ∀ {Ξ} → Site Γ x a v Ξ → (c : Type (α ▸ x)) → Maybe (Result Γ a v c)
-known site (El k (TSort s)) with synEqSort k (sucSort s)
+known site (El k (TSort s)) with same-sort k (sucSort s)
 ... | Just (Erased refl) = sort-result site s
 ... | Nothing = Nothing
 known site c@(El s (TVar i)) with bound site s i
@@ -166,7 +166,7 @@ opaque
   @0 premise : (Γ : Context α) (x : Name) (a : Type α) (v : Term α) →
     O.Resolve (Γ ⊢ⁱ v ∶ a) (idSubst (singScope Γ) ▹ x ↦ v) Γ
   premise Γ x a v (TVar (⟨ _ ⟩ (Zero ⟨ IsZero refl ⟩))) b = do
-    Erased e ← synEqType a b
+    Erased e ← same-type a b
     Just (transport (λ c → Γ ⊢ⁱ v ∶ c) e)
   premise Γ x a v t b = Open.independent (idSubst (singScope Γ) ▹ x ↦ v) Γ t b
 

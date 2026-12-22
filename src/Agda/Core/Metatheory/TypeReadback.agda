@@ -4,7 +4,7 @@ open import Agda.Core.Name
 open import Agda.Core.Syntax
 open import Agda.Core.Rules.Typing
 open import Agda.Core.Rules.Intrinsic
-open import Agda.Core.Checkers.Converter using (synEqSort)
+open import Agda.Core.Metatheory.ComputedSyntax using (same-sort)
 open import Agda.Core.Metatheory.IntrinsicSubstitution using (Formed)
 open import Agda.Core.Metatheory.IntrinsicUniverses using (Kind; level-type; sort-formed)
 open import Agda.Core.Metatheory.IntrinsicApplication using (Family)
@@ -63,7 +63,7 @@ readback {s = s} {u} = by-head (classify (El s u))
 align canonical = Just tt
 align descend = Just tt
 align (universe s k) = do
-  Erased e ← synEqSort s (sucSort k)
+  Erased e ← same-sort s (sucSort k)
   Just e
 
 -- Substitutions can turn a variable into a sort. Only the resulting

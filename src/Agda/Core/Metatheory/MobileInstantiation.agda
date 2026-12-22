@@ -4,7 +4,7 @@ open import Agda.Core.Name
 open import Agda.Core.Syntax
 open import Agda.Core.Rules.Typing
 open import Agda.Core.Rules.Intrinsic
-open import Agda.Core.Checkers.Converter using (synEqSort)
+open import Agda.Core.Metatheory.ComputedSyntax using (same-sort)
 open import Agda.Core.Metatheory.IntrinsicSubstitution using (successor; maximum-level)
 open import Agda.Core.Metatheory.SimpleWeakening using (Mobile; StableType; StableKind; stable; stable-kind)
 open import Agda.Core.Metatheory.CoreSubjectReduction using (subst-sortType; substSort-piSort)
@@ -61,12 +61,12 @@ private
 @0 instantiate : (σ : α ⇒ β) (Δ : Context β) → B.Table σ Δ → (c : Type α) →
   Maybe (StableType Δ (substType σ c))
 instantiate σ Δ tab (El s (TSort k)) = do
-  Erased refl ← synEqSort s (sucSort k)
+  Erased refl ← same-sort s (sucSort k)
   h ← kinds σ Δ tab k
   Just (transport (StableType Δ) (sym (subst-sortType σ k)) (M.sort-code h))
 instantiate σ Δ tab (El s (TPi q x a b)) = do
   let k = piSort {x = x} (typeSort a) (typeSort b)
-  Erased refl ← synEqSort s k
+  Erased refl ← same-sort s k
   h ← kinds σ Δ tab k
   d ← instantiate σ Δ tab a
   c ← instantiate (liftBindSubst σ) (Δ , x ∶ substType σ a) (B.lift σ Δ a tab) b
