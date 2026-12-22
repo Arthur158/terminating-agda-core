@@ -88,10 +88,15 @@ module At {@0 σ : α ⇒ β} {@0 Γ Δ} (@0 eq : Equations σ Γ Δ) where
   argument p (Right (Right (c , w , r))) = R.terms (R.At.connected eq c r)
 
   -- A failed search is inconclusive. In particular same-type is partial.
+  @0 variable-root : (x : NameIn β) (b : Type β) (m : Maybe (Term β)) →
+    lookupLet Δ (proj₂ x) ≡ m → TCM (Δ ⊢ TVar x ~ TVar x ∶ b)
+  variable-root x b Nothing e with same-type (lookupVar Δ x) b
+  ... | Just (Erased refl) = return (CNVar e)
+  ... | Nothing = tcError "Could not verify the substituted variable type and binding"
+  variable-root _ _ (Just _) _ = tcError "Expected a free variable"
+
   @0 root : (t : Term β) (b : Type β) → TCM (Δ ⊢ t ~ t ∶ b)
-  root (TVar x) b with lookupLet Δ (proj₂ x) in e | same-type (lookupVar Δ x) b
-  ... | Nothing | Just (Erased refl) = return (CNVar e)
-  ... | _ | _ = tcError "Could not verify the substituted variable type and binding"
+  root (TVar x) b = variable-root x b _ refl
   root _ _ = tcError "Expected a neutral variable image"
 
   @0 resume : (p : Γ ⊢ u ≅ v ∶ a) → TCM (Argument p)
@@ -102,6 +107,7 @@ module At {@0 σ : α ⇒ β} {@0 Γ Δ} (@0 eq : Equations σ Γ Δ) where
     return (Right (Right (c , w , h)))
 
   @0 inspect : (p : Γ ⊢ u ~ v ∶ a) → TCM (Supports p)
+  @0 descend : (p : Γ ⊢ u ≅ v ∶ a) → TCM (Argument p)
   @0 inspect-arg : (p : Γ ⊢ u ≅ v ∶ a) → TCM (Argument p)
 
   inspect (CNVar {x} _) = root (substTerm σ (TVar x)) (substType σ (lookupVar Γ x))
@@ -119,9 +125,11 @@ module At {@0 σ : α ⇒ β} {@0 Γ Δ} (@0 eq : Equations σ Γ Δ) where
 
   inspect-arg p with I.inspect-terms p
   ... | Just h = return (Right (Left h))
-  inspect-arg (CNeu n) | Nothing = Left <$> inspect n
-  inspect-arg (CTypeTerm (CTNeu n)) | Nothing = Left <$> inspect n
-  inspect-arg p | Nothing = resume p
+  ... | Nothing = tryTCM (descend p) (resume p)
+
+  descend (CNeu n) = Left <$> inspect n
+  descend (CTypeTerm (CTNeu n)) = Left <$> inspect n
+  descend _ = tcError "Expected a nested neutral"
 
   @0 transport-spine : Γ ⊢ u ~ v ∶ a → TCM (Image u v a)
   transport-spine p = replay p <$> inspect p

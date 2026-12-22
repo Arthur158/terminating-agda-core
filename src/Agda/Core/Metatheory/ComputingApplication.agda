@@ -40,19 +40,20 @@ residual Γ l r d = do
 
 -- A successful machine step under a frame exposes the exact remainder.
 -- This also covers a branch or projection that retains an environment.
+@0 select : (Γ : Context α) (u : Term α) (k : Frame α) (v : Term α) →
+  ReducesTo Γ u v → (t : Maybe (State α)) →
+  step Γ (sing sig) (MkState EnvNil v (k ∷ [])) ≡ t →
+  TCM (Σ[ w ∈ Term α ] Connected Γ (unFrame k u) w)
+select Γ u k v h Nothing _ = tcError "Elimination did not compute"
+select Γ u k v h (Just t) e = return (unState (singScope Γ) t ,
+  chain (eliminate (k ∷ []) (edge h))
+    (prefix {t = t} (append-path (enter v (k ∷ [])) (next e done))))
+
 @0 fire : (Γ : Context α) (u : Term α) (k : Frame α) →
   TCM (Σ[ w ∈ Term α ] Connected Γ (unFrame k u) w)
 fire Γ u k = do
   v ⟨ h ⟩ ← reduceTo Γ u
-  select v h
-  where
-  @0 select : ∀ v → ReducesTo Γ u v →
-    TCM (Σ[ w ∈ Term _ ] Connected Γ (unFrame k u) w)
-  select v h with step Γ (sing sig) (MkState EnvNil v (k ∷ [])) in e
-  ... | Nothing = tcError "Elimination did not compute"
-  ... | Just t = return (unState (singScope Γ) t ,
-    chain (eliminate (k ∷ []) (edge h))
-      (prefix {t = t} (append-path (enter v (k ∷ [])) (next e done))))
+  select Γ u k v h _ refl
 
 @0 frames : (Γ : Context α) (u v : Term α) (k l : Frame α) (a : Type α) →
   TCM (Γ ⊢ unFrame k u ≅ unFrame l v ∶ a)
