@@ -665,6 +665,16 @@ The application rule uses the type before the function cast to reconstruct the p
 
 [NeutralReplayAudit](../src/Agda/Core/Metatheory/NeutralReplayAudit.agda) uses forward checking at fuel 32. One hidden function needs two units, with failure at zero and one. A chain with costs two and three succeeds from three onward and fails at two. These checks do not imply global minimality. The theorem still requires a supported comparison and successful certificate preparation. It does not cover arbitrary casts between different product domains.
 
+### From Core typing to numeric evaluation
+
+[TypedLevelEvaluation](../src/Agda/Core/Metatheory/TypedLevelEvaluation.agda) extracts a local level program from a Core typing derivation. It handles variables, zero, successor, maximum, lambdas, applications, lets, annotations and casts. It records function structure and checks that variable lookup, casts and dependent instantiation preserve that structure. The computational part excludes global references. The extracted derivation itself establishes the local typing judgment.
+
+[LevelTermination.Model](../src/Agda/Core/Metatheory/LevelTermination.agda) shares the interpretation of higher-order functions between two observations at ground type. The original observation gives evaluation and a depth bound, allowing opaque leaves. The numeric observation requires zero, successor or maximum with numeric subexpressions. It retains a proof of evaluation to that head. This supplies both the lambda exposure needed for application and the numeric heights needed for comparison.
+
+Given two closed typings at Level, `classify` returns one of three outcomes. Outside the recognized fragment it returns `Nothing`. Equal heights yield a threshold for successful term comparison at every sufficiently large environment and recursion budget. Unequal heights refute declarative conversion using numeric soundness. For a neutral application substituted into the empty context at Level, `At.recover` derives the frame steps, both evaluations and the answer comparison from supported endpoint typings, or refutes conversion of the images.
+
+[TypedLevelEvaluationAudit](../src/Agda/Core/Metatheory/TypedLevelEvaluationAudit.agda) obtains the typing of a higher-order application from the checker. Applying successor twice to zero converts to two and cannot convert to one. The nested identity application also receives a recovery bound without supplied runs or inequalities. These results concern weak-head evaluation and numeric comparison in a closed fragment. They leave termination of arbitrary typed terms and general strong normalization open.
+
 ### Sufficient fuel for conversion recovery
 
 Two independent proofs give sufficient conditions for `ComputingApplication.recover` to succeed after equation-preserving substitution. For a fixed signature singleton, each produces a threshold N and a proof that every fuel budget i ≥ N yields a conversion derivation at the substituted result type. Neither requires a previous successful run of recovery.
@@ -1487,7 +1497,9 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `PredicativityAudit.agda` | 88 | Local certification versus whole-signature termination |
 | `CallAccessibility.agda` | 191 | Well-foundedness of the non-strict calls used by level constants |
 | `LevelCalls.agda` | 130 | Recover call edges under application spines and local bindings |
-| `LevelTermination.agda` | 190 | Evaluation and depth for named levels with higher-order local computation |
+| `TypedLevelEvaluation.agda` | 208 | Extract numeric evaluation and conversion bounds from supported Core typings. |
+| `TypedLevelEvaluationAudit.agda` | 86 | Check higher-order computation, unequal heights, local bindings and the global boundary. |
+| `LevelTermination.agda` | 206 | Evaluation and depth for named levels with higher-order local computation |
 | `GlobalLevels.agda` | 36 | Extract evaluation from whole-signature termination |
 | `GlobalLevelsAudit.agda` | 108 | Checked higher-order example and rejection of an indirect cycle |
 | `SizeDomain.agda` | 98 | Well-founded size domains, natural numbers and path orders |

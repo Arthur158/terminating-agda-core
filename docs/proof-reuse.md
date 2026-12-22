@@ -2,6 +2,12 @@
 
 The useful test for an abstraction is what a new proof author must supply. This guide lists the existing clients and the parts a new client still has to prove. All source links refer to modules under `src/Agda/Core/Metatheory`.
 
+## When the endpoints have Core typings at Level
+
+For closed local computations, try `TypedLevelEvaluation.classify rs d e`. A successful positive decision supplies eventual checker success. A negative decision supplies a refutation of declarative conversion. Treat `Nothing` as inconclusive. Use `numeric d h` for the numeric evaluation tree alone, or `At.recover` for the closed image of a neutral application. The latter needs an equation-preserving substitution, the original neutral comparison, the exact Level result index and supported endpoint typings.
+
+To extend the ground observation while keeping higher-order functions, instantiate `LevelTermination.Model` with a predicate closed under evaluation expansion and proofs for zero, successor and maximum. The original depth observation permits opaque leaves, so it cannot establish a numeric value for a global by itself.
+
 ## When a fixed checker budget is too brittle
 
 For `ComputingApplication.recover`, choose the proof by what happens to the head.
