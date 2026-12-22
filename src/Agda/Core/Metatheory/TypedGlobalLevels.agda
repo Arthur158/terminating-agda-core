@@ -162,18 +162,19 @@ module Check {{@0 sig : Signature}} where
       r ← interpret wf h d
       Just (ready (In.extend Δ {ρ = σ} {A = shape a} {f = u} ρ r))
 
+    @0 check-image : ∀ {@0 β} {Γ : Context β} {σ} →
+      WfFullSignature sig → Levels Δ → CtxSubst σ Γ Δ → (i : NameIn β) (A : Kind) →
+      Maybe (In.Red Δ A (lookupSubst σ (proj₁ i) (proj₂ i)))
+    check-image {Γ = Γ} {σ} wf h cs i A = do
+      refl ← agree (shape (substType σ (lookupVar Γ i))) A
+      interpret wf h (ctxSubst-apply cs (proj₂ i))
+
     @0 from-typing : ∀ {@0 β} {Γ : Context β} {σ} →
       WfFullSignature sig → Levels Δ → CtxSubst σ Γ Δ → Maybe (Ready (context Γ) σ)
     from-typing {Γ = Γ} {σ} wf h cs = do
-      all-slots env ← gather (context Γ) P check-image
+      all-slots env ← gather (context Γ)
+        (λ i A → In.Red Δ A (lookupSubst σ (proj₁ i) (proj₂ i))) (check-image wf h cs)
       Just (ready env)
-      where
-      @0 P : NameIn _ → Kind → Set
-      P i A = In.Red Δ A (lookupSubst σ (proj₁ i) (proj₂ i))
-      @0 check-image : ∀ i A → Maybe (P i A)
-      check-image i A = do
-        refl ← agree (shape (substType σ (lookupVar Γ i))) A
-        interpret wf h (ctxSubst-apply cs (proj₂ i))
 
     -- A computed result type may have a different syntactic head.
     -- Check the program shape separately from the type's reduction.
@@ -187,6 +188,23 @@ module Check {{@0 sig : Signature}} where
     substituted {σ = σ} wf env d = do
       p ← ground wf d
       Just (From.substituted Δ Value (λ _ v → v) {σ = σ} env p)
+
+    -- A variable bound inside the source program is discharged by
+    -- Interpret.run. Only free computational occurrences reach check-image.
+    @0 used : ∀ {@0 β} {Γ : Context β} {σ f u a} → WfFullSignature sig →
+      Levels Δ → CtxSubst σ Γ Δ → Γ ⊢ TApp f u ∶ a →
+      Maybe (Application Δ (substTerm σ f) (substTerm σ u))
+    used {Γ = Γ} {σ} wf h cs d = do
+      app p q ← ground wf d
+      l ← Run.ask P obtain-image p
+      r ← Run.ask P obtain-image q
+      let head-run , k = Run.run {ρ = σ} P p l (λ _ v → v)
+      Just (head-run , k (Run.run {ρ = σ} P q r (λ _ v → v)))
+      where
+      @0 P : In.Policy Δ (context Γ)
+      P {i} {A} _ = In.Red Δ A (lookupSubst σ (proj₁ i) (proj₂ i))
+      @0 obtain-image : ∀ {i A} (j : Lookup (context Γ) i A) → Maybe (P j)
+      obtain-image {i} {A} _ = check-image wf h cs i A
 
     @0 application : ∀ {f t a} → WfFullSignature sig → Levels Δ →
       Δ ⊢ TApp f t ∶ a → Maybe (Application Δ f t)
@@ -252,14 +270,24 @@ module Check {{@0 sig : Signature}} where
       Γ ⊢ TApp f x ∶ levelType → Γ ⊢ TApp g y ∶ levelType → Maybe (R.At.Outcome eq rs n)
     from-source rs n wf h images = under rs n wf (At.environment Δ wf h images)
 
+  @0 recover-at : ∀ {@0 β γ} {σ : β ⇒ γ} {Γ Δ f g x y a b}
+    (cs : CtxSubst σ Γ Δ) (rs : Singleton sig)
+    (n : Γ ⊢ TApp f x ~ TApp g y ∶ a) →
+    C.LevelAt Δ (substType σ a) → WfFullSignature sig → Levels Δ →
+    Γ ⊢ TApp f x ∶ a → Γ ⊢ TApp g y ∶ b →
+    Maybe (R.At.Outcome (equations (from-context cs)) rs n)
+  recover-at {Δ = Δ} cs rs n h wf levels d e = do
+    l ← At.used Δ wf levels cs d
+    r ← At.used Δ wf levels cs e
+    Just (R.At.computed (equations (from-context cs)) rs n h l r)
+
   @0 recover-typed : ∀ {@0 β γ} {σ : β ⇒ γ} {Γ Δ f g x y}
     (cs : CtxSubst σ Γ Δ) (rs : Singleton sig)
     (n : Γ ⊢ TApp f x ~ TApp g y ∶ levelType) →
     WfFullSignature sig → Levels Δ →
     Γ ⊢ TApp f x ∶ levelType → Γ ⊢ TApp g y ∶ levelType →
     Maybe (R.At.Outcome (equations (from-context cs)) rs n)
-  recover-typed {Δ = Δ} cs rs n wf h =
-    Recovery.under (equations (from-context cs)) rs n wf (At.from-typing Δ wf h cs)
+  recover-typed cs rs n = recover-at cs rs n C.exact
 
   @0 recover-computed : ∀ {@0 β γ} {σ : β ⇒ γ} {Γ Δ f g x y a b}
     (cs : CtxSubst σ Γ Δ) (rs : Singleton sig)
@@ -269,4 +297,4 @@ module Check {{@0 sig : Signature}} where
     Maybe (R.At.Outcome (equations (from-context cs)) rs n)
   recover-computed {σ = σ} {Δ = Δ} {a = a} cs rs n fuel wf h d e = do
     exposed ← C.inspect rs fuel Δ (substType σ a)
-    Recovery.under-at (equations (from-context cs)) rs n exposed wf (At.from-typing Δ wf h cs) d e
+    recover-at cs rs n exposed wf h d e
