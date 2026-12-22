@@ -143,3 +143,9 @@ Document usage, the guarantee and remaining costs in `docs/reflection-pipeline-r
 ## D08 · Verify examples in the proof reuse guide
 
 Check the links and symbol names in `docs/proof-reuse.md` against the stated Agda modules. Report which clients instantiate each interface and flag any stale names. Check that the closed API in TraceFactor still exposes `Plan` and `trace`, and that the open audit uses a nonempty target scope. Produce a read-only report with line references. No new proof assumptions or changes to the sources.
+
+## D09 · Compare progress summaries with logged scores
+
+**Files** `tools/check_progress_scores.py` and `tools/test_progress_scores.py`.
+
+Read `docs/progress.md`. Match explicit category names in the estimates table to dated entries with an old score, arrow and new score. Report the latest unambiguous mismatch for each category with both line numbers. Skip free-form entries and flag ambiguous matches separately. Leave the tracker unchanged. Test half points, repeated dates, unchanged areas, decreasing scores and categories with no matching entry. Run the tests and the script against this repository.
