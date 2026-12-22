@@ -2,6 +2,12 @@
 
 The useful test for an abstraction is what a new proof author must supply. This guide lists the existing clients and the parts a new client still has to prove. All source links refer to modules under `src/Agda/Core/Metatheory`.
 
+## When the evaluator has a pending elimination
+
+For a known reduction `r` of a scrutinee to a constructor, prove the case on that constructor by evaluation. Apply `StackReplay.backward (StackReplay.direct r (frame ∷ []))` to the result. See `ComputedIndexAudit.at-no` and `at-yes`. The same call accepts a whole stack.
+
+For a partial run, start with `ReductionReplay.prefix`. Use `image` for substitution, `eliminate` for pending frames and `chain` for composition. Apply `ContextualConversion.observe` once a whole run is available. If the differing subterm occurs in an argument or a branch body, the common-stack hypothesis does not cover it.
+
 ## When substitution restarts evaluation
 
 Given a source reduction and a substitution preserving let equations, use [ClosureReplay.resume](../src/Agda/Core/Metatheory/ClosureReplay.agda) to transfer a completed run of the substituted answer to the substituted source. Use `residual` for the converse. Both work with arbitrary environments. For an intermediate machine state, `flatten` and `restore` transfer completed runs to and from the readback.

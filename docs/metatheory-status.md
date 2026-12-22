@@ -665,6 +665,18 @@ The application rule uses the type before the function cast to reconstruct the p
 
 [NeutralReplayAudit](../src/Agda/Core/Metatheory/NeutralReplayAudit.agda) uses forward checking at fuel 32. One hidden function needs two units, with failure at zero and one. A chain with costs two and three succeeds from three onward and fails at two. These checks do not imply global minimality. The theorem still requires a supported comparison and successful certificate preparation. It does not cover arbitrary casts between different product domains.
 
+### Conversion under open elimination stacks
+
+[StackReplay](../src/Agda/Core/Metatheory/StackReplay.agda) lifts a finite machine path through an arbitrary pending stack. Each allocation weakens the pending frames. Reading them back through the extended environment recovers the original stack. This lets the proof remove the prefix from a completed run or put it back, even when the last state retains bindings.
+
+Given `Connected Γ u v`, an equation-preserving substitution σ into Δ and any stack K in Δ, `contextual` proves
+
+    K[σu] ⇓ w   iff   K[σv] ⇓ w
+
+K can mention fresh variables introduced in Δ. Applications place the hole in function position, projections in record position and cases in scrutinee position. The result supports repeated substitution and elimination. Both sides use identical frames.
+
+[ContextualConversion](../src/Agda/Core/Metatheory/ContextualConversion.agda) builds connections for beta, zeta and changes inside a let body. Its inspectors recover connections from recorded reductions and syntactic agreement. They can decline other conversions. One completed run of the whole elimination suffices to obtain a join. Existence of that run remains a separate obligation.
+
 ### Replaying reductions after substitution
 
 [ClosureReplay](../src/Agda/Core/Metatheory/ClosureReplay.agda) proves that a machine state and the term reconstructed from it have exactly the same completed weak-head results. This holds in open contexts with arbitrary saved environments and pending eliminations. The fuel required for the two runs can differ.
@@ -1256,7 +1268,7 @@ These results start with a typing of the constructor. Obtaining that typing from
 
 ### When a field computes the type of the next field
 
-[CaseContext.agda](../src/Agda/Core/Metatheory/CaseContext.agda) proves that a pending frame can follow the scrutinee through Krivine machine steps. The frame must commute with weakening. The proof of the selected branch must work in the final environment. This lets a closed type family match on a selector given only its reduction to a constructor.
+[CaseContext.agda](../src/Agda/Core/Metatheory/CaseContext.agda) preserves the old selector interface. Its proof now uses `StackReplay.direct` and only instantiates the branch premise at the empty environment. The computed index example calls the general theorem directly and supplies one concrete run per constructor.
 
 `DependentIndices.Computed` follows a selected constructor backwards through a chain of field or index comparisons. If the family computes a common result type on that constructor, the proof constructs a type comparison for each payload step. `payload-guard` derives equality at the original left type for a nullary payload endpoint. It transports the declared value using the family computation. Other constructors may select different datatypes.
 
@@ -1381,7 +1393,10 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `ClosureLookup.agda` | 166 | Resolve saved variable bindings by finite lookup chains. |
 | `ClosureMirror.agda` | 245 | Synchronize visible machine steps and preserve readback. |
 | `ClosureReplay.agda` | 133 | Transfer evaluation both ways between closures and their readbacks. |
-| `ReductionReplay.agda` | 135 | Recover continuations from reductions and replay the substituted answer. |
+| `StackReplay.agda` | 266 | Transport finite prefixes through open elimination stacks. |
+| `ContextualConversion.agda` | 81 | Build and observe connections under beta, zeta and local definitions. |
+| `StackReplayAudit.agda` | 79 | Exercise retained bindings, fresh destination names and repeated images. |
+| `ReductionReplay.agda` | 153 | Recover continuations from reductions and replay the substituted answer. |
 | `LevelReplay.agda` | 134 | Replay local level comparisons at arbitrary offsets and characterize success. |
 | `LevelReplayAudit.agda` | 102 | Exercise resumed evaluation, retained local bindings and fuel limits. |
 | `LevelCut.agda` | 289 | Compose structural universe inequalities with arbitrary offsets. |
@@ -1654,8 +1669,8 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `ConstructorEquality.agda` | 52 | Typed constructor comparison and stability of its conversion |
 | `GuardSpine.agda` | 43 | Equivalence of instantiated spine comparisons and generated guards |
 | `ConstructorAudit.agda` | 144 | Dependent constructor comparison and guard recovery |
-| `CaseContext.agda` | 139 | Evaluation under a pending frame stable under weakening |
-| `ComputedIndexAudit.agda` | 253 | Computed branch guards and preservation for a two-index elimination |
+| `CaseContext.agda` | 38 | Evaluation under a pending frame stable under weakening |
+| `ComputedIndexAudit.agda` | 242 | Computed branch guards and preservation for a two-index elimination |
 | `DependentIndices.agda` | 229 | Transport and inversion for dependent type and value comparisons |
 | `DependentIndexAudit.agda` | 141 | Checked dynamic package with an indexed wrapper |
 | `ReachableIndices.agda` | 277 | Constructor inversion, index observations and conflicts across casts |
