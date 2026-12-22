@@ -57,6 +57,23 @@ module In {@0 δ : Scope Name} (@0 Δ : Context δ) where
   @0 Env : Local α → (α ⇒ δ) → Set
   Env L ρ = ∀ {i A} → Lookup L i A → Red A (lookupSubst ρ (proj₁ i) (proj₂ i))
 
+  @0 body : ∀ {@0 x} (σ : α ⇒ δ) (w : Term δ) (b : Term (α ▸ x)) →
+    instantiate Δ w (substTerm (liftBindSubst {x = x} {y = x} σ) b) ≡ substTerm (σ ▹ x ↦ w) b
+  body {x = x} σ w b = trans (substTerm-comp (liftBindSubst σ) (idSubst (singScope Δ) ▹ x ↦ w) b)
+    (substTerm-ext (consume-agree σ Δ w) b)
+
+  -- A requirement records what a free occurrence must supply. Crossing
+  -- a binder discharges its own variable and preserves older obligations.
+  @0 Policy : Local α → Set₁
+  Policy L = ∀ {i A} → Lookup L i A → Set
+
+  @0 lift : ∀ {@0 x} → Policy L → Policy (push {x = x} L A)
+  lift P here = ⊤
+  lift P (there j) = P j
+
+  @0 Partial : (L : Local α) → Policy L → (α ⇒ δ) → Set
+  Partial L P ρ = ∀ {i A} (j : Lookup L i A) → P j → Red A (lookupSubst ρ (proj₁ i) (proj₂ i))
+
   opaque
     unfolding ScopeThings RScope extScope subExtScope
     @0 extend : ∀ {@0 x} → Env L ρ → Red A f → Env (push {x = x} L A) (ρ ▹ x ↦ f)
@@ -64,30 +81,66 @@ module In {@0 δ : Scope Name} (@0 Δ : Context δ) where
     extend {ρ = ρ} {f = f} h a {A = K} (there {i = ⟨ z ⟩ p} j) =
       transport (Red K) (sym (lookupSubst-cons-there-c ρ f z p)) (h j)
 
-  @0 body : ∀ {@0 x} (σ : α ⇒ δ) (w : Term δ) (b : Term (α ▸ x)) →
-    instantiate Δ w (substTerm (liftBindSubst {x = x} {y = x} σ) b) ≡ substTerm (σ ▹ x ↦ w) b
-  body {x = x} σ w b = trans (substTerm-comp (liftBindSubst σ) (idSubst (singScope Δ) ▹ x ↦ w) b)
-    (substTerm-ext (consume-agree σ Δ w) b)
+    @0 extend-partial : ∀ {@0 x} {P : Policy L} → Partial L P ρ → Red A f →
+      Partial (push {x = x} L A) (lift P) (ρ ▹ x ↦ f)
+    extend-partial h a here _ = a
+    extend-partial {ρ = ρ} {f = f} h a {A = K} (there {i = ⟨ z ⟩ p} j) r =
+      transport (Red K) (sym (lookupSubst-cons-there-c ρ f z p)) (h j r)
 
   module Interpret (selected : NameIn (Globals.defScope globals) → Set)
     (@0 resolve : ∀ f → selected f → Red lvl (TDef f)) where
-    @0 fundamental : LocalTerm selected L u A → Env L ρ → Red A (substTerm ρ u)
-    fundamental base h = _ , T.base ReducesTo-refl-LZero
-    fundamental (up a) h = _ , T.rise ReducesTo-refl-LSuc (snd (fundamental a h))
-    fundamental (maximum a b) h = _ , T.join ReducesTo-refl-LMax
-      (snd (fundamental a h)) (snd (fundamental b h))
-    fundamental (ref i) h = resolve _ i
-    fundamental (var j) h = h j
-    fundamental {A = A} (ann d) h = expand {A = A} (structural (link (annL same))) (fundamental d h)
-    fundamental {A = arrow A B} {ρ} (lam {x = x} {b = b} d) h =
+    @0 Needs : Policy L → LocalTerm selected L u A → Set
+    Needs P base = ⊤
+    Needs P (up a) = Needs P a
+    Needs P (maximum a b) = Needs P a × Needs P b
+    Needs P (ref i) = ⊤
+    Needs P (ann a) = Needs P a
+    Needs P (var j) = P j
+    Needs P (lam d) = Needs (lift P) d
+    Needs P (app a b) = Needs P a × Needs P b
+    Needs P (let-in a b) = Needs P a × Needs (lift P) b
+
+    -- Share the traversal between total environments and partial lookup.
+    module Collect (F : Set → Set) (unit : ∀ {X} → X → F X)
+      (pair : ∀ {X Y} → F X → F Y → F (X × Y)) where
+      @0 collect : (P : Policy L) → (∀ {i A} (j : Lookup L i A) → F (P j)) →
+        (d : LocalTerm selected L u A) → F (Needs P d)
+      collect P get base = unit tt
+      collect P get (up a) = collect P get a
+      collect P get (maximum a b) = pair (collect P get a) (collect P get b)
+      collect P get (ref i) = unit tt
+      collect P get (ann a) = collect P get a
+      collect P get (var j) = get j
+      collect P get (lam d) = collect (lift P) (λ where here → unit tt ; (there j) → get j) d
+      collect P get (app a b) = pair (collect P get a) (collect P get b)
+      collect P get (let-in a b) = pair (collect P get a)
+        (collect (lift P) (λ where here → unit tt ; (there j) → get j) b)
+
+    open Collect Maybe Just (λ a b → _,_ <$> a <*> b) public renaming (collect to ask)
+    open Collect (λ X → X) (λ x → x) _,_ renaming (collect to covered)
+
+    @0 run : (P : Policy L) → (d : LocalTerm selected L u A) → Needs P d →
+      Partial L P ρ → Red A (substTerm ρ u)
+    run P base _ h = _ , T.base ReducesTo-refl-LZero
+    run P (up a) r h = _ , T.rise ReducesTo-refl-LSuc (snd (run P a r h))
+    run P (maximum a b) (r , s) h = _ , T.join ReducesTo-refl-LMax
+      (snd (run P a r h)) (snd (run P b s h))
+    run P (ref i) _ h = resolve _ i
+    run P (var j) r h = h j r
+    run {A = A} P (ann d) r h = expand {A = A} (structural (link (annL same))) (run P d r h)
+    run {A = arrow A B} {ρ} P (lam {x = x} {b = b} d) r h =
       (⟨ x ⟩ (_ , ReducesTo-refl-Lam)) , λ {w} a →
       expand {A = B} (beta Δ w (substTerm (liftBindSubst ρ) b))
-        (transport (Red B) (sym (body ρ w b)) (fundamental {ρ = ρ ▹ x ↦ w} d (extend {ρ = ρ} h a)))
-    fundamental (app a b) h = snd (fundamental a h) (fundamental b h)
-    fundamental {A = B} {ρ} (let-in {x = x} {a = a} {b} l r) h =
+        (transport (Red B) (sym (body ρ w b))
+          (run {ρ = ρ ▹ x ↦ w} (lift P) d r (extend-partial {ρ = ρ} {P = P} h a)))
+    run P (app a b) (r , s) h = snd (run P a r h) (run P b s h)
+    run {A = B} {ρ} P (let-in {x = x} {a = a} {b} l r) (s , t) h =
       let w = substTerm ρ a in expand {A = B} (zeta Δ w (substTerm (liftBindSubst ρ) b))
         (transport (Red B) (sym (body ρ w b))
-          (fundamental {ρ = ρ ▹ x ↦ w} r (extend {ρ = ρ} h (fundamental l h))))
+          (run {ρ = ρ ▹ x ↦ w} (lift P) r t (extend-partial {ρ = ρ} {P = P} h (run P l s h))))
+
+    @0 fundamental : LocalTerm selected L u A → Env L ρ → Red A (substTerm ρ u)
+    fundamental d h = run (λ _ → ⊤) d (covered (λ _ → ⊤) (λ _ → tt) d) (λ j _ → h j)
 
   open Interpret no-global (λ _ ()) public
 
