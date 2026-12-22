@@ -2,6 +2,10 @@
 
 The useful test for an abstraction is what a new proof author must supply. This guide lists the existing clients and the parts a new client still has to prove. All source links refer to modules under `src/Agda/Core/Metatheory`.
 
+## When the instantiated result must survive further weakening
+
+Use `MobileInstantiation.result m c` with the mobile argument m and open codomain c. It first tries the instantiated type directly, then reuses m at occurrences of the bound variable. For simultaneous substitution use `MobileInstantiation.instantiate σ Δ table c`. Use `MobileImages.recover` to keep the weakening proof available. Its companion `use` projects a typing in the current context. See the [audit](../src/Agda/Core/Metatheory/MobileInstantiationAudit.agda) for a let-computed type used in both sides of an arrow.
+
 ## When an intermediate type is dependent
 
 Use `MobileFormation.recognize Γ a` for formation after every weakening, or `MobileFormation.kinds Γ s` for an outer sort. Pass the witnesses to `SimpleWeakening.General`. For an annotation, the mobile term alone suffices. For a lambda, supply the domain, outer sort and mobile body. Its codomain comes from the body. If you have the full derivation, try `DerivationMobility.infer` first. The [audit](../src/Agda/Core/Metatheory/MobileFormationAudit.agda) gives an example where the old simple shape test fails.
