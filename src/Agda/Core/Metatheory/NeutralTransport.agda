@@ -5,8 +5,9 @@ open import Agda.Core.Syntax
 open import Agda.Core.Reduce
 open import Agda.Core.Rules.Conversion
 open import Agda.Core.Metatheory.CoreSubjectReduction
-  using (subst-getType; substType-substTop; subst-projectionType; subst-etaProjTermS)
+  using (subst-caseReturnType; subst-getType; substType-substTop; subst-projectionType; subst-etaProjTermS)
 open import Agda.Core.Metatheory.ReductionSubst using (Equations)
+import Agda.Core.Metatheory.CaseTransport as B
 import Agda.Core.Metatheory.EquationConversion as C
 import Agda.Core.Metatheory.ReductionReplay as R
 open import Agda.Core.TCM.Instances
@@ -42,7 +43,7 @@ module At {@0 σ : α ⇒ β} {@0 Γ Δ} (@0 eq : Equations σ Γ Δ) where
     Supports (CNDef _) = ⊤
     Supports (CNApp n _ p) = Supports n × Argument p
     Supports (CNProj _ n _) = Supports n
-    Supports (CNCase _ _ _ _ _ _ _ _ _ _ _) = ⊥
+    Supports (CNCase _ _ _ _ _ _ _ n _ p arms) = Supports n × (C.TypesOK p × B.Supported arms)
 
     @0 Argument : Γ ⊢ u ≅ v ∶ a → Set
     Argument {u} {v} p = Either (Nested p) (Either (C.TermsOK p)
@@ -73,7 +74,13 @@ module At {@0 σ : α ⇒ β} {@0 Γ Δ} (@0 eq : Equations σ Γ Δ) where
             (subst-etaProjTermS σ fields proj))
     in transport (λ t → Δ ⊢ TProj (substTerm σ u) f ~ TProj (substTerm σ v) f ∶ t)
       (sym e) (CNProj fields (replay n h) (C.reduce-image eq r tt))
-  replay (CNCase _ _ _ _ _ _ _ _ _ _ _) ()
+  replay {u = u@(TCase _ _ t _ _)} {v}
+    (CNCase {a = El _ _} {x = x} d r s {pars = ps} {ixs = is} bs bp m l n red p arms) (h , i , j) =
+    transport (λ a → Δ ⊢ substTerm σ u ~ substTerm σ v ∶ a)
+      (sym (subst-caseReturnType {x = x} σ Γ Δ r t is m))
+      (CNCase d r s (substBranches σ bs) (substBranches σ bp) _ _
+        (replay n h) (C.reduce-image eq red tt)
+        (B.motive d r s ps m l eq p i) (B.branches eq r arms j))
 
   argument (CNeu n) (Left h) = CNeu (replay n h)
   argument (CTypeTerm (CTNeu n)) (Left h) = CTypeTerm (CTNeu (replay n h))
@@ -104,7 +111,11 @@ module At {@0 σ : α ⇒ β} {@0 Γ Δ} (@0 eq : Equations σ Γ Δ) where
     k ← inspect-arg p
     return (h , k)
   inspect (CNProj _ n _) = inspect n
-  inspect (CNCase _ _ _ _ _ _ _ _ _ _ _) = tcError "Case transport requires branch evidence"
+  inspect (CNCase _ _ _ _ _ _ _ n _ p arms) = do
+    h ← inspect n
+    i ← liftMaybe (I.inspect-types p) "Unsupported case motive comparison"
+    j ← liftMaybe (B.inspect arms) "Unsupported branch comparison"
+    return (h , i , j)
 
   inspect-arg p with I.inspect-terms p
   ... | Just h = return (Right (Left h))
@@ -142,7 +153,11 @@ module Uniform {@0 α : Scope Name} {@0 Γ : Context α} where
     k ← arg p
     Just (λ {@0 β} {σ} {Δ} e → h e , k e)
   inspect (CNProj _ n _) = inspect n
-  inspect (CNCase _ _ _ _ _ _ _ _ _ _ _) = Nothing
+  inspect (CNCase _ _ _ _ _ _ _ n _ p arms) = do
+    h ← inspect n
+    i ← I.inspect-types p
+    j ← B.inspect arms
+    Just (λ {@0 β} {σ} {Δ} e → h e , i , j)
 
   arg p with I.inspect-terms p
   ... | Just h = Just (λ {@0 β} {σ} {Δ} _ → Right (Left h))
