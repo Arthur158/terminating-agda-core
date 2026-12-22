@@ -8,14 +8,14 @@ open import Agda.Core.Metatheory.IntrinsicApplication using (Site; argument; bin
 open import Agda.Core.Metatheory.IntrinsicSubstitution using
   (ContextOK; Formed; zero-level; successor; maximum-level)
 open import Agda.Core.Metatheory.IntrinsicUniverses using (Kind; level-type; sort-formed)
-open import Agda.Core.Checkers.Converter using (synEqSort)
+open import Agda.Core.Checkers.Converter using (synEqSort; synEqType)
+import Agda.Core.Metatheory.TypeReadback as T
 open import Agda.Core.Metatheory.CoreSyntaxAlgebra using (substTerm-id; substType-id)
 open import Agda.Core.Metatheory.CoreSubjectReduction using (substTerm-weaken-drop; subst-sortType)
 import Agda.Core.Metatheory.LevelFamilies as L
 import Agda.Core.Metatheory.PolyFamilies as P
 import Agda.Core.Metatheory.PolyImages as M
 import Agda.Core.Metatheory.PolyRecognition as R
-import Agda.Core.Metatheory.PolyChecking as C
 
 module Agda.Core.Metatheory.ResultFormation
   {{@0 globals : Globals}} {{@0 sig : Signature}} where
@@ -79,10 +79,12 @@ private
     _ , m ← R.argument Γ v levelType
     Just (M.level m)
   image Γ v (El s (TPi _ _ _ _)) = Just (λ _ → (λ ()) , (λ l ()))
-  image Γ v a = do
-    C.as-type p ← R.code Γ v a
-      where _ → Nothing
-    Just (M.type-image (λ cw → C.weakened cw p))
+  image Γ v (El s (TSort (STyp l))) = do
+    Erased refl ← synEqSort s (STyp (TLSuc l))
+    ok ← T.align (boundary (El (STyp l) v))
+    _ , h ← R.argument Γ v (sortType (STyp l))
+    Just (T.mobile-image {l = l} {u = v} ok h)
+  image _ _ _ = Nothing
 
   @0 finite : ∀ {Ξ} → Site Γ x a v Ξ → (l : Term (α ▸ x)) →
     Maybe (Γ ⊢ⁱ v ∶ a → Σ[ n ∈ Nat ] LevelTerm n Γ
@@ -114,10 +116,29 @@ private
   ... | Nothing = Nothing
   ... | Just im = Just (via-image site p im)
 
+  @0 poly : ∀ {Ξ} → Site Γ x a v Ξ → (c : Type (α ▸ x)) → Maybe (Result Γ a v c)
+  poly {Ξ = Ξ} site c = do
+    _ , p ← R.family Ξ c
+    use site p
+
+-- A direct reference to the binder needs only the actual certificate.
+-- Compare the assigned type after instantiation, including its sort.
+opaque
+  unfolding ScopeThings
+  @0 bound : ∀ {Ξ} → Site Γ x a v Ξ → (s : Sort (α ▸ x)) (i : NameIn (α ▸ x)) →
+    Maybe (Result Γ a v (El s (TVar i)))
+  bound {Γ = Γ} {x} {a} {v} site s (⟨ _ ⟩ (Zero ⟨ IsZero refl ⟩)) = do
+    let k = substSort (idSubst (singScope Γ) ▹ x ↦ v) s
+    Erased e ← synEqType a (sortType k)
+    ok ← T.align (boundary (El k v))
+    Just λ d → T.readback {s = k} {u = v} ok (transport (λ b → Γ ⊢ⁱ v ∶ b) e d)
+  bound site s _ = Nothing
+
 @0 recognize : ∀ {Ξ} → Site Γ x a v Ξ → (c : Type (α ▸ x)) → Maybe (Result Γ a v c)
 recognize site (El k (TSort s)) with synEqSort k (sucSort s)
 ... | Just (Erased refl) = sort-result site s
 ... | Nothing = Nothing
-recognize {Ξ = Ξ} site c = do
-  _ , p ← R.family Ξ c
-  use site p
+recognize site c@(El s (TVar i)) with bound site s i
+... | Just proof = Just proof
+... | Nothing = poly site c
+recognize site c = poly site c
