@@ -707,6 +707,14 @@ Given a derivation `h : Γ ⊢ u ∶ a`, [TyTerm-local](../src/Agda/Core/Metathe
 
 [LocalEvidence](../src/Agda/Core/Metatheory/LocalEvidence.agda) builds units, pairs, reflexive equalities and structurally supported casts by Agda instance search. For transparent derivations, `persistent h (λ _ → auto)` can establish validity under all typed substitutions. Search can get stuck on opaque terms or residual obligations. [LocalSearch](../src/Agda/Core/Metatheory/LocalSearch.agda) can also attempt these obligations given the source derivation and substitution. A single traversal in LocalSubstitution computes both the proof type and the search procedure. When unification solves the target equations, BranchFactor checks exact reconstruction and image typing before search enters the refined body. An absurd branch needs a certified conflict. Stuck outcomes supply neither proof. The search is partial and uses the existing typing rules. [LocalContraction](../src/Agda/Core/Metatheory/LocalContraction.agda) gives open beta and zeta substitution for weakening-stable arguments and bodies with the corresponding local evidence.
 
+### Uniform replay of intrinsic casts
+
+[UniformReplay](../src/Agda/Core/Metatheory/UniformReplay.agda) turns a supported chain of casts into a single reduction obligation. For every environment σ from Γ to Δ respecting the local equations, `Under Γ t a b` takes any completed reduction of σ(t) and returns intrinsic typing of σ(a) at σ(b). The first replay step selects t. Each later step transfers the completed run from its source to its target using ReductionReplay.transfer. Adjacent casts can expose different intermediate terms. Each cast separately requires sort transport and formation of its target.
+
+There are two ways to finish. Supply `Ready Γ t` for all environments, or specialize the obligation along an equation-preserving substitution whose images are stable under further substitution. Specialization can be repeated. In [UniformReplayAudit](../src/Agda/Core/Metatheory/UniformReplayAudit.agda), a variable A becomes an annotated Level. That expression reduces uniformly, so the specialized typing holds under every further environment without assuming normalization of arbitrary type variables.
+
+The audit also recovers three successive casts through A with one pending run. When the target returns to the original type, its stable inhabitant supplies formation after literal comparison of the entire type. Both a mismatched universe and an invalid annotation fail recovery. The search is partial and requires a supported reduction path at each subsequent step.
+
 ### Replaying casts through a shared reduct
 
 Suppose the two sides reduce to the same variable A. After substitution, σ(A) may itself compute. LocalSearch.pivot reads the reductions on either side of a type comparison and builds two continuations. Given the equations of the typed substitution, each continuation turns a completed run of σ(A) into a run of its endpoint with the same result. The shared term can be arbitrary. The search checks sort transport separately and runs the shared term once. LocalSubstitution.convert supplies the equations when consuming the certificate.
@@ -1959,6 +1967,8 @@ For this elimination, `case-step` lifts preservation for the scrutinee to preser
 | `EquationConversion.agda` | 235 | Operational conversion under let equations |
 | `IntrinsicApplication.agda` | 137 | Formation of dependent application results |
 | `IntrinsicApplicationAudit.agda` | 84 | Dependent application and cast boundaries |
+| `UniformReplay.agda` | 105 | Intrinsic cast chains under one shared reduction obligation |
+| `UniformReplayAudit.agda` | 106 | Dependent specialization and negative formation tests |
 | `LocalSearch.agda` | 118 | Proof search for casts, refined branches and conflicts |
 | `LocalSubstitution.agda` | 424 | Typed substitution through casts and dependent branches |
 | `TraceComposition.agda` | 109 | Induced substitution of appended traces and composition of replay proofs |
