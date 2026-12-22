@@ -72,6 +72,28 @@ Above P = Σ[ k ∈ Fuel ] (∀ i → k ≤F i → P i)
 both (k , p) (l , q) = maxFuel k l , λ i e →
   p i (fLe-trans (fLe-maxL k l) e) , q i (fLe-trans (fLe-maxR k l) e)
 
+-- Only inspect the variables left in the symbolic result. The budget
+-- does not constrain the depth of a tree obtained by interpretation.
+@0 leaves : Fuel → T.Tree Γ u n → Maybe (Declared Γ n)
+leaves {Γ = Γ} i (T.atom {x = x} _ _) = C.inspect (sing sig) i Γ (lookupVar Γ x)
+leaves i (T.base _) = Just tt
+leaves i (T.rise _ p) = leaves i p
+leaves i (T.join _ p q) = _,_ <$> leaves i p <*> leaves i q
+
+@0 leaves-ok : (t : T.Tree Γ u n) → Declared Γ n →
+  Above (λ i → Σ[ d ∈ Declared Γ n ] leaves i t ≡ Just d)
+leaves-ok {Γ = Γ} (T.atom {x = x} _ _) d =
+  C.inspect-ok {Γ = Γ} {a = lookupVar Γ x} (sing sig) d
+leaves-ok (T.base _) _ = None , λ _ _ → tt , refl
+leaves-ok (T.rise _ t) d = leaves-ok t d
+leaves-ok {Γ = Γ} (T.join {m = m} {n} p a b) (d , e)
+  with both (leaves-ok a d) (leaves-ok b e)
+... | k , run = k , done
+  where
+  @0 done : ∀ i → k ≤F i → Σ[ h ∈ Declared Γ (TLMax m n) ] leaves i (T.join p a b) ≡ Just h
+  done i le with run i le
+  ... | (_ , l) , (_ , r) rewrite l | r = _ , refl
+
 @0 exposes : Singleton sig → ReducesTo Γ u v → Above (λ i → Σ[ p ∈ ReducesTo Γ u v ] expose Γ u i ≡ Just (v , p))
 exposes {Γ = Γ} {u} {v} (sing sig) (⟨ sing .sig ⟩ (k ⟨ h ⟩)) =
   k , λ i e → ok i (more-state Γ (sing sig) (makeState u) e h)

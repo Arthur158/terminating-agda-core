@@ -15,7 +15,7 @@ open import Agda.Core.Rules.WellFormed using (WfDef; MkWfFunDef; MkWfAxiomDef)
 open import Agda.Core.Checkers.ScopeCheck as SC
 open import Agda.Core.Checkers.Converter using (convertTermCheck)
 open import Agda.Core.Metatheory.LevelTermination using
-  (Kind; Local; LocalTerm; Lookup; arrow; here; there; nil; push; lvl; base; up; maximum; global; constant; ref; ann; var; lam; app; let-in)
+  (Kind; Local; Program; Ground; LocalTerm; Lookup; arrow; here; there; nil; push; lvl; base; up; maximum; global; constant; ref; ann; var; lam; app; let-in)
 open import Agda.Core.Metatheory.LevelCalls using (Refs; Calls; module Extract)
 open import Agda.Core.Metatheory.CallAccessibility using (Access; enter; Link; accessible)
 open import Agda.Core.Metatheory.CoreSyntaxAlgebra using (substTerm-weaken-gen; substTerm-id)
@@ -174,16 +174,25 @@ module Check {{@0 sig : Signature}} where
       _ ← C.inspect (sing sig) fuel Δ (lookupVar Δ i)
       Search.search Δ fuel fuel (TVar i)
 
+    -- Share target lookup across constant-only and higher-order globals.
+    module Execute (P : NameIn defScope → Kind → Set)
+      (@0 supply : ∀ f K → P f K → In.Red Δ K (TDef f)) where
+      private module @0 Eval = In.Indexed Δ P supply
+
+      @0 run : ∀ {t A} → Target → Program P (context Δ) t A → Maybe (In.Red Δ A t)
+      run {t} {A} (Left h) p = Just (transport (In.Red Δ A) (substTerm-id (singScope Δ) t)
+        (Eval.fundamental {ρ = idSubst (singScope Δ)} p (identity-env {Γ = Δ} h)))
+      run {t} {A} (Right fuel) p = do
+        v ← Eval.attempt {ρ = idSubst (singScope Δ)} obtain p
+        Just (transport (In.Red Δ A) (substTerm-id (singScope Δ) t) v)
+        where
+        @0 obtain : ∀ {i K} → Lookup (context Δ) i K →
+          Maybe (In.Red Δ K (substTerm (idSubst (singScope Δ)) (TVar i)))
+        obtain {i} {K} _ =
+          transport (In.Red Δ K) (sym (substTerm-id (singScope Δ) (TVar i))) <$> atom fuel i K
+
     @0 run-in : ∀ {t A} → Target → LocalTerm Value (context Δ) t A → Maybe (In.Red Δ A t)
-    run-in (Left h) p = Just (From.run Δ Value (λ _ v → v) h p)
-    run-in {t} {A} (Right fuel) p = do
-      v ← Run.attempt {ρ = idSubst (singScope Δ)} obtain p
-      Just (transport (In.Red Δ A) (substTerm-id (singScope Δ) t) v)
-      where
-      @0 obtain : ∀ {i K} → Lookup (context Δ) i K →
-        Maybe (In.Red Δ K (substTerm (idSubst (singScope Δ)) (TVar i)))
-      obtain {i} {K} _ =
-        transport (In.Red Δ K) (sym (substTerm-id (singScope Δ) (TVar i))) <$> atom fuel i K
+    run-in = Execute.run (Ground Value) (λ where _ _ (constant v) → v)
 
     @0 image-in : ∀ {@0 β} {Γ : Context β} {σ} →
       WfFullSignature sig → Target → CtxSubst σ Γ Δ → (i : NameIn β) (A : Kind) →
