@@ -92,3 +92,13 @@ opaque
   -- Equation preservation alone does not ensure a functional image.
   @0 no-function : ok (runTCM (recover (install TLZero) N.nested) (N.testEnv 32)) → ⊥
   no-function ()
+
+  -- Independent frame steps can expose equal answers from distinct
+  -- functions. Both transitions must fire and their results must compare.
+  @0 distinct : CtxEmpty ⊢ TApp R.ident z ≅ TApp delayed TLZero ∶ levelType
+  distinct = extract (runTCM (frames CtxEmpty R.ident delayed
+    (FApp z) (FApp TLZero) levelType) (N.testEnv 16)) tt
+
+  @0 different-results : ok (runTCM (frames CtxEmpty R.ident successor
+    (FApp z) (FApp TLZero) levelType) (N.testEnv 24)) → ⊥
+  different-results ()

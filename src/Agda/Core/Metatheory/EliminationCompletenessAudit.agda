@@ -5,6 +5,9 @@ open import Agda.Core.Name
 open import Agda.Core.Raw
 open import Agda.Core.Syntax
 open import Agda.Core.Rules.Typing
+open import Agda.Core.Rules.Conversion using (ConvNeutral; ConvTerm; CNProj; CNVar)
+open import Agda.Core.Metatheory.ReductionSubst using (equations)
+import Agda.Core.Metatheory.ComputingApplication as Compute
 open import Agda.Core.Checkers.ScopeCheck as SC
 open import Agda.Core.Checkers.TypeCheck using (inferType; checkType)
 open import Agda.Core.TCM.Instances
@@ -150,3 +153,19 @@ opaque
   @0 no-evidence : Arms CtxEmpty {d = D} pars ix scrut {x = "z"} motive impossible → ⊥
   no-evidence (excluded p neq _) with ReducesTo-det p (evalC-reduces (EvCAnn EvCDataCon))
   ... | refl = neq refl
+
+  @0 read-box : ∀ {@0 α} → Term α → Term α
+  read-box u = TProj {rn = box} u field₀
+
+  @0 variable-box : Term (mempty ▸ "r")
+  variable-box = TVar (⟨ "r" ⟩ inHere)
+
+  @0 neutral-field : CtxExtend CtxEmpty "r" box-ty ⊢
+    read-box variable-box ~ read-box variable-box ∶ levelType
+  neutral-field = CNProj (sing _) (CNVar refl) ReducesTo-refl-Rec
+
+  @0 computed-field : CtxEmpty ⊢ read-box boxed ≅ read-box boxed ∶ levelType
+  computed-field = extract (runTCM (Compute.recover {σ = SNil ▹ "r" ↦ boxed} {Δ = CtxEmpty}
+    (equations λ where
+      (Zero ⟨ IsZero refl ⟩) _ ()
+      (Suc _ ⟨ IsSuc () ⟩)) neutral-field) (MkTCEnv (sing sig) (fuel 12))) tt

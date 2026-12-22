@@ -14,6 +14,8 @@ open import Agda.Core.Metatheory.ReductionSubst using (equations)
 import Agda.Core.Metatheory.NeutralImages as N
 import Agda.Core.Metatheory.EquationConversion as C
 import Agda.Core.Metatheory.ReverseDomain as R
+import Agda.Core.Metatheory.NeutralTransport as Forward
+import Agda.Core.Metatheory.ComputingApplication as Compute
 
 module Agda.Core.Metatheory.CaseReplayAudit where
 
@@ -121,3 +123,80 @@ opaque
   @0 right-typed : ok (runTCM (checkType (CtxExtend CtxEmpty "v" (atIndex (TLSuc TLZero)))
     (split "v" "x" False) (result (TLSuc TLZero))) (MkTCEnv (sing sig) (fuel 32)))
   right-typed = tt
+
+  -- Instantiate an actual free index and rename the scrutinee. Both the
+  -- constructor field and the index bound by the motive must stay fresh.
+  @0 openCtx : Context (mempty ▸ "n" ▸ "u")
+  openCtx = CtxExtend (CtxExtend CtxEmpty "n" levelType) "u"
+    (El levelSort (TData D TSNil (TSCons {x = "i"} (TVar (⟨ "n" ⟩ inHere)) TSNil)))
+
+  @0 openSplit : (x : Name) → Bool → Term (mempty ▸ "n" ▸ "u")
+  openSplit x b = TCase {x = x} D (sing _) (TVar (⟨ "u" ⟩ inHere))
+    (arms b) (mark b (motive x))
+
+  @0 indexed : openCtx ⊢ openSplit "x" False ~ openSplit "y" True ∶
+    result (TVar (⟨ "n" ⟩ inThere inHere))
+  indexed = CNCase D (sing _) (sing _) (arms False) (arms True) (motive "x") (mark True (motive "y"))
+    (CNVar refl) ReducesTo-refl-Data
+    (CType CSortRefl (CTRedR (⟨ sing sig ⟩ (fuel 2 ⟨ refl ⟩)) CTRefl))
+    (CBranchesCons (CBBranch k (sing k) (sing _) (sing _) _ _
+      (CRedR (⟨ sing sig ⟩ (fuel 2 ⟨ refl ⟩)) CRefl))
+    (CBranchesCons (CBBranch other (sing other) (sing _) (sing _) _ _ CRefl) CBranchesNil))
+
+  @0 forward : (b : Type mempty) → TCM (CtxExtend CtxEmpty "v" b ⊢
+    split "v" "x" False ~ split "v" "y" True ∶ result (TLSuc TLZero))
+  forward b = Forward.At.transport-spine
+    {σ = (SNil ▹ "n" ↦ TLSuc TLZero) ▹ "u" ↦ TVar (⟨ "v" ⟩ inHere)}
+    {Δ = CtxExtend CtxEmpty "v" b}
+    (equations λ where
+      (Zero ⟨ IsZero refl ⟩) _ ()
+      (Suc _ ⟨ IsSuc (IsZero refl) ⟩) _ ()
+      (Suc _ ⟨ IsSuc (IsSuc ()) ⟩)) indexed
+
+  @0 transported : CtxExtend CtxEmpty "v" (atIndex (TLSuc TLZero)) ⊢
+    split "v" "x" False ~ split "v" "y" True ∶ result (TLSuc TLZero)
+  transported = extract (runTCM (forward (atIndex (TLSuc TLZero))) (MkTCEnv (sing sig) (fuel 0))) tt
+
+  @0 stale-index : ok (runTCM (forward (atIndex TLZero)) (MkTCEnv (sing sig) (fuel 32))) → ⊥
+  stale-index ()
+
+  -- The same open comparison also works when the scrutinee computes.
+  @0 closed : (t : Term mempty) (x : Name) → Bool → Term mempty
+  closed t x b = TCase {x = x} D (sing _) t (arms b) (mark b (motive x))
+
+  @0 evaluate : (l t : Term mempty) → TCM (CtxEmpty ⊢
+    closed t "x" False ≅ closed t "y" True ∶ result l)
+  evaluate l t = Compute.recover
+    {σ = (SNil ▹ "n" ↦ l) ▹ "u" ↦ t} {Δ = CtxEmpty}
+    (equations λ where
+      (Zero ⟨ IsZero refl ⟩) _ ()
+      (Suc _ ⟨ IsSuc (IsZero refl) ⟩) _ ()
+      (Suc _ ⟨ IsSuc (IsSuc ()) ⟩)) indexed
+
+  @0 one : Term mempty
+  one = TLSuc TLZero
+
+  @0 first second : Term mempty
+  first = TAnn (TDataCon {d = D} k (TSCons {x = "f"} one TSNil)) (atIndex one)
+  second = TAnn (TDataCon {d = D} other TSNil) (atIndex TLZero)
+
+  @0 with-field : CtxEmpty ⊢ closed first "x" False ≅ closed first "y" True ∶ result one
+  with-field = extract (runTCM (evaluate one first) (MkTCEnv (sing sig) (fuel 24))) tt
+
+  @0 without-field : CtxEmpty ⊢ closed second "x" False ≅ closed second "y" True ∶ result TLZero
+  without-field = extract (runTCM (evaluate TLZero second) (MkTCEnv (sing sig) (fuel 24))) tt
+
+  @0 stuck-selection : ok (runTCM (evaluate TLZero TLZero) (MkTCEnv (sing sig) (fuel 24))) → ⊥
+  stuck-selection ()
+
+  @0 typed : (l t : Term mempty) → Set
+  typed l t = ok (runTCM (checkType CtxEmpty (closed t "x" False) (result l))
+      (MkTCEnv (sing sig) (fuel 48))) ×
+    ok (runTCM (checkType CtxEmpty (closed t "y" True) (mark True (result l)))
+      (MkTCEnv (sing sig) (fuel 48)))
+
+  @0 checked-field : typed one first
+  checked-field = tt , tt
+
+  @0 checked-nullary : typed TLZero second
+  checked-nullary = tt , tt
