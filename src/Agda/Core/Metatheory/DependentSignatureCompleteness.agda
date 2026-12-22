@@ -94,27 +94,49 @@ generalTermEvidence-complete {rs} {sig} (dtePhaseRec ord phase decArg hPh) =
   ESR.checkWfTermination-phaseRec-complete rs sig ord phase decArg hPh
 
 ------------------------------------------------------------------------
+-- 1b. General Positivity Rank Evidence (unifying `GeneralStructuralPositivity`
+--     with nested/dependent-application constructor fields like `Rose` & `Sigma`)
+
+data PosRankEvidence (rs : RawSignature) (sig : Signature {{SC.buildGlobals rs}}) : Set where
+  preGeneral : GPR.GeneralStructuralPositivity rs sig →
+               PosRankEvidence rs sig
+  preValue   : (pr : PosRanks) →
+               EventuallyValue (SC.Scoped.computePosRanks rs sig) pr →
+               PosRankEvidence rs sig
+
+@0 posRankOf : ∀ {rs : RawSignature} {sig : Signature {{SC.buildGlobals rs}}} →
+               PosRankEvidence rs sig → PosRanks
+posRankOf {rs} {sig} (preGeneral gsp) = fst (GPR.computePosRanks-general-val rs sig gsp)
+posRankOf            (preValue pr _)  = pr
+
+@0 posRankEvOf : ∀ {rs : RawSignature} {sig : Signature {{SC.buildGlobals rs}}}
+                 (pe : PosRankEvidence rs sig) →
+                 EventuallyValue (SC.Scoped.computePosRanks rs sig) (posRankOf pe)
+posRankEvOf {rs} {sig} (preGeneral gsp) = fst (snd (GPR.computePosRanks-general-val rs sig gsp))
+posRankEvOf            (preValue _ ev)  = ev
+
+------------------------------------------------------------------------
 -- 2. Main `DependentStructuralSignature` Record
 
 record DependentStructuralSignature (rs : RawSignature) : Set where
   constructor dependentStructuralSignature
   field
     @0 dssScoped   : RawSignatureScoped rs
-    @0 dssPos      : GPR.GeneralStructuralPositivity rs (scopedSigOf dssScoped)
+    @0 dssPos      : PosRankEvidence rs (scopedSigOf dssScoped)
     @0 dssDatas    : let sig = scopedSigOf dssScoped
                      in ∀ (d : Globals.NameData (SC.buildGlobals rs)) →
                         StructuralIndexedDatatype {{SC.buildGlobals rs}} {{sig}} (sing sig) d
     @0 dssDefRanks : let sig = scopedSigOf dssScoped
-                         pr  = fst (GPR.computePosRanks-general-val rs sig dssPos)
+                         pr  = posRankOf dssPos
                      in ∀ (f : NameIn (Globals.defScope (SC.buildGlobals rs))) →
                         StructurallyBoundedDef {{SC.buildGlobals rs}} {{sig}} pr f
     @0 dssCons     : let sig = scopedSigOf dssScoped
-                         pr  = fst (GPR.computePosRanks-general-val rs sig dssPos)
+                         pr  = posRankOf dssPos
                      in ∀ (d : Globals.NameData (SC.buildGlobals rs))
                           (c : Globals.NameDataCon (SC.buildGlobals rs) d) →
                         StructuralIndexedCon {{SC.buildGlobals rs}} {{sig}} pr d c
     @0 dssRecs     : let sig = scopedSigOf dssScoped
-                         pr  = fst (GPR.computePosRanks-general-val rs sig dssPos)
+                         pr  = posRankOf dssPos
                      in ∀ (rn : Globals.NameRec (SC.buildGlobals rs)) →
                         StructuralRecord {{SC.buildGlobals rs}} {{sig}} pr rn
     @0 dssDefs     : let sig = scopedSigOf dssScoped
@@ -131,9 +153,10 @@ open DependentStructuralSignature public
   DependentStructuralSignature rs →
   SupportedRawSignature rs
 dependent-to-supported {rs = rs} dss =
-  let sig             = scopedSigOf (dssScoped dss)
-      eqSig           = scopedEqOf (dssScoped dss)
-      (pr , evPr , _) = GPR.computePosRanks-general-val rs sig (dssPos dss)
+  let sig   = scopedSigOf (dssScoped dss)
+      eqSig = scopedEqOf (dssScoped dss)
+      pr    = posRankOf (dssPos dss)
+      evPr  = posRankEvOf (dssPos dss)
   in supportedRawSignature
        sig
        eqSig
@@ -236,7 +259,7 @@ dependentRecursive-to-graphStructural drs =
 dependentRecursive-to-dependent drs =
   dependentStructuralSignature
     (drsScoped drs)
-    (drsPos drs)
+    (preGeneral (drsPos drs))
     (drsDatas drs)
     (drsDefRanks drs)
     (drsCons drs)
