@@ -4,7 +4,7 @@ open import Agda.Core.Name
 open import Agda.Core.Syntax
 open import Agda.Core.Rules.Typing
 open import Agda.Core.Rules.Conversion using (CTypeRefl; CType; CSortRefl; CTRefl)
-open import Agda.Core.Metatheory.DependentTransport using (same-type)
+import Agda.Core.Metatheory.ConversionFormation as C
 open import Agda.Core.TCM.Instances
 open import Agda.Core.Checkers.TypeCheck using (checkTermS; checkType; inferType)
 import Agda.Core.Metatheory.IntrinsicChecker as I
@@ -138,10 +138,10 @@ choose {u = TApp _ v} d@(TyApp {x = x} {c = c} {b = a} _ t) =
   specialize {x = x} {v} {a} c A.argument d tt t (λ p → build-term t (snd p))
 choose d@(TyConv _ CTypeRefl) = automatic d (λ p → fst (fst p) , tt)
 choose d@(TyConv _ (CType CSortRefl CTRefl)) = automatic d (λ p → fst (fst p) , tt)
--- A checker-generated conversion may record reduction even when both
--- types coincide. Only a proof of equality permits this shortcut.
-choose {a = a} d@(TyConv {a = b} _ _) with same-type b a
-... | Just (Erased refl) = automatic d (λ p → fst (fst p) , tt)
+-- Reuse formation only through a certified transfer. A conversion
+-- alone does not establish formation of its target.
+choose {a = a} d@(TyConv _ cv) with C.plan cv
+... | Just r = automatic d (λ p → C.here r (fst (fst p)) , tt)
 ... | Nothing = fallback a d (λ _ → return tt)
 choose {a = a} d@(TyCase _ _ _ _) = fallback a d (λ _ → return tt)
 choose {a = a} d@(TyProj _ _ _) = fallback a d (λ _ → return tt)

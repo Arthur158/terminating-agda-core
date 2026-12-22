@@ -4,8 +4,9 @@ open import Agda.Core.Name
 open import Agda.Core.Syntax
 open import Agda.Core.Rules.Typing
 open import Agda.Core.Rules.Intrinsic
-open import Agda.Core.Rules.Conversion using (CTypeRefl)
+open import Agda.Core.Rules.Conversion using (CTypeRefl; ConvType)
 import Agda.Core.Metatheory.MobileFormation as M
+import Agda.Core.Metatheory.ConversionFormation as C
 import Agda.Core.Metatheory.MobileInstantiation as R
 import Agda.Core.Metatheory.TypeReadback as T
 open import Agda.Core.Metatheory.SimpleFormation using (lev; prim; formed)
@@ -31,6 +32,14 @@ private
   written {s = s} k =
     let f = sort-formed {s = s} k
     in fst (snd f) , formation {a = sortType s} f
+
+  @0 converted : ∀ {Γ : Context α} {a b u} → Γ ⊢ a ≅ᵀ b →
+    Witness Γ u a → Maybe (Witness Γ u b)
+  converted {Γ = Γ} {b = b} cv (witness m) with C.plan cv
+  ... | Just r = Just (witness (C.move cv r m))
+  ... | Nothing = do
+    h ← M.recognize Γ b
+    Just (witness (W.General.cast cv h m))
 
 -- Reconstruct a typing after weakening from the rule and its premises.
 -- A successful reconstruction need not preserve the raw proof tree.
@@ -60,10 +69,9 @@ infer (TyAnn _ _ t) = do
   witness m ← infer t
   Just (witness (W.General.annotation m))
 infer (TyConv t CTypeRefl) = infer t
-infer {Γ = Γ} {a = a} (TyConv t cv) = do
-  h ← M.recognize Γ a
-  witness m ← infer t
-  Just (witness (W.General.cast cv h m))
+infer (TyConv t cv) = do
+  w ← infer t
+  converted cv w
 -- Recover the two formation proofs from the actual type premises.
 -- The stored levels still have to agree at universe boundaries.
 infer {Γ = Γ} {u = TPi q x (El s u) (El k v)} (TyPi _ _ t b) = do
