@@ -97,6 +97,19 @@ jobs:
             agda -i src src/Agda/Core/Metatheory/RecursiveRejectionAudit.agda
             agda -i src src/Agda/Core/Metatheory/RecursiveVerifyAudit.agda
             agda -i src src/Agda/Core/Metatheory/RecursiveVerifyAudit2.agda
+            agda -i src src/Agda/Core/Metatheory/C04PromotionAudit.agda
+            agda -i src src/Agda/Core/Metatheory/C04PromotionAudit2.agda
+            agda -i src src/Agda/Core/Metatheory/DependentFuelBound.agda
+            agda -i src src/Agda/Core/Metatheory/DependentRecordAudit.agda
+            agda -i src src/Agda/Core/Metatheory/DependentRecursiveAudit.agda
+            agda -i src src/Agda/Core/Metatheory/DependentRecursiveAudit2.agda
+            agda -i src src/Agda/Core/Metatheory/DependentRecursiveAudit3.agda
+            agda -i src src/Agda/Core/Metatheory/DependentRejectionAudit.agda
+            agda -i src src/Agda/Core/Metatheory/IndexedEqAudit.agda
+            agda -i src src/Agda/Core/Metatheory/IndexedFamilyAudit.agda
+            agda -i src src/Agda/Core/Metatheory/IndexedProgramAudit.agda
+            agda -i src src/Agda/Core/Metatheory/IndexedVecAudit.agda
+            agda -i src src/Agda/Core/Metatheory/ParameterizedProgramAudit.agda
             agda -i src src/Agda/Core/Metatheory/ClosedTraceAudit.agda
             agda -i src src/Agda/Core/Metatheory/SpineAudit.agda
             agda -i src src/Agda/Core/Metatheory/SpineEdgeAudit.agda
