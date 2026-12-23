@@ -12,7 +12,8 @@ open import Agda.Core.Raw
 open import Agda.Core.Syntax
 import Agda.Core.Checkers.ScopeCheck as SC
 
-open import Agda.Core.Metatheory.CoreSyntaxAlgebra using (substTerm-id)
+open import Agda.Core.Metatheory.ErasedCorrectness using (coerce-subBindKeep-id; coerce-subRefl)
+open import Agda.Core.Metatheory.CoreSyntaxAlgebra using (substTerm-id; substType-subToSubst-gen; lift-wk-agree; lookup-subToSubst; weakenType-id-gen)
 open import Agda.Core.Metatheory.RawScopeCompleteness
 open import Agda.Core.Metatheory.ContextCompleteness
 open import Agda.Core.Metatheory.DeclarationCompleteness
@@ -82,32 +83,53 @@ private
             (LC.consume (⟨ sing sig ⟩ (More {{None}} ⟨ refl ⟩))
               (LC.at-zero (⟨ sing sig ⟩ (More {{None}} ⟨ refl ⟩)))))))
 
+@0 renameTopType-id : ∀ {{@0 g : Globals}} {@0 α} {@0 x : Name} (r : Singleton α) (b : Type (α ▸ x)) →
+  renameTopType {x = x} {y = x} r b ≡ b
+renameTopType-id r b =
+  trans (substType-subToSubst-gen (lift-wk-agree {σ = idSubst r} (lookup-subToSubst r subRefl)) b)
+        (weakenType-id-gen (coerce-subBindKeep-id coerce-subRefl) b)
+
 @0 chkLam00 : ∀ {{@0 g : Globals}} {{@0 sig : Signature}} {@0 α} {Γ : Context α}
-  {x y : Name} {q} {a : Term α} {b : Term (α ▸ y)} {u : Term (α ▸ x)} →
+  {x : Name} {q} {a : Term α} {b : Term (α ▸ x)} {u : Term (α ▸ x)} →
   DC.Forms (sing sig) Γ (El (STyp TLZero) a) →
-  DC.Forms (sing sig) (Γ , x ∶ El (STyp TLZero) a) (renameTopType {x = y} {y = x} (singScope Γ) (El (STyp TLZero) b)) →
-  DC.Checks (sing sig) (Γ , x ∶ El (STyp TLZero) a) u (renameTopType {x = y} {y = x} (singScope Γ) (El (STyp TLZero) b)) →
-  DC.Checks (sing sig) Γ (TLam x u) (El (STyp TLZero) (TPi q y (El (STyp TLZero) a) (El (STyp TLZero) b)))
-chkLam00 {{sig = sig}} {Γ = Γ} {q = q} {a = a} {b = b} hDom hCod hBody =
-  DC.abstraction (⟨ sing sig ⟩ (More {{None}} ⟨ cong Just (substTerm-id (singScope Γ) (TPi q _ (El (STyp TLZero) a) (El (STyp TLZero) b))) ⟩)) hDom hCod hBody sp00
+  DC.Forms (sing sig) (Γ , x ∶ El (STyp TLZero) a) (El (STyp TLZero) b) →
+  DC.Checks (sing sig) (Γ , x ∶ El (STyp TLZero) a) u (El (STyp TLZero) b) →
+  DC.Checks (sing sig) Γ (TLam x u) (El (STyp TLZero) (TPi q x (El (STyp TLZero) a) (El (STyp TLZero) b)))
+chkLam00 {{sig = sig}} {Γ = Γ} {x = x} {q = q} {a = a} {b = b} {u = u} hDom hCod hBody =
+  let eq = renameTopType-id (singScope Γ) (El (STyp TLZero) b)
+  in DC.abstraction (⟨ sing sig ⟩ (More {{None}} ⟨ cong Just (substTerm-id (singScope Γ) (TPi q x (El (STyp TLZero) a) (El (STyp TLZero) b))) ⟩))
+       hDom
+       (transport (λ t → DC.Forms (sing sig) (Γ , x ∶ El (STyp TLZero) a) t) (sym eq) hCod)
+       (transport (λ t → DC.Checks (sing sig) (Γ , x ∶ El (STyp TLZero) a) u t) (sym eq) hBody)
+       sp00
 
 @0 chkLam10 : ∀ {{@0 g : Globals}} {{@0 sig : Signature}} {@0 α} {Γ : Context α}
-  {x y : Name} {q} {a : Term α} {b : Term (α ▸ y)} {u : Term (α ▸ x)} →
+  {x : Name} {q} {a : Term α} {b : Term (α ▸ x)} {u : Term (α ▸ x)} →
   DC.Forms (sing sig) Γ (El (STyp (TLSuc TLZero)) a) →
-  DC.Forms (sing sig) (Γ , x ∶ El (STyp (TLSuc TLZero)) a) (renameTopType {x = y} {y = x} (singScope Γ) (El (STyp TLZero) b)) →
-  DC.Checks (sing sig) (Γ , x ∶ El (STyp (TLSuc TLZero)) a) u (renameTopType {x = y} {y = x} (singScope Γ) (El (STyp TLZero) b)) →
-  DC.Checks (sing sig) Γ (TLam x u) (El (STyp (TLSuc TLZero)) (TPi q y (El (STyp (TLSuc TLZero)) a) (El (STyp TLZero) b)))
-chkLam10 {{sig = sig}} {Γ = Γ} {q = q} {a = a} {b = b} hDom hCod hBody =
-  DC.abstraction (⟨ sing sig ⟩ (More {{None}} ⟨ cong Just (substTerm-id (singScope Γ) (TPi q _ (El (STyp (TLSuc TLZero)) a) (El (STyp TLZero) b))) ⟩)) hDom hCod hBody sp10
+  DC.Forms (sing sig) (Γ , x ∶ El (STyp (TLSuc TLZero)) a) (El (STyp TLZero) b) →
+  DC.Checks (sing sig) (Γ , x ∶ El (STyp (TLSuc TLZero)) a) u (El (STyp TLZero) b) →
+  DC.Checks (sing sig) Γ (TLam x u) (El (STyp (TLSuc TLZero)) (TPi q x (El (STyp (TLSuc TLZero)) a) (El (STyp TLZero) b)))
+chkLam10 {{sig = sig}} {Γ = Γ} {x = x} {q = q} {a = a} {b = b} {u = u} hDom hCod hBody =
+  let eq = renameTopType-id (singScope Γ) (El (STyp TLZero) b)
+  in DC.abstraction (⟨ sing sig ⟩ (More {{None}} ⟨ cong Just (substTerm-id (singScope Γ) (TPi q x (El (STyp (TLSuc TLZero)) a) (El (STyp TLZero) b))) ⟩))
+       hDom
+       (transport (λ t → DC.Forms (sing sig) (Γ , x ∶ El (STyp (TLSuc TLZero)) a) t) (sym eq) hCod)
+       (transport (λ t → DC.Checks (sing sig) (Γ , x ∶ El (STyp (TLSuc TLZero)) a) u t) (sym eq) hBody)
+       sp10
 
 @0 chkLam11 : ∀ {{@0 g : Globals}} {{@0 sig : Signature}} {@0 α} {Γ : Context α}
-  {x y : Name} {q} {a : Term α} {b : Term (α ▸ y)} {u : Term (α ▸ x)} →
+  {x : Name} {q} {a : Term α} {b : Term (α ▸ x)} {u : Term (α ▸ x)} →
   DC.Forms (sing sig) Γ (El (STyp (TLSuc TLZero)) a) →
-  DC.Forms (sing sig) (Γ , x ∶ El (STyp (TLSuc TLZero)) a) (renameTopType {x = y} {y = x} (singScope Γ) (El (STyp (TLSuc TLZero)) b)) →
-  DC.Checks (sing sig) (Γ , x ∶ El (STyp (TLSuc TLZero)) a) u (renameTopType {x = y} {y = x} (singScope Γ) (El (STyp (TLSuc TLZero)) b)) →
-  DC.Checks (sing sig) Γ (TLam x u) (El (STyp (TLSuc TLZero)) (TPi q y (El (STyp (TLSuc TLZero)) a) (El (STyp (TLSuc TLZero)) b)))
-chkLam11 {{sig = sig}} {Γ = Γ} {q = q} {a = a} {b = b} hDom hCod hBody =
-  DC.abstraction (⟨ sing sig ⟩ (More {{None}} ⟨ cong Just (substTerm-id (singScope Γ) (TPi q _ (El (STyp (TLSuc TLZero)) a) (El (STyp (TLSuc TLZero)) b))) ⟩)) hDom hCod hBody sp11
+  DC.Forms (sing sig) (Γ , x ∶ El (STyp (TLSuc TLZero)) a) (El (STyp (TLSuc TLZero)) b) →
+  DC.Checks (sing sig) (Γ , x ∶ El (STyp (TLSuc TLZero)) a) u (El (STyp (TLSuc TLZero)) b) →
+  DC.Checks (sing sig) Γ (TLam x u) (El (STyp (TLSuc TLZero)) (TPi q x (El (STyp (TLSuc TLZero)) a) (El (STyp (TLSuc TLZero)) b)))
+chkLam11 {{sig = sig}} {Γ = Γ} {x = x} {q = q} {a = a} {b = b} {u = u} hDom hCod hBody =
+  let eq = renameTopType-id (singScope Γ) (El (STyp (TLSuc TLZero)) b)
+  in DC.abstraction (⟨ sing sig ⟩ (More {{None}} ⟨ cong Just (substTerm-id (singScope Γ) (TPi q x (El (STyp (TLSuc TLZero)) a) (El (STyp (TLSuc TLZero)) b))) ⟩))
+       hDom
+       (transport (λ t → DC.Forms (sing sig) (Γ , x ∶ El (STyp (TLSuc TLZero)) a) t) (sym eq) hCod)
+       (transport (λ t → DC.Checks (sing sig) (Γ , x ∶ El (STyp (TLSuc TLZero)) a) u t) (sym eq) hBody)
+       sp11
 
 -- Transport `DependentRecursiveSignature` along `scopedSigOf sc ≡ sig`.
 @0 drs-transport : ∀ {rs} (sc : RawSignatureScoped rs)
