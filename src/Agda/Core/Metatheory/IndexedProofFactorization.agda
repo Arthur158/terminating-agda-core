@@ -34,6 +34,7 @@ import Agda.Core.Metatheory.EliminationCompleteness as EC
 import Agda.Core.Metatheory.LevelComparison as LC
 open import Agda.Core.Metatheory.DependentTelescopeCompleteness
 open import Agda.Core.Metatheory.SignatureCompleteness using (EventuallyDep)
+open import Agda.Core.Metatheory.IndexedBranchRefinement using (IndexedBranchesOK; toBranchesOK)
 open import Agda.Core.Metatheory.DependentSignatureCompleteness
 
 module Agda.Core.Metatheory.IndexedProofFactorization where
@@ -91,11 +92,13 @@ infAppStep hFun hForm hArg =
   propElimOk ds (typeSort m) bs ≡ True →
   synEqSort ds ds ≡ Just (Erased refl) →
   Forms (sing sig) (caseMotiveCtx Γ d (sigData sig d) (sing (Globals.dataIxScope g d)) ps x) m →
-  EC.BranchesOK (sing sig) Γ bs ps ixs (TVar y) m →
+  IndexedBranchesOK Γ d ps ixs (TVar y) m bs →
+  {ty : Type α} →
   (let ret = caseReturnType Γ (TVar y) ixs m) →
-  synEqType ret ret ≡ Just (Erased refl) →
-  Checks (sing sig) Γ (TCase d (sing (Globals.dataIxScope g d)) (TVar y) bs m) ret
-caseVarElim d y hTy hDataForm hProp hSortEq hMotiveForm hBranches hRetEq =
+  {@0 eq : ret ≡ ty} →
+  synEqType ret ty ≡ Just (Erased eq) →
+  Checks (sing sig) Γ (TCase d (sing (Globals.dataIxScope g d)) (TVar y) bs m) ty
+caseVarElim d y hTy hDataForm hProp hSortEq hMotiveForm hBranches {eq = refl} hRetEq =
   chkFast tt
     (EC.eliminate
       (transport (Infers _ _ (TVar y)) hTy (infVar y))
@@ -104,7 +107,7 @@ caseVarElim d y hTy hDataForm hProp hSortEq hMotiveForm hBranches hRetEq =
       hDataForm
       (LC.equal-sort hSortEq)
       hMotiveForm
-      hBranches)
+      (toBranchesOK hBranches))
     hRetEq
 
 ------------------------------------------------------------------------

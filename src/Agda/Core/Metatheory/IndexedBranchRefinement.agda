@@ -209,3 +209,110 @@ branch-auto-absurd red (Just (mkDiscoveredPlan _ _ SO_Conflict p)) tt =
 branch-auto-absurd _ (Just (mkDiscoveredPlan _ _ SO_Solved _)) ()
 branch-auto-absurd _ (Just (mkDiscoveredPlan _ _ SO_Stuck _)) ()
 branch-auto-absurd _ Nothing ()
+
+-- | Fuel-indexed wrappers so Agda unifies `Γ, d, c, ps, ixs` from the expected
+-- `EC.BranchOK` type BEFORE reducing `discoverIndexPlan fuel Δ eqs`.
+@0 branch-auto-solved-fuel :
+  ∀ {Γ : Context α} {d : NameData} {c : NameDataCon d}
+    {rhs : Term (α ◂▸ dataFieldScope c)}
+    {ps : TermS α (dataParScope d)} {ixs : TermS α (dataIxScope d)}
+    {u : Term α} {y : NameIn α} {rt : Type (α ◂▸ dataIxScope d ▸ x)}
+    (fuel : Nat)
+    (let dt  = sigData sig d
+         con = sigCons sig d c
+         r   = sing (dataFieldScope c)
+         Δ   = branchCtx Γ con ps
+         eqs = branchIndexEq Γ dt con r ps ixs) →
+  ReducesTo Γ u (TVar y) →
+  isEmptyTermS ixs ≡ False →
+  AutoBranchObligation {Γ = Γ} {d = d} {c = c} rhs ps ixs rt (discoverIndexPlan fuel Δ eqs) →
+  EC.BranchOK (sing sig) Γ (BBranch (sing c) (sing (dataFieldScope c)) rhs) ps ixs u rt
+branch-auto-solved-fuel fuel red neq body =
+  branch-auto-solved red neq (discoverIndexPlan fuel _ _) body
+
+@0 branch-auto-absurd-fuel :
+  ∀ {Γ : Context α} {d : NameData} {c : NameDataCon d}
+    {ps : TermS α (dataParScope d)} {ixs : TermS α (dataIxScope d)}
+    {u : Term α} {y : NameIn α} {rt : Type (α ◂▸ dataIxScope d ▸ x)}
+    (fuel : Nat)
+    (let dt  = sigData sig d
+         con = sigCons sig d c
+         r   = sing (dataFieldScope c)
+         Δ   = branchCtx Γ con ps
+         eqs = branchIndexEq Γ dt con r ps ixs) →
+  ReducesTo Γ u (TVar y) →
+  AutoAbsurdObligation {Γ = Γ} {d = d} {c = c} ps ixs (discoverIndexPlan fuel Δ eqs) →
+  EC.BranchOK (sing sig) Γ (BAbsurd (sing c) (sing (dataFieldScope c))) ps ixs u rt
+branch-auto-absurd-fuel fuel red ok =
+  branch-auto-absurd red (discoverIndexPlan fuel _ _) ok
+
+------------------------------------------------------------------------
+-- 4. Inductive (Injective!) Branch Wrappers for Bidirectional Elaboration
+--
+-- Because `EC.BranchOK` / `EC.BranchesOK` are transparent type synonyms,
+-- Agda does not push `Γ, d, c, ps, ixs` into their arguments before checking.
+-- Wrapping them in inductive datatypes makes `Γ, d, c, ps, ixs, rhs`
+-- immediately available to `discoverIndexPlan fuel Δ eqs`!
+
+data IndexedBranchOK (Γ : Context α) (d : NameData) (c : NameDataCon d)
+    (ps : TermS α (dataParScope d)) (ixs : TermS α (dataIxScope d))
+    (u : Term α) (rt : Type (α ◂▸ dataIxScope d ▸ x))
+    : Branch α c → Set where
+  ibAutoSolved :
+    ∀ {rhs : Term (α ◂▸ dataFieldScope c)} {y : NameIn α}
+      (fuel : Nat)
+      (let dt  = sigData sig d
+           con = sigCons sig d c
+           r   = sing (dataFieldScope c)
+           Δ   = branchCtx Γ con ps
+           eqs = branchIndexEq Γ dt con r ps ixs) →
+    ReducesTo Γ u (TVar y) →
+    isEmptyTermS ixs ≡ False →
+    AutoBranchObligation {Γ = Γ} {d = d} {c = c} rhs ps ixs rt (discoverIndexPlan fuel Δ eqs) →
+    IndexedBranchOK Γ d c ps ixs u rt (BBranch (sing c) (sing (dataFieldScope c)) rhs)
+
+  ibAutoAbsurd :
+    ∀ {y : NameIn α}
+      (fuel : Nat)
+      (let dt  = sigData sig d
+           con = sigCons sig d c
+           r   = sing (dataFieldScope c)
+           Δ   = branchCtx Γ con ps
+           eqs = branchIndexEq Γ dt con r ps ixs) →
+    ReducesTo Γ u (TVar y) →
+    AutoAbsurdObligation {Γ = Γ} {d = d} {c = c} ps ixs (discoverIndexPlan fuel Δ eqs) →
+    IndexedBranchOK Γ d c ps ixs u rt (BAbsurd (sing c) (sing (dataFieldScope c)))
+
+  ibDirect :
+    ∀ {b : Branch α c} →
+    EC.BranchOK (sing sig) Γ b ps ixs u rt →
+    IndexedBranchOK Γ d c ps ixs u rt b
+
+data IndexedBranchesOK (Γ : Context α) (d : NameData)
+    (ps : TermS α (dataParScope d)) (ixs : TermS α (dataIxScope d))
+    (u : Term α) (rt : Type (α ◂▸ dataIxScope d ▸ x))
+    : ∀ {cs : RScope (NameDataCon d)} → Branches α d cs → Set where
+  ibNil  : IndexedBranchesOK Γ d ps ixs u rt BsNil
+  ibCons : ∀ {c cs} {b : Branch α c} {bs : Branches α d cs} →
+           IndexedBranchOK Γ d c ps ixs u rt b →
+           IndexedBranchesOK Γ d ps ixs u rt bs →
+           IndexedBranchesOK Γ d ps ixs u rt (BsCons b bs)
+
+@0 toBranchOK :
+  ∀ {Γ : Context α} {d : NameData} {c : NameDataCon d}
+    {ps : TermS α (dataParScope d)} {ixs : TermS α (dataIxScope d)}
+    {u : Term α} {rt : Type (α ◂▸ dataIxScope d ▸ x)} {b : Branch α c} →
+  IndexedBranchOK Γ d c ps ixs u rt b →
+  EC.BranchOK (sing sig) Γ b ps ixs u rt
+toBranchOK (ibAutoSolved fuel red neq body) = branch-auto-solved-fuel fuel red neq body
+toBranchOK (ibAutoAbsurd fuel red ok)       = branch-auto-absurd-fuel fuel red ok
+toBranchOK (ibDirect h)                     = h
+
+@0 toBranchesOK :
+  ∀ {Γ : Context α} {d : NameData} {cs : RScope (NameDataCon d)}
+    {ps : TermS α (dataParScope d)} {ixs : TermS α (dataIxScope d)}
+    {u : Term α} {rt : Type (α ◂▸ dataIxScope d ▸ x)} {bs : Branches α d cs} →
+  IndexedBranchesOK Γ d ps ixs u rt bs →
+  EC.BranchesOK (sing sig) Γ bs ps ixs u rt
+toBranchesOK ibNil          = EC.Split.empty {rs = sing sig}
+toBranchesOK (ibCons b bs)  = EC.Split.cons (toBranchOK b) (toBranchesOK bs)
