@@ -110,6 +110,15 @@ jobs:
             agda -i src src/Agda/Core/Metatheory/IndexedProgramAudit.agda
             agda -i src src/Agda/Core/Metatheory/IndexedVecAudit.agda
             agda -i src src/Agda/Core/Metatheory/ParameterizedProgramAudit.agda
+            agda -i src src/Agda/Core/Metatheory/DependentEqualityAudit.agda
+            agda -i src src/Agda/Core/Metatheory/IndexReconstructionCoverage.agda
+            agda -i src src/Agda/Core/Metatheory/IndexedTypedEvalAudit.agda
+            agda -i src src/Agda/Core/Metatheory/IndexedUnificationRejectionAudit.agda
+            agda -i src src/Agda/Core/Metatheory/IndexedVLookupAudit.agda
+            agda -i src src/Agda/Core/Metatheory/IndexedVMapAudit.agda
+            agda -i src src/Agda/Core/Metatheory/IndexedVTailAudit.agda
+            agda -i src src/Agda/Core/Metatheory/IndexedVecToListAudit.agda
+            agda -i src src/Agda/Core/Metatheory/IndexedWeakenFinAudit.agda
             agda -i src src/Agda/Core/Metatheory/ClosedTraceAudit.agda
             agda -i src src/Agda/Core/Metatheory/SpineAudit.agda
             agda -i src src/Agda/Core/Metatheory/SpineEdgeAudit.agda
