@@ -148,3 +148,10 @@ two terms must coincide. These leaves then use level reflexivity in the
 target. The nested audit transports the equality between Set (alias ⊔ 1)
 and Set 1 using the original unfolding proof for alias. Distinct neutral
 applications, projections and cases still need conversion transport.
+
+The same module's `types` and `codes` transport type conversion through
+dependent products, universe codes, primitive types and reductions. At
+data, record and neutral comparisons the present proof requires identical
+endpoints. Product comparison allows different binder names because
+`rename-codomain` commutes the embedding with the checker's renaming.
+The audit compares the families (i : Level) → Set i and (j : Level) → Set j.

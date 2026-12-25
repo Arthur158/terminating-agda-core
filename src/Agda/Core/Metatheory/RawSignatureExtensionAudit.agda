@@ -2,7 +2,7 @@
 open import Agda.Core.Prelude
 open import Agda.Core.Name
 open import Agda.Core.Raw
-open import Agda.Core.Syntax using (Globals; Signature; CtxEmpty; TDef; TLZero; STyp; TLSuc; TLMax; levelType)
+open import Agda.Core.Syntax using (Globals; Signature; Term; CtxEmpty; TDef; TLZero; TPi; TVar; sortType; STyp; TLSuc; TLMax; levelType)
 open import Agda.Core.Rules.Intrinsic using (_⊢ⁱ_∶_)
 import Agda.Core.Checkers.ScopeCheck as SC
 import Agda.Core.Metatheory.LevelDeclarationExtension as Level
@@ -145,3 +145,17 @@ module @0 Nested where
     target-sort : L.B.ConvSort CtxEmpty
       (STyp (TLMax (TDef (embed p ref)) (TLSuc TLZero))) (STyp (TLSuc TLZero))
     target-sort = L.sorts stable source-sort ((tt , tt) , tt)
+
+    family : (g : Globals) → Name → Term {{g}} mempty
+    family g x = TPi {{g}} QOmega x (levelType {{g}})
+      (sortType {{g}} (STyp {{g}} (TVar {{g}} (⟨ x ⟩ inHere))))
+
+    source-product : L.A.ConvTypeTerm CtxEmpty
+      (family (SC.buildGlobals (MkRawSignature xs [] [])) "i")
+      (family (SC.buildGlobals (MkRawSignature xs [] [])) "j")
+    source-product = L.A.CTPi L.A.CTypeRefl L.A.CTypeRefl
+
+    target-product : L.B.ConvTypeTerm CtxEmpty
+      (family (SC.buildGlobals (MkRawSignature ys [] [])) "i")
+      (family (SC.buildGlobals (MkRawSignature ys [] [])) "j")
+    target-product = L.codes stable source-product (tt , tt)
