@@ -139,3 +139,12 @@ unfolds a let-bound global through an identity application with eight
 units of fuel, then reuses that derivation after insertion. Raw data and
 record operations, projections and cases still require separate stability
 proofs. The scoped evaluator theorem already handles their transitions.
+
+[GlobalLevelConversion](../src/Agda/Core/Metatheory/GlobalLevelConversion.agda)
+transports level inequalities and sort conversion, including reduction in
+either endpoint and every finite and infinite sort family. The sole extra
+restriction on the source derivation is at neutral comparisons, where the
+two terms must coincide. These leaves then use level reflexivity in the
+target. The nested audit transports the equality between Set (alias ⊔ 1)
+and Set 1 using the original unfolding proof for alias. Distinct neutral
+applications, projections and cases still need conversion transport.

@@ -2,7 +2,7 @@
 open import Agda.Core.Prelude
 open import Agda.Core.Name
 open import Agda.Core.Raw
-open import Agda.Core.Syntax using (Globals; Signature; CtxEmpty; TDef; TLZero; levelType)
+open import Agda.Core.Syntax using (Globals; Signature; CtxEmpty; TDef; TLZero; STyp; TLSuc; TLMax; levelType)
 open import Agda.Core.Rules.Intrinsic using (_⊢ⁱ_∶_)
 import Agda.Core.Checkers.ScopeCheck as SC
 import Agda.Core.Metatheory.LevelDeclarationExtension as Level
@@ -72,6 +72,7 @@ module Reuse where
     transported = Level.Grow.reuse (compose first second) [] [] source additions CtxEmpty old-name refl
 
 import Agda.Core.Metatheory.GlobalMachine as Global
+import Agda.Core.Metatheory.GlobalLevelConversion as Levels
 import Agda.Core.Metatheory.GlobalBodies as BodiesFromRaw
 import Agda.Core.Metatheory.ScopedSignatureExtension as ScopeMap
 
@@ -117,6 +118,7 @@ module @0 Nested where
 
   module D = BodiesFromRaw.Grow p [] [] sc fresh
   open D.M
+  module L = Levels.Lift p [] [] (scopedSigOf sc) (scopedSigOf (Extend.signature p [] [] sc fresh))
   opaque
     unfolding ScopedProofs.scopeCheckSignature-complete ScopeMap.term ScopeMap.context
       SC.Scoped.ScopeCheckThings ScopeThings SC.listToScope SC.lookupList embed
@@ -133,3 +135,13 @@ module @0 Nested where
 
     reused-run : B.ReducesTo CtxEmpty (TDef (embed p ref)) TLZero
     reused-run = preserves stable original-run
+
+
+    source-sort : L.A.ConvSort CtxEmpty (STyp (TLMax (TDef ref) (TLSuc TLZero))) (STyp (TLSuc TLZero))
+    source-sort = L.A.CSortTyp
+      (L.A.LLMaxL (L.A.LLRedL original-run L.A.LLZero) L.A.LLRefl)
+      (L.A.LLMaxR2 L.A.LLRefl)
+
+    target-sort : L.B.ConvSort CtxEmpty
+      (STyp (TLMax (TDef (embed p ref)) (TLSuc TLZero))) (STyp (TLSuc TLZero))
+    target-sort = L.sorts stable source-sort ((tt , tt) , tt)
