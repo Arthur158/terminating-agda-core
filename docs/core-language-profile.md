@@ -188,16 +188,30 @@ and the existing conversion restrictions at casts. Local variables,
 products, lambdas, applications, lets, annotations, all six sorts, levels,
 primitive types and literals need no further premises. The audit moves
 a dependent product at Inf and a let whose value refers to an old global.
-The six rules for data, records, their constructors, case and projection
-remain outside this theorem. Transport of intrinsic formation certificates
-is a separate obligation.
+
+All 26 term constructors now have transport clauses. For data and records,
+[GlobalDeclarations](../src/Agda/Core/Metatheory/GlobalDeclarations.agda)
+requires agreement of the declaration fields used by each rule, before
+instantiation. It derives agreement after parameter substitution and
+constructor index computation. The proof of `move-spine` recursively
+transports each argument and substitutes it into the remaining telescope.
+Projection transports the generated sequence of projections, dependent
+field lookup and the Prop permission.
+
+[GlobalCases](../src/Agda/Core/Metatheory/GlobalCases.agda) transports
+motive contexts, case results and the substitutions for ordinary and
+reduction-selected branches. The typing proof also preserves exclusion
+by reduction and the Prop elimination guard. Branches justified by
+`UnificationSteps` or `UnificationStops` remain unsupported. Transport
+of intrinsic formation certificates is a separate obligation.
 
 [RawTypingExtension.reuse](../src/Agda/Core/Metatheory/RawTypingExtension.agda)
 instantiates that theorem for a scoped raw prefix and scoped additions.
 It derives body stability from the old bodies and lookup stability from
-`SimpleType` evidence at the referenced declarations. In this instance
-`Supported` inspects the source derivation and raw syntax. Clients provide
-no target lookup or body equality. The conversion restrictions still apply.
+`SimpleType` evidence at the referenced declarations. No target definition
+lookup or body equality is needed. Agreement of the scoped datatype,
+constructor and record fields still needs to be established separately
+when those rules occur. The conversion restrictions still apply.
 
 The `AnnotationDependency` syntax regression in
 [RawSignatureExtensionAudit](../src/Agda/Core/Metatheory/RawSignatureExtensionAudit.agda)

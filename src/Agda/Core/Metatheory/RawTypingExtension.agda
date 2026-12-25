@@ -28,7 +28,8 @@ private
 open T using (module A; module B) public
 open R using (Supported) public
 
--- Neither type nor body equalities in the larger signature are inputs.
+-- Definition lookup and body equality follow from the source. Data and
+-- record rules separately require agreement of the declaration fields used.
 @0 reuse : AllL (λ e → D.Supported (rawDefBody e)) xs →
   ∀ {@0 α} {Γ : Context {{src}} α} {u a} (d : A.TyTerm Γ u a) →
   Supported d → B.TyTerm (M.context Γ) (M.term u) (M.ty a)
