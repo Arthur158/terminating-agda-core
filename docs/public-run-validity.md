@@ -24,3 +24,23 @@ The proposed `Contract.InferValidity` and `Contract.CheckValidity` each require 
 The full signature contains data, ranks, constructors, records, definitions and termination evidence. Its definition table has ordinary well-formedness derivations. There is no recursive certificate for each declared type in that table. Any step requiring those certificates must construct them from declaration runs or state the additional invariant explicitly. The same issue arises for instantiated parameter telescopes. A type formation check at the root cannot certify hidden domains, intermediate casts, or terms inside a motive.
 
 [PublicRunValidityAudit](../src/Agda/Core/Metatheory/PublicRunValidityAudit.agda) uses a verified empty signature, two dependent lets and a changed checking target. It reuses the existing concrete trace certificate solely to witness the positive example. The negative tests lift the unused-binder worker counterexample to both public interfaces and retain the invalid lambda domain example. Even under an empty context, arbitrary declarative typing would make the unrestricted `ValidityFoundation.certify-ty` in CheckerValidityBridge contradictory. The public equations exclude the specific bad derivations without ruling out good derivations of the same syntax.
+
+## Recursive rule inventory
+
+[ClassifiedValidity](../src/Agda/Core/Metatheory/ClassifiedValidity.agda) classifies all 26 term constructors without a wildcard. A closed branch must supply a function from the immediate certified premises to the local result. A pending branch records the following gap and a two-way rule. The count is by rule, independent of how often search succeeds on the examples.
+
+| Rules | Count | Local evidence |
+| --- | ---: | --- |
+| TyInf, TyPropInf, TySSetInf, TyLevel, TyPrimTy, TyLZero, TyLSuc, TyLMax, TyLit | 9 | Fixed result. Successor and maximum still traverse their operands |
+| TyType, TyProp, TySSet, TyAnn | 4 | Premise, including the actual annotation formation |
+| TyTVar, TyDef | 2 | Local and global declaration formation after weakening |
+| TyLam | 1 | Hidden domain and product kind |
+| TyPi, TyData, TyRec | 3 | Kind of the resulting sort |
+| TyDataCon, TyRecCon | 2 | Hidden parameter spine, plus result formation where needed |
+| TyCase, TyProj | 2 | Instantiated motive or field type |
+| TyApp, TyLet | 2 | Shared substitution solver, otherwise formation of the image |
+| TyConv | 1 | Reflexivity, structural reflexivity or certified transfer, otherwise target formation |
+
+This gives 13 closed rules, 10 with explicit obligations, and 3 with both paths. A failed transfer or substitution search leaves a positive formation goal. It proves no negative judgment. The classification deliberately keeps even simple lookup results visible.
+
+The inherited `Using.reduce` reads each obligation from the original certificate. `Using.certify` reconstructs it for that same proof. The fold visits both fields of each telescope cons, the level and type premises of a product, the motive, scrutinee and branch list of a case, and each plain, unified or reduced branch body. Both absurd forms have no body. A telescope here is the index of the argument-spine judgment. Independent signature telescope well-formedness is outside this fold.
