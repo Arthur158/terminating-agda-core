@@ -112,3 +112,17 @@ strict universes are outside this grammar. PR 2's global table still applies.
 General typed substitution would help application, let, motive and projection
 images. The next expansion targets projection, where preceding fields can
 occur in the projected type.
+
+## Dependent projection expansion
+
+`ProjectionRunValidity.Fields.From.certify` takes the certified receiver,
+the projection permission, and a finite description of the instantiated
+field type. Level indices can contain ambient level expressions, prior
+level projections, successor and maximum. Types can be Level, universes
+at those indices or elements of projected universes. Each referenced
+field must have the indicated telescope lookup and its own projection
+permission. The proof constructs its typing recursively from the same
+receiver. It does not assume formation of the requested projection.
+The audit checks the exact public inference result for p.x when p has
+fields i : Level, A : Set i and x : A. Arbitrary telescope families and
+automatic discovery of this description remain open.
