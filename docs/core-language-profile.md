@@ -218,3 +218,11 @@ The `AnnotationDependency` syntax regression in
 drops a local binder successfully from a bare global. An annotation
 mentioning that binder makes the same operation fail both before and
 after extension. This test makes no typing claim about the annotation.
+
+[GlobalDeclarationsAudit](../src/Agda/Core/Metatheory/GlobalDeclarationsAudit.agda)
+checks both raw signatures at fuel 20, adding a Level definition to the
+second. It instantiates transport for an indexed family, an inhabited
+record whose second field depends on its first, and a projection of that
+field. Two case expressions test ordinary branches and selection and
+exclusion by reduction. The example discharges the declaration field
+equalities by computation.
