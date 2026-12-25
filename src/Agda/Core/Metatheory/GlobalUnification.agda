@@ -27,10 +27,36 @@ import Agda.Core.Metatheory.GlobalMachine as Machine
 open Sub p ds rs
 module D = Decls p ds rs
 
+import Agda.Core.Metatheory.GlobalStrengthening as Strength
+private module S = Strength p ds rs
 import Agda.Core.Rules.Unification as U
 import Agda.Core.Metatheory.GlobalTermConversion as Conv
 import Agda.Core.Metatheory.GlobalCases as Cases
 open Cases p ds rs using (repeat-args)
+import Agda.Core.Metatheory.CoreSyntaxAlgebra as Algebra
+
+-- Normalize the singleton-step optimization in unifStepsSubst. The tail
+-- may be empty, and its context computes its own singleton witness.
+module Chain {{@0 g : Globals}} {{@0 sig : Signature}} where
+  open U {{g}} {{sig}}
+  @0 unique : ∀ {a : Scope Name} (r s : Singleton a) → r ≡ s
+  unique (v ⟨ refl ⟩) (.v ⟨ refl ⟩) = refl
+
+  opaque
+    unfolding ScopeThings
+    @0 right-id : (σ : Subst α β) (r : Singleton β) → composeSubst σ (idSubst r) ≡ σ
+    right-id SNil r = refl
+    right-id (SCons σ u) r rewrite right-id σ r | Algebra.substTerm-id {{g}} r u = refl
+
+  @0 chain : ∀ {@0 γ r t} {Γ : Context α} {Δ : Context β} {Θ : Context γ}
+    {e : TelescopicEq α r} {f : TelescopicEq γ t}
+    (q : SwapPos α β) (s : CtxSwap q Γ Δ)
+    (z : UnificationSteps Δ (substTelescopicEq (swapPosSubst (singScope Γ) q) e) Θ f) →
+    unifStepsSubst (singScope Γ) (UStepsCons (USwap {Ξ = e} q s) z) ≡
+      composeSubst (swapPosSubst (singScope Γ) q) (unifStepsSubst (singScope Δ) z)
+  chain {Γ = Γ} {Δ} q s UStepsNil = sym (right-id (swapPosSubst (singScope Γ) q) (singScope Δ))
+  chain {Γ = Γ} {Δ} q s (UStepsCons _ _) rewrite unique (swapPosSing (singScope Γ) q) (singScope Δ) = refl
+
 
 module Lift (@0 old : Signature {{src}}) (@0 new : Signature {{dst}}) where
   module A = U {{src}} {{old}}
@@ -100,6 +126,43 @@ module Lift (@0 old : Signature {{src}}) (@0 new : Signature {{dst}}) where
     Γ ≡ Δ → e ≡ g → Replay Γ e Γ′ f σ → Replay Δ g Γ′ f σ
   align refl refl z = z
 
+  @0 position : A.SwapPos α β → B.SwapPos α β
+  position A.SPTop = B.SPTop
+  position (A.SPBind q) = B.SPBind (position q)
+
+  opaque
+    unfolding A.swapPosSubst B.swapPosSubst images term ScopeThings Scope context
+    @0 exchange : (r : Singleton α) (q : A.SwapPos α β) →
+      images (A.swapPosSubst r q) ≡ B.swapPosSubst r (position q)
+    exchange (sing []) ()
+    exchange (sing (_ ∷ [])) (A.SPBind ())
+    exchange (sing (Erased x ∷ Erased y ∷ r)) A.SPTop
+      rewrite wk-images (subBindDrop {y = y} (subBindDrop {y = x} subRefl)) (idSubst {{src}} (sing r))
+            | renaming-images (sing r) subRefl = refl
+    exchange (sing (Erased x ∷ Erased y ∷ r)) (A.SPBind q)
+      rewrite lift-images {x = x} {y = x} (A.swapPosSubst (sing (Erased y ∷ r)) q)
+            | exchange (sing (Erased y ∷ r)) q = refl
+
+    @0 swap : ∀ {Γ : Context {{src}} α} {Δ : Context {{src}} β} {q : A.SwapPos α β} →
+      A.CtxSwap q Γ Δ → B.CtxSwap (position q) (context Γ) (context Δ)
+    swap (A.SwapTop {y = y} {x = x} {ay = a} {ax = b} e)
+      rewrite wk-ty (subBindDrop {y = x} subRefl) a =
+        B.SwapTop (trans (cong (fmap {{iFunctorMaybe}} ty) e) (S.str-ty (subBindDrop {y = y} subRefl) b))
+    swap (A.SwapExt {Γ = Γ} {az = a} {pos = q} s)
+      rewrite commute-ty (A.swapPosSubst (singScope {{src}} Γ) q) a
+            | exchange (singScope {{src}} Γ) q | M.scope Γ = B.SwapExt (swap s)
+    swap (A.SwapLet {Γ = Γ} {uz = u} {az = a} {pos = q} s)
+      rewrite commute (A.swapPosSubst (singScope {{src}} Γ) q) u
+            | commute-ty (A.swapPosSubst (singScope {{src}} Γ) q) a
+            | exchange (singScope {{src}} Γ) q | M.scope Γ = B.SwapLet (swap s)
+
+  opaque
+    unfolding ScopeThings RScope
+    @0 subst-equations : ∀ {@0 r} (σ : Subst {{src}} α β) (e : A.TelescopicEq α r) →
+      equations (A.substTelescopicEq σ e) ≡ B.substTelescopicEq (images σ) (equations e)
+    subst-equations σ (A.TelEq us vs Δ)
+      rewrite commute-args σ us | commute-args σ vs | commute-tel σ Δ = refl
+
   @0 Steps : ∀ {@0 r s} {Γ : Context {{src}} α} {e : A.TelescopicEq α r}
     {Γ′ : Context {{src}} β} {f : A.TelescopicEq β s} →
     A.UnificationSteps Γ e Γ′ f → Set
@@ -108,7 +171,7 @@ module Lift (@0 old : Signature {{src}}) (@0 new : Signature {{dst}}) where
   Steps (A.UStepsCons (A.URedL _) rest) = Steps rest
   Steps (A.UStepsCons (A.URedR _) rest) = Steps rest
   Steps (A.UStepsCons (A.UTyRed _) rest) = Steps rest
-  Steps (A.UStepsCons (A.USwap _ _) _) = ⊥
+  Steps (A.UStepsCons (A.USwap _ _) rest) = Steps rest
   Steps (A.UStepsCons (A.USolutionL _ _ _ _ _) _) = ⊥
   Steps (A.UStepsCons (A.USolutionR _ _ _ _ _) _) = ⊥
   Steps (A.UStepsCons (A.UInjectivity _ _ _) _) = ⊥
@@ -132,7 +195,16 @@ module Lift (@0 old : Signature {{src}}) (@0 new : Signature {{dst}}) where
     play h {Γ = Γ} (A.UStepsCons (A.UDeletion {t₁ = u} {Δ = Δ} c) rest) (j , i) with play h rest i
     ... | replay z eq rewrite D.tail-type (singScope {{src}} Γ) u Δ | M.scope Γ =
       replay (B.UStepsCons (B.UDeletion (W.convert h c j)) z) eq
-    play h (A.UStepsCons (A.USwap _ _) _) ()
+    play h {Γ = Γ} {e} (A.UStepsCons (A.USwap {Γ' = Δ} q s) rest) i
+      rewrite Chain.chain {{src}} {{old}} {e = e} q s rest
+            | compose-images (A.swapPosSubst (singScope {{src}} Γ) q) (A.unifStepsSubst (singScope {{src}} Δ) rest)
+      with play h rest i
+    ... | replay z eq
+      rewrite subst-equations (A.swapPosSubst (singScope {{src}} Γ) q) e
+            | exchange (singScope {{src}} Γ) q | M.scope Γ =
+      replay (B.UStepsCons (B.USwap (position q) (swap s)) z)
+        (trans (cong (composeSubst {{dst}} (B.swapPosSubst (singScope {{dst}} (context Γ)) (position q))) eq)
+          (sym (Chain.chain {{dst}} {{new}} {e = equations e} (position q) (swap s) z)))
     play h (A.UStepsCons (A.USolutionL _ _ _ _ _) _) ()
     play h (A.UStepsCons (A.USolutionR _ _ _ _ _) _) ()
     play h (A.UStepsCons (A.UInjectivity _ _ _) _) ()
