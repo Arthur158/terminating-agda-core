@@ -288,7 +288,15 @@ functions and axioms. [InstalledTable.cover](../src/Agda/Core/Metatheory/Install
 shows that the embedded old slots and the fresh slot exhaust the target
 table. No target `WfDef` is an input.
 
+The public `certify-table` variant computes the traversal witnesses for
+the entire source and the inserted function. It uses
+`AutomaticTypingExtension` to discharge slot and declaration field
+equations throughout the old and new proofs. The caller still supplies
+source `WfDef` evidence, successful source scope checks for the new
+function's type and body, their formation and typing derivations, and
+any remaining conversion and unification conditions.
+
 The [table audit](../src/Agda/Core/Metatheory/CertifiedInstallationAudit.agda)
 installs a successor of a previously defined level and certifies every
-entry. These certificates concern the definition table. The theorem
+entry through both interfaces. These certificates concern the definition table. The theorem
 does not establish positivity, ranks or termination for the signature.

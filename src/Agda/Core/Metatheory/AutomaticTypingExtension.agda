@@ -3,10 +3,11 @@ open import Agda.Core.Prelude
 open import Agda.Core.Name
 open import Agda.Core.Raw
 open import Agda.Core.Syntax
-open import Agda.Core.Metatheory.RawSignatureExtension using (Prefix; New; module Extend)
+open import Agda.Core.Metatheory.RawSignatureExtension using (Slot; Prefix; New; module Extend)
 open import Agda.Core.Metatheory.RawScopeCompleteness using (RawSignatureScoped; RawDefEntryScoped)
 open import Agda.Core.Metatheory.StructuralSignature using (scopedSigOf; scopedEqOf)
 import Agda.Core.Metatheory.GlobalTyping as Typing
+import Agda.Core.Metatheory.GlobalBodies as Bodies
 import Agda.Core.Metatheory.ScopedSignatureExtension as Map
 import Agda.Core.Checkers.ScopeCheck as SC
 
@@ -25,7 +26,7 @@ private
   module M = Map p ds rs
   module T = Typing.Lift p ds rs (scopedSigOf sc) (scopedSigOf target)
   module X = Raw p ds rs sc fresh
-  module R = X.Automatic
+  module D = Bodies.Grow p ds rs sc fresh
   module A = T.A
   module C = T.C
   module U = T.U
@@ -80,50 +81,61 @@ Needed (A.TyLit _) = ⊤
 Needed (A.TyLet a b) = Needed a × Needed b
 Needed (A.TyAnn i a u) = Needed i × (Needed a × Needed u)
 Needed (A.TyConv u c) = Needed u × C.Types c
-@0 supply : ∀ {Γ : Context {{src}} α} {u a} → (d : A.TyTerm Γ u a) → Needed d → R.Supported d
-@0 spine : ∀ {@0 r} {Γ : Context {{src}} α} {us : TermS {{src}} α r} {Δ} →
-  (d : A.TyTermS Γ us Δ) → SpineNeeds d → R.Spine d
-@0 branches : ∀ {@0 x d cs} {Γ : Context {{src}} α} {ps is u}
-  {a : Type {{src}} (α ◂▸ dataIxScope d ▸ x)} {bs : Branches {{src}} α d cs} →
-  (e : A.TyBranches {x = x} Γ {d = d} (sigData {{src}} (scopedSigOf sc) d) ps is u a bs) → BranchNeeds e → R.Arms e
-@0 arm : ∀ {@0 x d c} {Γ : Context {{src}} α} {ps is u}
-  {a : Type {{src}} (α ◂▸ dataIxScope d ▸ x)} {b : Branch {{src}} α {d = d} c} →
-  (e : A.TyBranch {x = x} Γ {d = d} (sigData {{src}} (scopedSigOf sc) d) ps is u a b) → ArmNeeds e → R.Arm e
-spine A.TyNil _ = tt
-spine (A.TyCons d ds′) (i , j) = supply d i , spine ds′ j
-branches A.TyBsNil _ = tt
-branches (A.TyBsCons b bs) (i , j) = arm b i , branches bs j
-arm {d = d} (A.TyBBranch c _ t) i = H.con d c , supply t i
-arm (A.TyBBranchRed _ _ _ t) i = supply t i
-arm (A.TyBAbsurdRed _ _ _ _) _ = tt
-arm {d = d} (A.TyBBranchUnify c _ z t) (j , i) = H.datatype d , H.con d c , j , supply t i
-arm {d = d} (A.TyBAbsurd c z) i = H.datatype d , H.con d c , i
-supply A.TyTVar _ = tt
-supply A.TyDef _ = tt
-supply (A.TyData {d} a b) (i , j) = H.datatype d , spine a i , spine b j
-supply (A.TyRec {r} a) i = fst (H.record-fields r) , spine a i
-supply (A.TyDataCon {d} {c} a) i = H.con d c , spine a i
-supply (A.TyRecCon {r} a) i = snd (H.record-fields r) , spine a i
-supply (A.TyLam b) i = supply b i
-supply (A.TyApp f v) (i , j) = supply f i , supply v j
-supply (A.TyCase {d = d} _ m bs u) (i , j , k) = H.datatype d , supply m i , branches bs j , supply u k
-supply (A.TyProj {r} _ _ d) i = snd (snd (H.record-fields r)) , supply d i
-supply (A.TyPi a b c d) (i , j , k , l) = supply a i , supply b j , supply c k , supply d l
-supply (A.TyType i) j = supply i j
-supply (A.TyProp i) j = supply i j
-supply (A.TySSet i) j = supply i j
-supply A.TyInf _ = tt
-supply A.TyPropInf _ = tt
-supply A.TySSetInf _ = tt
-supply A.TyLevel _ = tt
-supply A.TyLZero _ = tt
-supply (A.TyLSuc i) j = supply i j
-supply (A.TyLMax i j) (k , l) = supply i k , supply j l
-supply (A.TyPrimTy _) _ = tt
-supply (A.TyLit _) _ = tt
-supply (A.TyLet a b) (i , j) = supply a i , supply b j
-supply (A.TyAnn a b c) (i , j , k) = supply a i , supply b j , supply c k
-supply (A.TyConv u _) (i , j) = supply u i , j
+
+-- Share the same traversal between clients of the two raw typing APIs.
+module With (@0 Allowed : (@0 α : Scope Name) → Slot xs → Set)
+  (@0 stable : ∀ {@0 α} f → Allowed α f → T.Lookup α f)
+  (@0 at-slot : (@0 α : Scope Name) → (f : Slot xs) → Allowed α f) where
+  private module R = T.Over Allowed stable
+  @0 supply : ∀ {Γ : Context {{src}} α} {u a} → (d : A.TyTerm Γ u a) → Needed d → R.Supported d
+  @0 spine : ∀ {@0 r} {Γ : Context {{src}} α} {us : TermS {{src}} α r} {Δ} →
+    (d : A.TyTermS Γ us Δ) → SpineNeeds d → R.Spine d
+  @0 branches : ∀ {@0 x d cs} {Γ : Context {{src}} α} {ps is u}
+    {a : Type {{src}} (α ◂▸ dataIxScope d ▸ x)} {bs : Branches {{src}} α d cs} →
+    (e : A.TyBranches {x = x} Γ {d = d} (sigData {{src}} (scopedSigOf sc) d) ps is u a bs) → BranchNeeds e → R.Arms e
+  @0 arm : ∀ {@0 x d c} {Γ : Context {{src}} α} {ps is u}
+    {a : Type {{src}} (α ◂▸ dataIxScope d ▸ x)} {b : Branch {{src}} α {d = d} c} →
+    (e : A.TyBranch {x = x} Γ {d = d} (sigData {{src}} (scopedSigOf sc) d) ps is u a b) → ArmNeeds e → R.Arm e
+  spine A.TyNil _ = tt
+  spine (A.TyCons d ds′) (i , j) = supply d i , spine ds′ j
+  branches A.TyBsNil _ = tt
+  branches (A.TyBsCons b bs) (i , j) = arm b i , branches bs j
+  arm {d = d} (A.TyBBranch c _ t) i = H.con d c , supply t i
+  arm (A.TyBBranchRed _ _ _ t) i = supply t i
+  arm (A.TyBAbsurdRed _ _ _ _) _ = tt
+  arm {d = d} (A.TyBBranchUnify c _ z t) (j , i) = H.datatype d , H.con d c , j , supply t i
+  arm {d = d} (A.TyBAbsurd c z) i = H.datatype d , H.con d c , i
+  supply A.TyTVar _ = tt
+  supply {α} (A.TyDef {f}) _ = at-slot α f
+  supply (A.TyData {d} a b) (i , j) = H.datatype d , spine a i , spine b j
+  supply (A.TyRec {r} a) i = fst (H.record-fields r) , spine a i
+  supply (A.TyDataCon {d} {c} a) i = H.con d c , spine a i
+  supply (A.TyRecCon {r} a) i = snd (H.record-fields r) , spine a i
+  supply (A.TyLam b) i = supply b i
+  supply (A.TyApp f v) (i , j) = supply f i , supply v j
+  supply (A.TyCase {d = d} _ m bs u) (i , j , k) = H.datatype d , supply m i , branches bs j , supply u k
+  supply (A.TyProj {r} _ _ d) i = snd (snd (H.record-fields r)) , supply d i
+  supply (A.TyPi a b c d) (i , j , k , l) = supply a i , supply b j , supply c k , supply d l
+  supply (A.TyType i) j = supply i j
+  supply (A.TyProp i) j = supply i j
+  supply (A.TySSet i) j = supply i j
+  supply A.TyInf _ = tt
+  supply A.TyPropInf _ = tt
+  supply A.TySSetInf _ = tt
+  supply A.TyLevel _ = tt
+  supply A.TyLZero _ = tt
+  supply (A.TyLSuc i) j = supply i j
+  supply (A.TyLMax i j) (k , l) = supply i k , supply j l
+  supply (A.TyPrimTy _) _ = tt
+  supply (A.TyLit _) _ = tt
+  supply (A.TyLet a b) (i , j) = supply a i , supply b j
+  supply (A.TyAnn a b c) (i , j , k) = supply a i , supply b j , supply c k
+  supply (A.TyConv u _) (i , j) = supply u i , j
+
+
+open With (λ _ _ → ⊤) (λ f _ → D.lookup-type f (D.declared f)) (λ _ _ → tt) public
+
+module Declared = With (λ _ f → D.Declared f) (λ f h → D.lookup-type f h) (λ _ f → D.declared f)
 
 @0 reuse : ∀ {Γ : Context {{src}} α} {u a} (d : A.TyTerm Γ u a) →
   Needed d → T.B.TyTerm (M.context Γ) (M.term u) (M.ty a)

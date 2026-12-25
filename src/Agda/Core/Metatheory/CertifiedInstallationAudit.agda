@@ -52,3 +52,12 @@ module @0 Example where
       {v = TLSuc (TDef (⟨ "f" ⟩ (Zero ⟨ IsZero refl ⟩)))}
       (Simple.el (Simple.typ Simple.lz) Simple.level) (Simple.ls (Simple.def 0))
       refl refl S.A.TyLevel tt (S.A.TyLSuc S.A.TyDef) (Simple.el (Simple.typ Simple.lz) Simple.level)
+
+    automatic-table : (i : Slot (f ∷ next ∷ [])) → B.WfDef i
+    automatic-table = C.certify-table prior
+      (λ where
+        (⟨ _ ⟩ (Zero ⟨ IsZero refl ⟩)) → tt , tt
+        (⟨ _ ⟩ (Suc _ ⟨ IsSuc () ⟩)))
+      {s = levelSort {{SC.buildGlobals src}}} {b = TLevel}
+      {v = TLSuc (TDef (⟨ "f" ⟩ (Zero ⟨ IsZero refl ⟩)))}
+      refl refl S.A.TyLevel tt (S.A.TyLSuc S.A.TyDef) tt
