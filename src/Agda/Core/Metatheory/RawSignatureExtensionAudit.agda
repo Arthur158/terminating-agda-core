@@ -102,6 +102,7 @@ import Agda.Core.Metatheory.GlobalScopeTransport as S
 
 import Agda.Core.Syntax as Syn
 import Agda.Core.Metatheory.RawTypingExtension as RawTyping
+import Agda.Core.Metatheory.FreshDefinition as Plugin
 
 module @0 Nested where
   private
@@ -125,6 +126,21 @@ module @0 Nested where
   open D.M
   module Tr = RawTyping p [] [] sc fresh
   module L = Levels.Lift p [] [] (scopedSigOf sc) (scopedSigOf (Extend.signature p [] [] sc fresh))
+  -- The executable addition refers to both old definitions. Its scope
+  -- witness comes from recognition in the old environment.
+  input : RawSignature
+  input = MkRawSignature xs [] []
+  isJust : ∀ {A : Set} → Maybe A → Bool
+  isJust Nothing = False
+  isJust (Just _) = True
+  require : ∀ {A : Set} (m : Maybe A) → isJust m ≡ True → A
+  require (Just x) refl = x
+  run : Plugin.Installation input h
+  run = require (Plugin.tryInstall input h) refl
+  accepted : Plugin.tryInstall input h ≡ Just run
+  accepted = refl
+
+  module Installed = Plugin.Success xs [] [] h sc run
   opaque
     unfolding ScopedProofs.scopeCheckSignature-complete ScopeMap.term ScopeMap.context
       SC.Scoped.ScopeCheckThings ScopeThings SC.listToScope SC.lookupList embed
@@ -188,6 +204,18 @@ module @0 Nested where
     moved-let : Tr.B.TyTerm CtxEmpty
       (Syn.TLet "j" (TDef (embed p ref)) (TLSuc (TVar (⟨ "j" ⟩ inHere)))) (levelType {{dstG}})
     moved-let = Tr.reuse body-syntax source-let (S.el (S.typ S.lz) S.level , tt)
+    reused : Installed.B.TyTerm CtxEmpty
+      (Syn.TLet "j" (TDef (embed p ref)) (TLSuc (TVar (⟨ "j" ⟩ inHere)))) (levelType {{dstG}})
+    reused = Installed.reuse body-syntax source-let (S.el (S.typ S.lz) S.level , tt)
+
+    ordered-output : rawCheckAcyclic (Plugin.output run) id ≡ True
+    ordered-output = Plugin.Insert.preserves-order xs [] [] h {ord = id} refl
+      (rsdoFun (rcroLMax (rcroDef refl) (rcroDef refl)))
+
+    rejected-self : Plugin.tryInstall input
+      (MkRawDefEntry "loop" QOmega lev (RFunctionDef (RDef (Plugin.nextSlot input)))) ≡ Nothing
+    rejected-self = refl
+
 
 import Agda.Core.Rules.Typing as Typing
 import Agda.Core.Rules.Intrinsic as Intrinsic

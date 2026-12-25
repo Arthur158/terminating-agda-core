@@ -235,3 +235,22 @@ field. Case expressions test ordinary branches, selection and exclusion
 by reduction, and matching a constructor index by reduction and deletion.
 A separate branch test derives a conflict between distinct indices.
 The example discharges the declaration field equalities by computation.
+
+### Appending a definition
+
+[FreshDefinition](../src/Agda/Core/Metatheory/FreshDefinition.agda)
+provides the executable `tryInstall`. It checks an entry in the source
+scope and appends it at the old definition count. Freshness refers to
+the numeric slot used by `RDef`. Display names may repeat. The result
+stores the output signature and erased proofs of its construction and
+the entry's scope. `Success.output-scoped` derives scoping of the output
+from source scoping. `Success.reuse` transports supported old typing
+derivations to the canonical extension using the same body and lookup
+conditions as `RawTypingExtension`. Dependency order additionally requires
+the new body's references to respect the chosen order.
+
+The raw extension audit adds a function referring to two old definitions,
+reuses typing of a let that calls one of them, and checks rejection of
+a reference to the fresh slot. The separate replacement regression
+excludes an edit to a transparent body from the prefix relation. A
+successful insertion alone does not certify typing of the new entry.
