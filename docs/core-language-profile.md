@@ -270,3 +270,17 @@ The proof identifies the actual final slot in the scoped table, transports
 both derivations and removes the empty substitution in `getType`.
 The raw extension audit certifies the new function computing the maximum
 of two previously declared levels.
+
+[CertifiedInstallation.Function.all-definitions](../src/Agda/Core/Metatheory/CertifiedInstallation.agda)
+extends the result to every definition slot. For each old slot the caller
+supplies a simple declaration type, source `WfDef` and support for its
+typing derivations. [GlobalWellFormed](../src/Agda/Core/Metatheory/GlobalWellFormed.agda)
+recovers the exact target definition from body stability for both
+functions and axioms. [InstalledTable.cover](../src/Agda/Core/Metatheory/InstalledTable.agda)
+shows that the embedded old slots and the fresh slot exhaust the target
+table. No target `WfDef` is an input.
+
+The [table audit](../src/Agda/Core/Metatheory/CertifiedInstallationAudit.agda)
+installs a successor of a previously defined level and certifies every
+entry. These certificates concern the definition table. The theorem
+does not establish positivity, ranks or termination for the signature.
