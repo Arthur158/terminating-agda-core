@@ -159,3 +159,38 @@ module @0 Nested where
       (family (SC.buildGlobals (MkRawSignature ys [] [])) "i")
       (family (SC.buildGlobals (MkRawSignature ys [] [])) "j")
     target-product = L.codes stable source-product (tt , tt)
+
+import Agda.Core.Rules.Typing as Typing
+import Agda.Core.Syntax as Syn
+
+module @0 UniverseReference where
+  private
+    u = RSTyp (RDef 0)
+    a = MkRawDefEntry "A" QOmega (REl (RSTyp (RLSuc (RDef 0))) (RSort u)) RAxiomDef
+    xs = f ∷ a ∷ []
+    ys = f ∷ a ∷ g ∷ []
+    p : Prefix xs ys
+    p = keep (keep start)
+    sc : RawSignatureScoped (MkRawSignature xs [] [])
+    sc = rawSignatureScoped (allCons (rawDefEntryScoped level-ok (rsdFun rtLZero))
+      (allCons (rawDefEntryScoped (rtyScoped (rssTyp (rtLSuc (rtDef z<s)))
+        (rtSort (rssTyp (rtDef z<s)))) rsdAxiom) allNil)) allNil allNil
+    fresh : New (RawDefEntryScoped (MkRawSignature ys [] [])) p
+    fresh = old (old (suffix (allCons (rawDefEntryScoped level-ok (rsdFun (rtDef z<s))) allNil)))
+    dst = SC.buildGlobals (MkRawSignature ys [] [])
+    module D = BodiesFromRaw.Grow p [] [] sc fresh
+    module T = Typing {{dst}} {{scopedSigOf (Extend.signature p [] [] sc fresh)}}
+
+  opaque
+    unfolding ScopedProofs.scopeCheckSignature-complete ScopeMap.term SC.Scoped.ScopeCheckThings
+      ScopeThings SC.listToScope SC.lookupList embed
+
+    nameA : Slot ys
+    nameA = ⟨ "A" ⟩ (Suc Zero ⟨ IsSuc (IsZero refl) ⟩)
+    nameF : Slot ys
+    nameF = ⟨ "f" ⟩ (Zero ⟨ IsZero refl ⟩)
+
+    reuse : ∀ {@0 α} (Γ : Syn.Context {{dst}} α) →
+      T.TyTerm Γ (TDef nameA) (sortType {{dst}} (STyp (TDef nameF)))
+    reuse Γ = D.reference Γ (⟨ "A" ⟩ (Suc Zero ⟨ IsSuc (IsZero refl) ⟩))
+      (S.el (S.typ (S.ls (S.def 0))) (S.sort′ (S.typ (S.def 0))))

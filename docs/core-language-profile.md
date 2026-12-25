@@ -155,3 +155,11 @@ data, record and neutral comparisons the present proof requires identical
 endpoints. Product comparison allows different binder names because
 `rename-codomain` commutes the embedding with the checker's renaming.
 The audit compares the families (i : Level) → Set i and (j : Level) → Set j.
+
+`GlobalBodies.Grow.lookup-type` derives lookup equality for any old
+declaration whose raw type satisfies `GlobalScopeTransport.SimpleType`.
+It inverts both scope checks, then commutes the empty substitution with
+the embedding to work in any local context. `reference` uses that equality
+to derive the raw definition rule at the translated type. The audit
+checks an opaque A : Set f after a new declaration is appended. This
+result does not provide the recursive formation certificate for Set f.

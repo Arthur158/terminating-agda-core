@@ -32,6 +32,18 @@ private
           _ , body , pair = bind-right-inv (SC.Scoped.scopeCheckDefBody rs (rawDefBody e)) rest
       in trans body (cong Right (cong snd (right-inj pair)))
 
+    @0 entry-type : ∀ (rs : RawSignature) (sc : RawSignatureScoped rs) (f : Slot (rawDefs rs)) →
+      SC.Scoped.scopeCheckType rs (sing (Monoid.mempty iMonoidScope)) (rawDefType (SC.lookupList (rawDefs rs) f)) ≡
+      Right (fst (sigDefs {{SC.buildGlobals rs}} (scopedSigOf sc) f))
+    entry-type rs sc f =
+      let eq = RSDB.ScopedBridge.scopeCheckSignature-defEntry rs (scopedSigOf sc) (scopedEqOf sc) f
+          e = SC.lookupList (rawDefs rs) f
+          _ , form , rest = bind-right-inv (SC.Scoped.scopeCheckType rs (sing (Monoid.mempty iMonoidScope)) (rawDefType e)) eq
+          _ , _ , pair = bind-right-inv (SC.Scoped.scopeCheckDefBody rs (rawDefBody e)) rest
+      in trans form (cong Right (cong fst (right-inj pair)))
+
+import Agda.Core.Metatheory.GlobalSubstitution as SubMap
+import Agda.Core.Rules.Typing as Typing
 import Agda.Core.Metatheory.GlobalMachine as Global
 import Agda.Core.Metatheory.GlobalScopeTransport as Syntax
 import Agda.Core.Metatheory.ScopedSignatureExtension as Map
@@ -102,3 +114,35 @@ module Grow {xs ys} (p : Prefix xs ys) (ds : List RawDataEntry) (rs : List RawRe
 
     @0 from-source : AllL (λ e → Supported (rawDefBody e)) xs → M.Bodies
     from-source hs = derive λ f → from-syntax (rawDefBody (SC.lookupList xs f)) (at-slot hs f)
+
+  private
+    module E = Map p ds rs
+    module S = SubMap p ds rs
+    module T = Typing {{SC.buildGlobals dst}} {{scopedSigOf target}}
+
+  @0 Declared : Slot xs → Set
+  Declared f = Syntax.SimpleType (rawDefType (SC.lookupList xs f))
+
+  @0 closed-type : (f : Slot xs) → Declared f →
+    E.ty (fst (sigDefs {{SC.buildGlobals src}} (scopedSigOf sc) f)) ≡
+      fst (sigDefs {{SC.buildGlobals dst}} (scopedSigOf target) (embed p f))
+  closed-type f h =
+    let r = sing (Monoid.mempty iMonoidScope)
+        oldEq = Syntax.Grow.ty p ds rs r h (entry-type src sc f)
+        new = trans (cong (λ e → SC.Scoped.scopeCheckType dst r (rawDefType e)) (sym (embed-lookup p f)))
+                    (entry-type dst target (embed p f))
+    in right-inj (trans (sym oldEq) new)
+
+  opaque
+    unfolding SubMap.images
+    @0 lookup-type : ∀ {@0 α : Scope Name} (f : Slot xs) → Declared f →
+      E.ty (getType {{SC.buildGlobals src}} {α = α} (scopedSigOf sc) f) ≡
+      getType {{SC.buildGlobals dst}} (scopedSigOf target) (embed p f)
+    lookup-type {α} f h =
+      trans (S.commute-ty {β = α} SNil (fst (sigDefs {{SC.buildGlobals src}} (scopedSigOf sc) f)))
+        (cong (substType {{SC.buildGlobals dst}} SNil) (closed-type f h))
+
+  @0 reference : ∀ {@0 α : Scope Name} (Γ : Context {{SC.buildGlobals dst}} α)
+    (f : Slot xs) → Declared f →
+    T.TyTerm Γ (TDef (embed p f)) (E.ty (getType {{SC.buildGlobals src}} (scopedSigOf sc) f))
+  reference Γ f h = subst0 (T.TyTerm Γ (TDef (embed p f))) (sym (lookup-type f h)) T.TyDef
