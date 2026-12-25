@@ -100,12 +100,17 @@ module @0 Unfold where
 
 import Agda.Core.Metatheory.GlobalScopeTransport as S
 
+import Agda.Core.Syntax as Syn
+import Agda.Core.Metatheory.RawTypingExtension as RawTyping
+
 module @0 Nested where
   private
     body = RLet (RDef 0) (RApp (RLam (RVar 0)) (RVar 0))
     alias = MkRawDefEntry "alias" QOmega lev (RFunctionDef body)
     xs = f ∷ alias ∷ []
     ys = f ∷ alias ∷ h ∷ []
+    srcG = SC.buildGlobals (MkRawSignature xs [] [])
+    dstG = SC.buildGlobals (MkRawSignature ys [] [])
     p : Prefix xs ys
     p = keep (keep start)
     sc : RawSignatureScoped (MkRawSignature xs [] [])
@@ -118,14 +123,18 @@ module @0 Nested where
 
   module D = BodiesFromRaw.Grow p [] [] sc fresh
   open D.M
+  module Tr = RawTyping p [] [] sc fresh
   module L = Levels.Lift p [] [] (scopedSigOf sc) (scopedSigOf (Extend.signature p [] [] sc fresh))
   opaque
     unfolding ScopedProofs.scopeCheckSignature-complete ScopeMap.term ScopeMap.context
       SC.Scoped.ScopeCheckThings ScopeThings SC.listToScope SC.lookupList embed
 
+    body-syntax : AllL (λ e → D.Supported (rawDefBody e)) xs
+    body-syntax = allCons S.lz (allCons
+      (S.let′ (S.def 0) (S.app (S.lam (S.var 0)) (S.var 0))) allNil)
+
     stable : Bodies
-    stable = D.from-source (allCons S.lz (allCons
-      (S.let′ (S.def 0) (S.app (S.lam (S.var 0)) (S.var 0))) allNil))
+    stable = D.from-source body-syntax
 
     ref : Slot xs
     ref = ⟨ "alias" ⟩ (Suc Zero ⟨ IsSuc (IsZero refl) ⟩)
@@ -160,9 +169,28 @@ module @0 Nested where
       (family (SC.buildGlobals (MkRawSignature ys [] [])) "j")
     target-product = L.codes stable source-product (tt , tt)
 
+    -- The level variable escapes the dropped binder, forcing the Inf fallback.
+    typed-family : Tr.A.TyTerm CtxEmpty
+      (family srcG "i")
+      (sortType {{srcG}} (Syn.SInf {{srcG}} 0))
+    typed-family = Tr.A.TyPi Tr.A.TyLZero (Tr.A.TyLSuc Tr.A.TyTVar)
+      Tr.A.TyLevel (Tr.A.TyType Tr.A.TyTVar)
+
+    moved-family : Tr.B.TyTerm CtxEmpty
+      (family dstG "i")
+      (sortType {{dstG}} (Syn.SInf {{dstG}} 0))
+    moved-family = Tr.reuse body-syntax typed-family (tt , tt , tt , tt)
+
+    source-let : Tr.A.TyTerm CtxEmpty
+      (Syn.TLet "j" (TDef ref) (TLSuc (TVar (⟨ "j" ⟩ inHere)))) (levelType {{srcG}})
+    source-let = Tr.A.TyLet {b = levelType {{srcG}}} Tr.A.TyDef (Tr.A.TyLSuc Tr.A.TyTVar)
+
+    moved-let : Tr.B.TyTerm CtxEmpty
+      (Syn.TLet "j" (TDef (embed p ref)) (TLSuc (TVar (⟨ "j" ⟩ inHere)))) (levelType {{dstG}})
+    moved-let = Tr.reuse body-syntax source-let (S.el (S.typ S.lz) S.level , tt)
+
 import Agda.Core.Rules.Typing as Typing
 import Agda.Core.Rules.Intrinsic as Intrinsic
-import Agda.Core.Syntax as Syn
 
 module @0 UniverseReference where
   private
@@ -202,3 +230,32 @@ module @0 UniverseReference where
     certified Γ = D.Valid.universe-reference Γ (⟨ "A" ⟩ (Suc Zero ⟨ IsSuc (IsZero refl) ⟩))
       (S.el (S.typ (S.ls (S.def 0))) (S.sort′ (S.typ (S.def 0))))
       (D.defL (⟨ "f" ⟩ (Zero ⟨ IsZero refl ⟩)) refl) refl
+
+import Agda.Core.Metatheory.GlobalStrengthening as Strength
+
+-- A syntax test only. The bare global survives removal of i, but its
+-- annotation mentions i. Extension must preserve the failed removal.
+module @0 AnnotationDependency where
+  private
+    p = compose first second
+    module E = ScopeMap p [] []
+    module P = Strength p [] []
+    baseGlobals = SC.buildGlobals (MkRawSignature one [] [])
+    baseGlobals′ = SC.buildGlobals (MkRawSignature three [] [])
+    drop-i : mempty ⊆ (mempty ▸ "i")
+    drop-i = subBindDrop subRefl
+    bare : Term {{baseGlobals}} (mempty ▸ "i")
+    bare = TDef Reuse.old-name
+    annotated : Term {{baseGlobals}} (mempty ▸ "i")
+    annotated = Syn.TAnn {{baseGlobals}} bare (sortType {{baseGlobals}} (STyp {{baseGlobals}} (TVar {{baseGlobals}} (⟨ "i" ⟩ inHere))))
+
+  opaque
+    unfolding ScopeThings
+    bare-ok : Syn.strengthenTerm {{baseGlobals}} drop-i bare ≡ Just (TDef Reuse.old-name)
+    bare-ok = refl
+
+    cannot-drop : Syn.strengthenTerm {{baseGlobals}} drop-i annotated ≡ Nothing
+    cannot-drop = refl
+
+    still-cannot-drop : Syn.strengthenTerm {{baseGlobals′}} drop-i (E.term annotated) ≡ Nothing
+    still-cannot-drop = sym (P.str drop-i annotated)

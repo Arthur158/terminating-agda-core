@@ -171,3 +171,36 @@ and maximum may be nested. Inputs are the old lookup equation and source
 syntax evidence. It derives formation in the target without requiring a
 target typing proof. `UniverseReference.certified` tests this for A : Set f
 in an arbitrary target context.
+
+[GlobalStrengthening](../src/Agda/Core/Metatheory/GlobalStrengthening.agda)
+commutes the embedding with local strengthening along any scope inclusion.
+The equality is on the entire Maybe result, so both success and failure
+are preserved and reflected. The mutually recursive proof includes
+constructor arguments, case branches and motives. Consequently `pi-sort`
+preserves both ordinary products and products whose codomain sort depends
+on the binder. In the latter case it preserves the choice among Inf,
+PropInf and SSetInf.
+
+[GlobalTyping](../src/Agda/Core/Metatheory/GlobalTyping.agda) transports
+a source `TyTerm` derivation given body stability and `Supported` evidence.
+The latter requires type lookup stability at each definition reference
+and the existing conversion restrictions at casts. Local variables,
+products, lambdas, applications, lets, annotations, all six sorts, levels,
+primitive types and literals need no further premises. The audit moves
+a dependent product at Inf and a let whose value refers to an old global.
+The six rules for data, records, their constructors, case and projection
+remain outside this theorem. Transport of intrinsic formation certificates
+is a separate obligation.
+
+[RawTypingExtension.reuse](../src/Agda/Core/Metatheory/RawTypingExtension.agda)
+instantiates that theorem for a scoped raw prefix and scoped additions.
+It derives body stability from the old bodies and lookup stability from
+`SimpleType` evidence at the referenced declarations. In this instance
+`Supported` inspects the source derivation and raw syntax. Clients provide
+no target lookup or body equality. The conversion restrictions still apply.
+
+The `AnnotationDependency` syntax regression in
+[RawSignatureExtensionAudit](../src/Agda/Core/Metatheory/RawSignatureExtensionAudit.agda)
+drops a local binder successfully from a bare global. An annotation
+mentioning that binder makes the same operation fail both before and
+after extension. This test makes no typing claim about the annotation.
