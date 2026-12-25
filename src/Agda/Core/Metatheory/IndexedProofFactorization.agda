@@ -76,6 +76,17 @@ redPiSelf {{sig = sig}} {Γ = Γ} {q = q} {x = x} {a = a} {b = b} =
 infAppStep hFun hForm hArg =
   DC.application hFun redPiSelf hForm hArg
 
+-- | Transport a `Checks` derivation across a definitional context equality
+-- (e.g. from a `shrinkContext (swapPosSubst ...)` context to its clean normal form)
+-- so branch-body checking never re-reduces the unification context.
+@0 checksAtCtx :
+  ∀ {{@0 g : Globals}} {{@0 sig : Signature}} {α : Scope Name}
+    {Γ₁ Γ₂ : Context α} {u : Term α} {a : Type α} →
+  Γ₁ ≡ Γ₂ →
+  Checks (sing sig) Γ₂ u a →
+  Checks (sing sig) Γ₁ u a
+checksAtCtx refl h = h
+
 -- | Factored `TCase` elimination on a context variable `y` whose type is `TData d ps ixs`.
 @0 caseVarElim :
   ∀ {{@0 g : Globals}} {{@0 sig : Signature}} {Γ : Context α}
