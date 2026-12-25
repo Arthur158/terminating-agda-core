@@ -120,3 +120,10 @@ one step, including a stuck state. `reduce-exact` compares the two runs at
 the **same** fuel and preserves exhaustion as well as successful results.
 `preserves` exports the implication for `ReducesTo`. These proofs concern
 evaluation and require no claim that the input type checks.
+
+[GlobalBodies](../src/Agda/Core/Metatheory/GlobalBodies.agda) derives
+`Bodies` by inverting the two scope checks at the preserved raw entry.
+The caller proves stability for the raw body syntax used by the source.
+The module discharges this premise for axioms, level zero, Level,
+primitive types and literals. The two-insertion audit reuses the original
+two-step fuel witness for unfolding the old global to level zero.

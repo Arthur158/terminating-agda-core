@@ -2,7 +2,7 @@
 open import Agda.Core.Prelude
 open import Agda.Core.Name
 open import Agda.Core.Raw
-open import Agda.Core.Syntax using (Globals; Signature; CtxEmpty; TDef; levelType)
+open import Agda.Core.Syntax using (Globals; Signature; CtxEmpty; TDef; TLZero; levelType)
 open import Agda.Core.Rules.Intrinsic using (_⊢ⁱ_∶_)
 import Agda.Core.Checkers.ScopeCheck as SC
 import Agda.Core.Metatheory.LevelDeclarationExtension as Level
@@ -70,3 +70,29 @@ module Reuse where
 
     @0 transported : CtxEmpty ⊢ⁱ TDef (embed (compose first second) old-name) ∶ levelType
     transported = Level.Grow.reuse (compose first second) [] [] source additions CtxEmpty old-name refl
+
+import Agda.Core.Metatheory.GlobalMachine as Global
+import Agda.Core.Metatheory.GlobalBodies as BodiesFromRaw
+import Agda.Core.Metatheory.ScopedSignatureExtension as ScopeMap
+
+module @0 Unfold where
+  private
+    @0 before : Signature {{SC.buildGlobals (MkRawSignature one [] [])}}
+    before = scopedSigOf source
+    @0 after : Signature {{SC.buildGlobals (MkRawSignature three [] [])}}
+    after = scopedSigOf batch
+
+  open Global.Machine (compose first second) [] [] before after
+  module Derive = BodiesFromRaw.Grow (compose first second) [] [] source additions
+  opaque
+    unfolding ScopedProofs.scopeCheckSignature-complete Reuse.old-name ScopeMap.term ScopeMap.context SC.Scoped.ScopeCheckThings ScopeThings SC.listToScope SC.lookupList embed
+    @0 stable : Bodies
+    stable = Derive.derive λ where
+      (⟨ _ ⟩ (Zero ⟨ IsZero refl ⟩)) → Derive.level-zero
+      (⟨ _ ⟩ (Suc _ ⟨ IsSuc () ⟩))
+
+    @0 original-run : A.ReducesTo CtxEmpty (TDef Reuse.old-name) TLZero
+    original-run = ⟨ sing before ⟩ (More {{More {{None}}}} ⟨ refl ⟩)
+
+    @0 reused-run : B.ReducesTo CtxEmpty (TDef (embed (compose first second) Reuse.old-name)) TLZero
+    reused-run = preserves stable original-run
