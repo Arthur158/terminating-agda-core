@@ -1,0 +1,54 @@
+# Core language profile for validity research
+
+This profile describes the language at roadmap baseline `529d3a1`.
+Changing the checker or adding syntax requires separate review. A feature
+appearing in Core does not imply support at the host reflection boundary.
+
+## Three judgments
+
+* [Raw typing](../src/Agda/Core/Rules/Typing.agda) records a rule tree. It can omit formation inside a conversion or at an unused binder.
+* [Intrinsic typing](../src/Agda/Core/Rules/Intrinsic.agda) pairs that same tree with a finite recursive certificate. This is the candidate relation for validity research. Its forgetful map is the first projection. [RecursiveValidity](../src/Agda/Core/Metatheory/RecursiveValidity.agda) gives a uniform introduction principle for every term constructor. Supply local result formation, the hidden premises and the recursively valid children to `build-term`. Its sibling functions traverse argument spines and branches. A cast requires independent target formation or a proved transfer. A comparison alone cannot establish that fact.
+* [Public runs](public-run-validity.md) record the actual successful algorithmic return at a particular signature and fuel. General recursive validity of these runs, general substitution and subject reduction are open. Fuel exhaustion gives no declarative refutation.
+
+## Feature manifest
+
+The columns follow [quotation](../src/Agda/Core/Reflection.agda),
+[raw syntax](../src/Agda/Core/Raw.agda) and [scope checking](../src/Agda/Core/Checkers/ScopeCheck.agda),
+[typing](../src/Agda/Core/Checkers/TypeCheck.agda) and
+[erasure](../src/Agda/Core/Checkers/Erasure.agda).
+
+| Feature | Host and raw input | Scope and typing | Erasure |
+| --- | --- | --- | --- |
+| Variables and global references | Quoted indices, RVar and RDef | Separate local and definition scopes, TVar and TDef look up declared types | Relevant EVar or EDef. Relevant use of a Q0 entry fails |
+| Functions and quantities | RLam, RPi, RApp with Q0 or QOmega on the product | Scoped codomain under a binder. Lambda checking exposes a product. Application substitutes the checked argument | Quantity governs argument erasure when a product is available. See the fallback in eraseRelevantF |
+| Let and annotation | RLet and RAnn are explicit Core inputs and transformation outputs | CtxLet stores value and type. TAnn checks the sort index, type and term | ELet with retained or boxed value. Annotations disappear |
+| Levels and sorts | Level, zero, successor and maximum have special quotation. Host sort reflection emits RSTyp, RSProp and RSInf. Raw input also has RSSSet, RSPropInf and RSSSetInf | TLevel, TLZero, TLSuc, TLMax, TSort. Finite sorts carry scoped terms. Infinite sorts carry natural indices | Checked types, levels and Prop proofs can become EBox. A computational use of a bare type or level can fail |
+| Datatypes and indices | RData and RDataCon use discovered tables with parameter, index and field lists | Scope checking enforces telescope lengths. Constructors need expected parameters. Instantiate indices before comparison | Constructor arguments follow the field telescope and quantities |
+| Records | RRec, RRecCon and RProj use record and field indices | Field types use earlier eta projections. Projection from Prop has an additional permission check | Constructor and projection rules use record metadata |
+| Elimination | Supported pattern rows compile to RCase with a motive and branches | Scoped constructor branches, index unification, reduction and absurdity evidence | Case erasure includes a separate forced-branch path |
+| Primitives | RPrimTy and RLit. Host literals include character, string, word64 and float | TLit uses litType. No general host primitive evaluator is assumed | Relevant literals become ELit |
+| Definitions and opacity | RawSignature stores definition, datatype and record lists. RAxiomDef carries no body | WfFullSignature covers declaration checks and termination. Axiom references can remain neutral | Erased function definitions can be boxed. An axiom has no executable body |
+| Recursion | Discovered calls become references. Recursive records are rejected by discovery | Global checking uses positivity, ranks and termination checks in addition to term typing | References remain subject to quantity checks. Erasure success does not prove execution terminates |
+
+## Limits and assumptions
+
+Host reflection reports errors for unresolved metas, unknown sorts or
+terms, instance and irrelevant arguments, unsupported literals including
+natural-number literals, and direct pattern lambdas. The separate
+[pattern compiler](../src/Agda/Core/Reflection/Patterns.agda) rejects
+literal and projection patterns on its split path. Hidden arguments use
+the supported visibility and metadata paths. Names and de Bruijn slots
+are distinct. A proof about renamed terms requires a specific transport
+lemma. No quotient by arbitrary binder names is assumed.
+
+Open theorems must list their context and signature assumptions.
+`Valid` in the public contract certifies earlier declarations and actual
+let values. Lookup transport additionally requires stable declaration
+types. Signature acceptance provides global checker evidence, including
+the applicable positivity and termination checks. It does not supply
+recursive certification of every declaration. Opaque axioms must be
+excluded or given a separate interpretation for a consistency claim.
+No normalization oracle is part of the validity contract. Host reflection,
+installation, compiler and runtime behavior remain outside these typing
+theorems. See [the assumption inventory](checker-completeness-assumptions.md)
+and [the recursive validity examples](public-run-validity.md).
