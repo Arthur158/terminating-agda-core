@@ -201,9 +201,17 @@ field lookup and the Prop permission.
 [GlobalCases](../src/Agda/Core/Metatheory/GlobalCases.agda) transports
 motive contexts, case results and the substitutions for ordinary and
 reduction-selected branches. The typing proof also preserves exclusion
-by reduction and the Prop elimination guard. Branches justified by
-`UnificationSteps` or `UnificationStops` remain unsupported. Transport
-of intrinsic formation certificates is a separate obligation.
+by reduction and the Prop elimination guard.
+
+[GlobalUnification](../src/Agda/Core/Metatheory/GlobalUnification.agda)
+maps the initial index equations and replays reductions on either side
+or the equation type, plus deletion of syntactically equal terms.
+`play` proves that replay computes the embedded source substitution.
+This equality lets `move-arm` transport the substituted right-hand side
+and its dependent result type. Constructor conflicts and both cycle
+checks transport after any supported sequence. Swaps, variable solutions,
+injectivity steps and deletion using general conversion remain outside
+the proof. Intrinsic formation certificates are a separate obligation.
 
 [RawTypingExtension.reuse](../src/Agda/Core/Metatheory/RawTypingExtension.agda)
 instantiates that theorem for a scoped raw prefix and scoped additions.
@@ -223,6 +231,7 @@ after extension. This test makes no typing claim about the annotation.
 checks both raw signatures at fuel 20, adding a Level definition to the
 second. It instantiates transport for an indexed family, an inhabited
 record whose second field depends on its first, and a projection of that
-field. Two case expressions test ordinary branches and selection and
-exclusion by reduction. The example discharges the declaration field
-equalities by computation.
+field. Case expressions test ordinary branches, selection and exclusion
+by reduction, and matching a constructor index by reduction and deletion.
+A separate branch test derives a conflict between distinct indices.
+The example discharges the declaration field equalities by computation.

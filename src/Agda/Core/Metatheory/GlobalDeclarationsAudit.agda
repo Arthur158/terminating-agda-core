@@ -5,6 +5,7 @@ open import Agda.Core.Raw
 open import Agda.Core.Syntax
 open import Agda.Core.Metatheory.AuditSupport
 open import Agda.Core.Metatheory.RawSignatureExtension using (Prefix; start)
+import Agda.Core.Rules.Unification as Unification
 import Agda.Core.Checkers.ScopeCheck as SC
 import Agda.Core.Metatheory.GlobalMachine as Machine
 import Agda.Core.Metatheory.GlobalTyping as Typing
@@ -61,7 +62,7 @@ opaque
 opaque
   unfolding ScopeThings RScope SC.Scoped.ScopeCheckThings SC.listToScope SC.lookupList SC.singListScope
     SC.singListRScope SC.listToRScope SC.lookupListR etaProjTermS lookupNameRinTel Map.term
-    old new bit family pair no only second extScope subToSubst Globals.AllNameCon termSrepeat
+    old new bit family pair no only second Unification.telescopeDrop extScope subToSubst Globals.AllNameCon termSrepeat
   @0 indexedTerm : Term mempty
   indexedTerm = TData family TSNil (TSCons no TSNil)
   @0 indexed : T.A.TyTerm CtxEmpty indexedTerm (sortType levelSort)
@@ -128,3 +129,39 @@ opaque
   @0 moved-reduced : T.B.TyTerm CtxEmpty (E.term reduced-choice) (E.ty levelType)
   moved-reduced = T.move-typing stable reduced-typing
     ((refl , refl , refl) , tt , (tt , tt , tt) , ((refl , refl , refl) , tt))
+
+  @0 onlyC : NameDataCon family
+  onlyC = ⟨ "only" ⟩ (Zero ⟨ IsZeroR refl ⟩)
+  @0 yes : Term mempty
+  yes = TDataCon {d = bit} trueC TSNil
+  @0 matching : Term mempty
+  matching = TCase {x = "z"} family (sing (dataIxScope family)) only
+    (BsCons (BBranch (sing onlyC) (sing []) TLZero) BsNil) levelType
+  @0 matching-typing : T.A.TyTerm CtxEmpty matching levelType
+  matching-typing = T.A.TyCase {d = family} {pars = TSNil} {ixs = TSCons no TSNil} {return = levelType}
+    refl T.A.TyLevel
+    (T.A.TyBsCons (T.A.TyBBranchUnify onlyC TLZero
+      (T.U.A.UStepsCons (T.U.A.URedL trace)
+        (T.U.A.UStepsCons (T.U.A.UDeletion T.C.A.CRefl) T.U.A.UStepsNil)) T.A.TyLZero) T.A.TyBsNil)
+    (T.A.TyDataCon {d = family} {pars = TSNil} T.A.TyNil)
+
+  @0 moved-matching : T.B.TyTerm CtxEmpty (E.term matching) (E.ty levelType)
+  moved-matching = T.move-typing stable matching-typing
+    ((refl , refl , refl) , tt ,
+      (((refl , refl , refl) , (refl , refl , refl) , (refl , tt) , tt) , tt) ,
+      ((refl , refl , refl) , tt))
+
+  -- Test the impossible branch independently of any inhabitant of D yes.
+  @0 emptyPars : TermS mempty (dataParScope family)
+  emptyPars = TSNil
+  @0 yesIndices : TermS mempty (dataIxScope family)
+  yesIndices = TSCons yes TSNil
+  @0 conflict : T.A.TyBranch {x = "z"} CtxEmpty {d = family} (sigData old family)
+    emptyPars yesIndices only levelType (BAbsurd (sing onlyC) (sing (dataFieldScope onlyC)))
+  conflict = T.A.TyBAbsurd onlyC (T.U.A.UStop T.U.A.UStepsNil
+    (T.U.A.UConflictCon bit falseC trueC refl (λ ())))
+
+  @0 moved-conflict : T.B.TyBranch {x = "z"} CtxEmpty {d = family}
+    (sigData {{SC.buildGlobals dst}} new family) (E.args emptyPars) (E.args yesIndices)
+    (E.term only) (E.ty levelType) (BAbsurd (sing onlyC) (sing (dataFieldScope onlyC)))
+  moved-conflict = T.move-arm stable conflict ((refl , refl , refl) , (refl , refl , refl) , tt)
