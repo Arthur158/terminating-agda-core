@@ -28,7 +28,7 @@ open Sub p ds rs
 module D = Decls p ds rs
 
 import Agda.Core.Rules.Unification as U
-import Agda.Core.Rules.Conversion as Conv
+import Agda.Core.Metatheory.GlobalTermConversion as Conv
 import Agda.Core.Metatheory.GlobalCases as Cases
 open Cases p ds rs using (repeat-args)
 
@@ -84,7 +84,7 @@ module Lift (@0 old : Signature {{src}}) (@0 new : Signature {{dst}}) where
     stop (A.UCycleL x v {Ξ = Δ} h i) = B.UCycleL x (free v) (trans (sym (head-prop Δ)) h) (occurs i)
     stop (A.UCycleR x v {Ξ = Δ} h i) = B.UCycleR x (free v) (trans (sym (head-prop Δ)) h) (occurs i)
 
-  module W = Conv {{dst}} {{new}}
+  module W = Conv.Lift p ds rs old new
 
   -- Keep the substitution computed by the proof, including after changing
   -- the initial problem by propositional equality.
@@ -104,7 +104,7 @@ module Lift (@0 old : Signature {{src}}) (@0 new : Signature {{dst}}) where
     {Γ′ : Context {{src}} β} {f : A.TelescopicEq β s} →
     A.UnificationSteps Γ e Γ′ f → Set
   Steps A.UStepsNil = ⊤
-  Steps (A.UStepsCons (A.UDeletion {t₁ = u} {t₂ = v} _) rest) = (u ≡ v) × Steps rest
+  Steps (A.UStepsCons (A.UDeletion c) rest) = W.Supported c × Steps rest
   Steps (A.UStepsCons (A.URedL _) rest) = Steps rest
   Steps (A.UStepsCons (A.URedR _) rest) = Steps rest
   Steps (A.UStepsCons (A.UTyRed _) rest) = Steps rest
@@ -129,9 +129,9 @@ module Lift (@0 old : Signature {{src}}) (@0 new : Signature {{dst}}) where
     ... | replay z eq = replay (B.UStepsCons (B.URedR (M.preserves h red)) z) eq
     play h (A.UStepsCons (A.UTyRed red) rest) i with play h rest i
     ... | replay z eq = replay (B.UStepsCons (B.UTyRed (M.preserves h red)) z) eq
-    play h {Γ = Γ} (A.UStepsCons (A.UDeletion {t₁ = u} {Δ = Δ} _) rest) (refl , i) with play h rest i
+    play h {Γ = Γ} (A.UStepsCons (A.UDeletion {t₁ = u} {Δ = Δ} c) rest) (j , i) with play h rest i
     ... | replay z eq rewrite D.tail-type (singScope {{src}} Γ) u Δ | M.scope Γ =
-      replay (B.UStepsCons (B.UDeletion W.CRefl) z) eq
+      replay (B.UStepsCons (B.UDeletion (W.convert h c j)) z) eq
     play h (A.UStepsCons (A.USwap _ _) _) ()
     play h (A.UStepsCons (A.USolutionL _ _ _ _ _) _) ()
     play h (A.UStepsCons (A.USolutionR _ _ _ _ _) _) ()
