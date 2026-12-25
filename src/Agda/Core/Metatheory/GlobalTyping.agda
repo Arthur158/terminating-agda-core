@@ -22,6 +22,7 @@ private
 open ScopeMap p ds rs
 
 import Agda.Core.Rules.Typing as T
+import Agda.Core.Metatheory.GlobalUnification as Unify
 import Agda.Core.Metatheory.GlobalCases as CaseMap
 import Agda.Core.Metatheory.GlobalDeclarations as Decls
 import Agda.Core.Metatheory.GlobalLevelConversion as Conversion
@@ -35,6 +36,7 @@ module Lift (@0 old : Signature {{src}}) (@0 new : Signature {{dst}}) where
   module S = Sub p ds rs
   module D = Decls p ds rs
   module L = D.Tables old new
+  module U = Unify.Lift p ds rs old new
   module K = CaseMap.Cases p ds rs old new
   module P = Strength p ds rs
 
@@ -86,6 +88,34 @@ module Lift (@0 old : Signature {{src}}) (@0 new : Signature {{dst}}) where
     Γ ≡ Γ′ → u ≡ u′ → a ≡ a′ → B.TyTerm Γ u a → B.TyTerm Γ′ u′ a′
   align refl refl refl h = h
 
+  opaque
+    unfolding term tel
+    @0 unified : ∀ {@0 x β} (Γ : Context {{src}} α) (d : NameData) (c : NameDataCon d)
+      (ps : TermS {{src}} α (dataParScope d)) (is : TermS {{src}} α (dataIxScope d))
+      (u : Term {{src}} α) (a : Type {{src}} (α ◂▸ dataIxScope d ▸ x))
+      (rhs : Term {{src}} (α ◂▸ dataFieldScope c)) (Γ′ : Context {{src}} β)
+      (w : Subst {{src}} (α ◂▸ dataFieldScope c) β)
+      (let r = sing (dataFieldScope c)
+           decl = sigCons {{dst}} new d c) →
+      L.Con d c →
+      U.Replay (branchCtx {{dst}} (context Γ) decl (args ps))
+        (U.B.branchIndexEq (context Γ) (sigData {{dst}} new d) decl r (args ps) (args is))
+        (context Γ′) (U.B.TelEq TSNil TSNil EmptyTel) (S.images w) →
+      B.TyTerm (context Γ′) (term (substTerm {{src}} w rhs))
+        (ty (substType {{src}} w (branchReturnType {{src}} Γ {d} c (sigCons {{src}} old d c) r ps a))) →
+      B.TyBranch {x = x} (context Γ) {d = d} (sigData {{dst}} new d) (args ps) (args is)
+        (term u) (ty a) (BBranch (sing c) r (term rhs))
+    unified {α} Γ d c ps is u a rhs Γ′ w con (U.replay z′ eq) t =
+      B.TyBBranchUnify c (term rhs) z′
+        (align refl (trans (S.commute w rhs) (cong (λ v → substTerm {{dst}} v (term rhs)) eq))
+          (trans (S.commute-ty w result)
+            (cong₂ (substType {{dst}}) eq (K.branch-result Γ d c r ps a con))) t)
+      where
+      @0 r : Singleton (dataFieldScope c)
+      r = sing (dataFieldScope c)
+      @0 result : Type {{src}} (α ◂▸ dataFieldScope c)
+      result = branchReturnType {{src}} Γ {d} c (sigCons {{src}} old d c) r ps a
+
   @0 Lookup : (@0 α : Scope Name) → NameIn defScope → Set
   Lookup α f = ty (getType {{src}} {α = α} old f) ≡ getType {{dst}} new (embed p f)
 
@@ -108,8 +138,8 @@ module Lift (@0 old : Signature {{src}}) (@0 new : Signature {{dst}}) where
     Arm {d = d} (A.TyBBranch c _ t) = L.Con d c × Supported t
     Arm (A.TyBBranchRed _ _ _ t) = Supported t
     Arm (A.TyBAbsurdRed _ _ _ _) = ⊤
-    Arm (A.TyBBranchUnify _ _ _ _) = ⊥
-    Arm (A.TyBAbsurd _ _) = ⊥
+    Arm {d = d} (A.TyBBranchUnify c _ z t) = L.Data d × (L.Con d c × (U.Steps z × Supported t))
+    Arm {d = d} (A.TyBAbsurd c z) = L.Data d × (L.Con d c × U.Stops z)
     Supported A.TyTVar = ⊤
     Supported {α = α} (A.TyDef {f}) = Allowed α f
     Supported (A.TyData {d} a b) = L.Data d × (Spine a × Spine b)
@@ -181,8 +211,16 @@ module Lift (@0 old : Signature {{src}}) (@0 new : Signature {{dst}}) where
           (align refl (K.reduced Γ vs rhs) (K.returned Γ d u is a) (move-typing h t i))
       move-arm h (A.TyBAbsurdRed c c′ {vs} red ne) _ =
         B.TyBAbsurdRed c c′ {args₀ = args vs} (C.M.preserves h red) ne
-      move-arm h (A.TyBBranchUnify _ _ _ _) ()
-      move-arm h (A.TyBAbsurd _ _) ()
+      move-arm h {d = d} {Γ = Γ} {ps = ps} {is = is} {u} {a}
+        (A.TyBBranchUnify c rhs {Γ' = Γ′} z t) (dt , con , j , i) =
+        unified Γ d c ps is u a rhs Γ′
+          (U.A.unifStepsSubst (singScope {{src}} (branchCtx {{src}} Γ (sigCons {{src}} old d c) ps)) z)
+          con (U.align (K.branch-ctx Γ d c ps con)
+            (U.problem Γ d c (sing (dataFieldScope c)) ps is dt con) (U.play h z j))
+          (move-typing h t i)
+      move-arm h {d = d} {Γ = Γ} {ps = ps} {is = is} (A.TyBAbsurd c z) (dt , con , i) =
+        B.TyBAbsurd c (U.blocked h (K.branch-ctx Γ d c ps con)
+          (U.problem Γ d c (sing (dataFieldScope c)) ps is dt con) z i)
       move-spine h A.TyNil _ = B.TyNil
       move-spine h {Γ = Γ} {us = TSCons u us} (A.TyCons {Δ = Δ} d e) (i , j) =
         B.TyCons (move-typing h d i)
