@@ -127,3 +127,15 @@ The caller proves stability for the raw body syntax used by the source.
 The module discharges this premise for axioms, level zero, Level,
 primitive types and literals. The two-insertion audit reuses the original
 two-step fuel witness for unfolding the old global to level zero.
+
+[GlobalScopeTransport](../src/Agda/Core/Metatheory/GlobalScopeTransport.agda)
+extends the raw proof to arbitrarily nested variables, global references,
+lambdas, applications, dependent products, lets, annotations, sorts,
+level expressions, primitive types and literals. Numeric lookup is
+preserved in the forward direction. A previously invalid reference can
+become valid after insertion. `GlobalBodies.Grow.from-source` accepts
+one syntax witness per old function and permits axioms. The nested audit
+unfolds a let-bound global through an identity application with eight
+units of fuel, then reuses that derivation after insertion. Raw data and
+record operations, projections and cases still require separate stability
+proofs. The scoped evaluator theorem already handles their transitions.

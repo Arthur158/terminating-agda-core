@@ -122,11 +122,8 @@ module @0 Nested where
       SC.Scoped.ScopeCheckThings ScopeThings SC.listToScope SC.lookupList embed
 
     stable : Bodies
-    stable = D.derive λ where
-      (⟨ _ ⟩ (Zero ⟨ IsZero refl ⟩)) → D.function S.lz
-      (⟨ _ ⟩ (Suc Zero ⟨ IsSuc (IsZero refl) ⟩)) →
-        D.function (S.let′ (S.def 0) (S.app (S.lam (S.var 0)) (S.var 0)))
-      (⟨ _ ⟩ (Suc (Suc _) ⟨ IsSuc (IsSuc ()) ⟩))
+    stable = D.from-source (allCons S.lz (allCons
+      (S.let′ (S.def 0) (S.app (S.lam (S.var 0)) (S.var 0))) allNil))
 
     ref : Slot xs
     ref = ⟨ "alias" ⟩ (Suc Zero ⟨ IsSuc (IsZero refl) ⟩)

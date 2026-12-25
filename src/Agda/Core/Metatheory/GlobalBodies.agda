@@ -35,7 +35,7 @@ private
 import Agda.Core.Metatheory.GlobalMachine as Global
 import Agda.Core.Metatheory.GlobalScopeTransport as Syntax
 import Agda.Core.Metatheory.ScopedSignatureExtension as Map
-open import Agda.Core.Metatheory.RawScopeCompleteness using (RawDefEntryScoped)
+open import Agda.Core.Metatheory.RawScopeCompleteness using (RawDefEntryScoped; AllL; allCons)
 
 module Grow {xs ys} (p : Prefix xs ys) (ds : List RawDataEntry) (rs : List RawRecEntry)
   (sc : RawSignatureScoped (MkRawSignature xs ds rs))
@@ -83,3 +83,22 @@ module Grow {xs ys} (p : Prefix xs ys) (ds : List RawDataEntry) (rs : List RawRe
     ...   | refl = sym (cong (defBody {{SC.buildGlobals dst}}) (right-inj (trans (sym eq′)
       (cong (Functor.fmap iFunctorEither (FunctionDef {{SC.buildGlobals dst}}))
         (Syntax.Grow.tm p ds rs (sing (Monoid.mempty iMonoidScope)) h run)))))
+
+  @0 Supported : RawSigDef → Set
+  Supported RAxiomDef = ⊤
+  Supported (RFunctionDef u) = Syntax.Simple u
+
+  opaque
+    unfolding ScopeThings SC.listToScope SC.lookupList
+    private
+      @0 at-slot : ∀ {zs} → AllL (λ e → Supported (rawDefBody e)) zs →
+        (f : Slot zs) → Supported (rawDefBody (SC.lookupList zs f))
+      at-slot (allCons h _) (⟨ _ ⟩ (Zero ⟨ IsZero _ ⟩)) = h
+      at-slot (allCons _ hs) (⟨ y ⟩ (Suc i ⟨ IsSuc q ⟩)) = at-slot hs (⟨ y ⟩ (i ⟨ q ⟩))
+
+      @0 from-syntax : (b : RawSigDef) → Supported b → Stable b
+      from-syntax RAxiomDef _ = axiom
+      from-syntax (RFunctionDef u) h = function h
+
+    @0 from-source : AllL (λ e → Supported (rawDefBody e)) xs → M.Bodies
+    from-source hs = derive λ f → from-syntax (rawDefBody (SC.lookupList xs f)) (at-slot hs f)
