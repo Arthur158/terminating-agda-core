@@ -12,7 +12,7 @@ The theorem covers 26 rule forms **conditionally**. For example, `gecApp` requir
 
 The two executable paths differ under binders. `discoverPlan` returns `pKeep` for `hLam` and keeps the body for `hLet`. Direct `elaborateWithHints` follows both body hints. The two inequalities in `BinderHintBoundary` demonstrate the difference. Both paths preserve stripped syntax. `ValidHints` is defined as `GenCheck` of the direct output, so proving success requires separate typing evidence. The no-extra-wrapper result concerns a specific application hint with empty child hints.
 
-The raw target and its scope proof are constructed from scoped plans and input. For verification, `SourceElaboratedSignature` also asks for positivity, declaration structure, ranks, definition evidence and termination **on the computed target**. The two definition-only examples discharge those obligations for particular inputs.
+The raw target and its scope proof are constructed from scoped plans and input. For verification, `SourceElaboratedSignature` also asks for positivity, declaration structure, ranks, definition evidence and termination **on the computed target**. The C09 examples establish scope and annotation correspondence. C10 discharges the certificate obligations for both examples in `ConstructiveSignatureWitnesses`.
 
 ## 1. Progress on C08 limitations (A–F)
 
