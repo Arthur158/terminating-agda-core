@@ -102,3 +102,11 @@ commutes with local weakening, including under branch scopes. The
 `variable-type` and `let-value` laws preserve lookup results for arbitrary
 local contexts. These syntax laws leave global unfolding and typing
 transport as separate obligations.
+
+[GlobalSubstitution](../src/Agda/Core/Metatheory/GlobalSubstitution.agda)
+commutes the embedding with simultaneous substitution on every syntax
+category above that admits substitution, including branches and motives.
+It preserves substitution lookup, lifting, composition and renamings.
+`top` and `top-ty` specialize the result to one binder for beta reduction
+and dependent application. These are equalities of scoped syntax. They
+require no typing derivations and do not establish typed substitution.
