@@ -94,3 +94,11 @@ append-only prefix, scope proofs for new entries and the source declaration's
 raw Level type. The extension audit instantiates this theorem after two
 insertions. It concerns a declaration lookup, not the behavior of unfolding
 the referenced definition.
+
+[ScopedSignatureExtension](../src/Agda/Core/Metatheory/ScopedSignatureExtension.agda)
+embeds scoped terms, types, sorts, branches, telescopes and contexts along
+a definition prefix with unchanged data and record tables. The embedding
+commutes with local weakening, including under branch scopes. The
+`variable-type` and `let-value` laws preserve lookup results for arbitrary
+local contexts. These syntax laws leave global unfolding and typing
+transport as separate obligations.
