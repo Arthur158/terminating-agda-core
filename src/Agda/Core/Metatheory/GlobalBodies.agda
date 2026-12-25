@@ -44,6 +44,11 @@ private
 
 import Agda.Core.Metatheory.GlobalSubstitution as SubMap
 import Agda.Core.Rules.Typing as Typing
+import Agda.Core.Rules.Intrinsic as Intrinsic
+import Agda.Core.Metatheory.IntrinsicSubstitution
+import Agda.Core.Metatheory.IntrinsicUniverses as U
+import Agda.Core.Metatheory.CheckerCoverage as Coverage
+import Agda.Core.Metatheory.LevelDeclarationExtension as Level
 import Agda.Core.Metatheory.GlobalMachine as Global
 import Agda.Core.Metatheory.GlobalScopeTransport as Syntax
 import Agda.Core.Metatheory.ScopedSignatureExtension as Map
@@ -146,3 +151,48 @@ module Grow {xs ys} (p : Prefix xs ys) (ds : List RawDataEntry) (rs : List RawRe
     (f : Slot xs) → Declared f →
     T.TyTerm Γ (TDef (embed p f)) (E.ty (getType {{SC.buildGlobals src}} (scopedSigOf sc) f))
   reference Γ f h = subst0 (T.TyTerm Γ (TDef (embed p f))) (sym (lookup-type f h)) T.TyDef
+
+  -- The level expression refers only to old declarations of raw Level.
+  -- No target typing or formation premise enters the grammar.
+  data LevelExpr {@0 α : Scope Name} : Term {{SC.buildGlobals src}} α → Set where
+    zeroL : LevelExpr TLZero
+    defL : (f : Slot xs) → Level.Declares {xs} f → LevelExpr (TDef f)
+    sucL : ∀ {l} → LevelExpr l → LevelExpr (TLSuc l)
+    maxL : ∀ {l k} → LevelExpr l → LevelExpr k → LevelExpr (TLMax l k)
+
+  module Valid where
+    private
+      instance
+        @0 ig : Globals
+        ig = SC.buildGlobals dst
+        @0 sg : Signature
+        sg = scopedSigOf target
+      open Intrinsic
+      open U
+      open Typing
+      open Coverage using (attach)
+      variable
+        @0 α : Scope Name
+
+    opaque
+      unfolding Map.term
+      @0 level-kind′ : (Γ : Context α) {l : Term {{SC.buildGlobals src}} α} →
+        LevelExpr l → Kind Γ (STyp (E.term l))
+      level-kind′ Γ zeroL = level-kind
+      level-kind′ Γ (defL f h) =
+        let d , n , cert = Level.Grow.reuse p ds rs sc fresh Γ f h
+        in n , d , cert
+      level-kind′ Γ (sucL {l} h) = next-kind {Γ = Γ} {s = STyp (E.term l)} (level-kind′ Γ h)
+      level-kind′ Γ (maxL {l} {k} h j) = fun-kind {Γ = Γ} {s = STyp (E.term l)} {k = STyp (E.term k)} (level-kind′ Γ h) (level-kind′ Γ j)
+
+      @0 universe-reference : (Γ : Context α) (f : Slot xs) → Declared f →
+        {l : Term {{SC.buildGlobals src}} α} → LevelExpr l →
+        getType {{SC.buildGlobals src}} (scopedSigOf sc) f ≡ sortType {{SC.buildGlobals src}} (STyp l) →
+        Γ ⊢ⁱ TDef (embed p f) ∶ sortType (STyp (E.term l))
+      universe-reference Γ f h {l} lv eq =
+        let a = sortType (STyp (E.term l))
+            move : getType sg (embed p f) ≡ a
+            move = trans (sym (lookup-type f h)) (cong E.ty eq)
+            wf = subst0 (λ b → Agda.Core.Metatheory.IntrinsicSubstitution.Formed Γ b) (sym move)
+                   (sort-formed (level-kind′ Γ lv))
+        in subst0 (λ b → Γ ⊢ⁱ TDef (embed p f) ∶ b) move (TyDef , attach TyDef wf 0 tt)

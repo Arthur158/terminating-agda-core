@@ -161,6 +161,7 @@ module @0 Nested where
     target-product = L.codes stable source-product (tt , tt)
 
 import Agda.Core.Rules.Typing as Typing
+import Agda.Core.Rules.Intrinsic as Intrinsic
 import Agda.Core.Syntax as Syn
 
 module @0 UniverseReference where
@@ -194,3 +195,10 @@ module @0 UniverseReference where
       T.TyTerm Γ (TDef nameA) (sortType {{dst}} (STyp (TDef nameF)))
     reuse Γ = D.reference Γ (⟨ "A" ⟩ (Suc Zero ⟨ IsSuc (IsZero refl) ⟩))
       (S.el (S.typ (S.ls (S.def 0))) (S.sort′ (S.typ (S.def 0))))
+
+    certified : ∀ {@0 α} (Γ : Syn.Context {{dst}} α) →
+      Intrinsic._⊢ⁱ_∶_ {{dst}} {{scopedSigOf (Extend.signature p [] [] sc fresh)}}
+        Γ (TDef nameA) (sortType {{dst}} (STyp (TDef nameF)))
+    certified Γ = D.Valid.universe-reference Γ (⟨ "A" ⟩ (Suc Zero ⟨ IsSuc (IsZero refl) ⟩))
+      (S.el (S.typ (S.ls (S.def 0))) (S.sort′ (S.typ (S.def 0))))
+      (D.defL (⟨ "f" ⟩ (Zero ⟨ IsZero refl ⟩)) refl) refl

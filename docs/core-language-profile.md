@@ -163,3 +163,11 @@ the embedding to work in any local context. `reference` uses that equality
 to derive the raw definition rule at the translated type. The audit
 checks an opaque A : Set f after a new declaration is appended. This
 result does not provide the recursive formation certificate for Set f.
+
+For declarations at Set l, `GlobalBodies.Grow.Valid.universe-reference`
+also produces the intrinsic certificate when l is a `LevelExpr`. Its
+leaves are zero and references to raw Level declarations, and successor
+and maximum may be nested. Inputs are the old lookup equation and source
+syntax evidence. It derives formation in the target without requiring a
+target typing proof. `UniverseReference.certified` tests this for A : Set f
+in an arbitrary target context.
