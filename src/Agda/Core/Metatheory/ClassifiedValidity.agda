@@ -11,9 +11,7 @@ open import Agda.Core.Metatheory.IntrinsicSubstitution using (Formed)
 open import Agda.Core.Metatheory.IntrinsicUniverses using (level-type)
 open import Agda.Core.Metatheory.CheckerCoverage using (primitive-type)
 import Agda.Core.Metatheory.ConversionFormation as C
-import Agda.Core.Metatheory.IntrinsicApplication as A
-import Agda.Core.Metatheory.ResultFormation as R
-import Agda.Core.Metatheory.BodyFamilies as B
+import Agda.Core.Metatheory.SubstitutionRunValidity as S
 
 module Agda.Core.Metatheory.ClassifiedValidity
   {{@0 globals : Globals}} {{@0 sig : Signature}} where
@@ -78,10 +76,10 @@ classify (TyConv _ (CType CSortRefl CTRefl)) = closed structural-refl (λ p → 
 classify d@(TyConv _ cv) with C.plan cv
 ... | Just r = closed transfer (λ p → C.here r (fst (fst p)) , tt)
 ... | Nothing = pending cast-target (result d tt)
-classify d@(TyApp {c = c} f t) with R.from-premises A.argument t c (B.codomain f)
+classify d@(TyApp {c = c} f t) with S.now (S.app f t)
 ... | Just make = closed substitution (λ p → make (t , build-term t (snd p)) , tt)
 ... | Nothing = pending application-image (result d tt)
-classify d@(TyLet {b = c} t b) with R.from-premises A.binding t c (B.body b)
+classify d@(TyLet {b = c} t b) with S.now (S.local t b)
 ... | Just make = closed substitution (λ p → make (t , build-term t (fst p)) , tt)
 ... | Nothing = pending let-image (result d tt)
 

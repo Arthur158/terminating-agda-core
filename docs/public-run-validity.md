@@ -58,3 +58,24 @@ The inherited `Using.reduce` reads each obligation from the original certificate
 `public-lambda` uses the actual public formation run to get this product evidence. Its code handlers certify the domain and codomain checks at their recovered universes. Its body handler receives the formed codomain, and the introduction lemma preserves the original conversion. The theorem requires a syntactic Pi with the same binder name, support for checking the expected type, and smaller code and body handlers. It does not derive product exposure for arbitrary aliases or unrestricted conversion.
 
 [The audit](../src/Agda/Core/Metatheory/ProductRunValidityAudit.agda) instantiates the theorem on a dependent universe family and on nested lambdas using an outer variable. Neither calls a second validator. The malformed annotation and universe regressions remain in ConversionValidityAudit and SortValidityAudit.
+
+## PR 5. Application and let images
+
+`SubstitutionRunValidity.Frame` retains the exact argument derivation, the
+site and a possible family recovered by `BodyFamilies.codomain` from the
+function or `BodyFamilies.body` from the let body. Both classifier branches
+use `now`. This tries direct result formation before asking for a family.
+If it fails the classifier still reports the corresponding image obligation.
+
+`resume` takes the same frame and a later `Mapping`. It runs
+`ReplayDischarge.after` on the argument and uses `IntrinsicApplication.instantiate`
+at each future image. The let site additionally requires the newest lookup
+to agree with the substituted definition. The existing `enter` proof builds
+that equation by extending with the very same value. Ordinary application
+only requires typing. A neutral pivot, insufficient fuel or missing family
+can still yield Nothing. F3 needs a general family theorem for derivations
+outside BodyFamilies and transport of conversions beyond replayable heads.
+
+The audit checks both sites with the open argument i and family Set (suc j).
+The first image leaves Set (suc i) open. Substituting zero for i then gives
+formation of Set (suc zero) through the replay path at both sites.
