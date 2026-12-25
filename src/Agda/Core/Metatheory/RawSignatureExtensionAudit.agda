@@ -208,7 +208,7 @@ module @0 Nested where
     moved-let = Tr.reuse body-syntax source-let (S.el (S.typ S.lz) S.level , tt)
     reused : Installed.B.TyTerm CtxEmpty
       (Syn.TLet "j" (TDef (embed p ref)) (TLSuc (TVar (⟨ "j" ⟩ inHere)))) (levelType {{dstG}})
-    reused = Installed.reuse body-syntax source-let (S.el (S.typ S.lz) S.level , tt)
+    reused = Installed.reuse-automatic source-let (tt , tt)
 
     module Cert = InstalledProof.Function xs [] [] "h" QOmega lev (RLMax (RDef 0) (RDef 1)) sc run
     module Target = WF {{dstG}} {{scopedSigOf Installed.scoped}}

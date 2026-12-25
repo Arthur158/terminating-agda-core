@@ -51,8 +51,9 @@ import Agda.Core.Metatheory.CheckerCoverage as Coverage
 import Agda.Core.Metatheory.LevelDeclarationExtension as Level
 import Agda.Core.Metatheory.GlobalMachine as Global
 import Agda.Core.Metatheory.GlobalScopeTransport as Syntax
+import Agda.Core.Metatheory.AllRawSyntax as All
 import Agda.Core.Metatheory.ScopedSignatureExtension as Map
-open import Agda.Core.Metatheory.RawScopeCompleteness using (RawDefEntryScoped; AllL; allCons)
+open import Agda.Core.Metatheory.RawScopeCompleteness using (RawDefEntryScoped; AllL; allCons; allNil)
 
 module Grow {xs ys} (p : Prefix xs ys) (ds : List RawDataEntry) (rs : List RawRecEntry)
   (sc : RawSignatureScoped (MkRawSignature xs ds rs))
@@ -127,6 +128,17 @@ module Grow {xs ys} (p : Prefix xs ys) (ds : List RawDataEntry) (rs : List RawRe
 
   @0 Declared : Slot xs → Set
   Declared f = Syntax.SimpleType (rawDefType (SC.lookupList xs f))
+
+  @0 declared : (f : Slot xs) → Declared f
+  declared f = All.type′ (rawDefType (SC.lookupList xs f))
+
+  @0 bodies : (zs : List RawDefEntry) → AllL (λ e → Supported (rawDefBody e)) zs
+  bodies [] = allNil
+  bodies (MkRawDefEntry _ _ _ RAxiomDef ∷ zs) = allCons tt (bodies zs)
+  bodies (MkRawDefEntry _ _ _ (RFunctionDef u) ∷ zs) = allCons (All.term u) (bodies zs)
+
+  @0 stable : M.Bodies
+  stable = from-source (bodies xs)
 
   @0 closed-type : (f : Slot xs) → Declared f →
     E.ty (fst (sigDefs {{SC.buildGlobals src}} (scopedSigOf sc) f)) ≡

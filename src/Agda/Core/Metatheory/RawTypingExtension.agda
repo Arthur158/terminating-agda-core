@@ -34,3 +34,10 @@ open R using (Supported) public
   ∀ {@0 α} {Γ : Context {{src}} α} {u a} (d : A.TyTerm Γ u a) →
   Supported d → B.TyTerm (M.context Γ) (M.term u) (M.ty a)
 reuse bs = R.move-typing (D.from-source bs)
+
+-- No raw syntax premises, including at references under binders.
+module Automatic = T.Over (λ _ _ → ⊤) (λ f _ → D.lookup-type f (D.declared f))
+
+@0 reuse-automatic : ∀ {@0 α} {Γ : Context {{src}} α} {u a} (d : A.TyTerm Γ u a) →
+  Automatic.Supported d → B.TyTerm (M.context Γ) (M.term u) (M.ty a)
+reuse-automatic = Automatic.move-typing D.stable

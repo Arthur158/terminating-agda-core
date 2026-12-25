@@ -123,22 +123,21 @@ evaluation and require no claim that the input type checks.
 
 [GlobalBodies](../src/Agda/Core/Metatheory/GlobalBodies.agda) derives
 `Bodies` by inverting the two scope checks at the preserved raw entry.
-The caller proves stability for the raw body syntax used by the source.
-The module discharges this premise for axioms, level zero, Level,
-primitive types and literals. The two-insertion audit reuses the original
-two-step fuel witness for unfolding the old global to level zero.
+The two-insertion audit reuses the original two-step fuel witness for
+unfolding the old global to level zero.
 
 [GlobalScopeTransport](../src/Agda/Core/Metatheory/GlobalScopeTransport.agda)
-extends the raw proof to arbitrarily nested variables, global references,
-lambdas, applications, dependent products, lets, annotations, sorts,
-level expressions, primitive types and literals. Numeric lookup is
-preserved in the forward direction. A previously invalid reference can
-become valid after insertion. `GlobalBodies.Grow.from-source` accepts
-one syntax witness per old function and permits axioms. The nested audit
-unfolds a let-bound global through an identity application with eight
-units of fuel, then reuses that derivation after insertion. Raw data and
-record operations, projections and cases still require separate stability
-proofs. The scoped evaluator theorem already handles their transitions.
+preserves successful scope checking for every raw term constructor.
+[AllRawSyntax](../src/Agda/Core/Metatheory/AllRawSyntax.agda) constructs
+the traversal witnesses `Simple`, `SimpleType`, `SimpleSort`, `SimpleArgs`
+and `SimpleBranches` for arbitrary inputs. Even rejected inputs have
+witnesses. The theorem needs success in the source because a previously
+invalid reference can become valid after insertion.
+`GlobalBodies.Grow.stable` derives body stability from the scoped
+extension alone. The nested audit unfolds a let-bound global through an
+identity application with eight units of fuel. [FullScopeAudit](../src/Agda/Core/Metatheory/FullScopeAudit.agda)
+checks a case containing a record projection under a field binder, and
+tests rejection of swapped constructors and an escaping variable.
 
 [GlobalLevelConversion](../src/Agda/Core/Metatheory/GlobalLevelConversion.agda)
 transports level inequalities and sort conversion, including reduction in
@@ -157,7 +156,7 @@ endpoints. Product comparison allows different binder names because
 The audit compares the families (i : Level) → Set i and (j : Level) → Set j.
 
 `GlobalBodies.Grow.lookup-type` derives lookup equality for any old
-declaration whose raw type satisfies `GlobalScopeTransport.SimpleType`.
+declaration using the witness computed by `GlobalBodies.Grow.declared`.
 It inverts both scope checks, then commutes the empty substitution with
 the embedding to work in any local context. `reference` uses that equality
 to derive the raw definition rule at the translated type. The audit
@@ -220,9 +219,8 @@ the proof. Intrinsic formation certificates are a separate obligation.
 
 [RawTypingExtension.reuse](../src/Agda/Core/Metatheory/RawTypingExtension.agda)
 instantiates that theorem for a scoped raw prefix and scoped additions.
-It derives body stability from the old bodies and lookup stability from
-`SimpleType` evidence at the referenced declarations. No target definition
-lookup or body equality is needed. Agreement of the scoped datatype,
+The `reuse-automatic` variant computes all body and lookup witnesses.
+No target definition lookup or body equality is needed. Agreement of the scoped datatype,
 constructor and record fields still needs to be established separately
 when those rules occur. The conversion restrictions still apply.
 
@@ -263,7 +261,7 @@ successful insertion alone does not certify typing of the new entry.
 
 [InstalledDefinition.Function.certify](../src/Agda/Core/Metatheory/InstalledDefinition.agda)
 derives `WfDef` for the fresh function. It uses successful source scope
-checking of the type and body, the simple syntax fragment for both, and
+checking of the type and body, the computed syntax witnesses for both, and
 supported source derivations of type formation and body typing. It also
 requires the existing body stability conditions on the source signature.
 The proof identifies the actual final slot in the scoped table, transports
@@ -273,7 +271,7 @@ of two previously declared levels.
 
 [CertifiedInstallation.Function.all-definitions](../src/Agda/Core/Metatheory/CertifiedInstallation.agda)
 extends the result to every definition slot. For each old slot the caller
-supplies a simple declaration type, source `WfDef` and support for its
+supplies a declaration traversal witness, source `WfDef` and support for its
 typing derivations. [GlobalWellFormed](../src/Agda/Core/Metatheory/GlobalWellFormed.agda)
 recovers the exact target definition from body stability for both
 functions and axioms. [InstalledTable.cover](../src/Agda/Core/Metatheory/InstalledTable.agda)
