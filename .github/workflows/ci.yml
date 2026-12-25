@@ -119,6 +119,10 @@ jobs:
             agda -i src src/Agda/Core/Metatheory/IndexedVTailAudit.agda
             agda -i src src/Agda/Core/Metatheory/IndexedVecToListAudit.agda
             agda -i src src/Agda/Core/Metatheory/IndexedWeakenFinAudit.agda
+            agda -i src src/Agda/Core/Metatheory/CheckerCompletenessBoundaryAudit.agda
+            agda -i src src/Agda/Core/Metatheory/CheckerCompletenessInterface.agda
+            agda -i src src/Agda/Core/Metatheory/DeclarativeSignatureBridge.agda
+            agda -i src src/Agda/Core/Metatheory/GeneralCheckerCoverageAudit.agda
             agda -i src src/Agda/Core/Metatheory/ClosedTraceAudit.agda
             agda -i src src/Agda/Core/Metatheory/SpineAudit.agda
             agda -i src src/Agda/Core/Metatheory/SpineEdgeAudit.agda
