@@ -220,9 +220,19 @@ the proof. Intrinsic formation certificates are a separate obligation.
 [RawTypingExtension.reuse](../src/Agda/Core/Metatheory/RawTypingExtension.agda)
 instantiates that theorem for a scoped raw prefix and scoped additions.
 The `reuse-automatic` variant computes all body and lookup witnesses.
-No target definition lookup or body equality is needed. Agreement of the scoped datatype,
-constructor and record fields still needs to be established separately
-when those rules occur. The conversion restrictions still apply.
+No target definition lookup or body equality is needed.
+
+[AutomaticTypingExtension.reuse](../src/Agda/Core/Metatheory/AutomaticTypingExtension.agda)
+also supplies the declaration fields for terms, spines and branches.
+[GlobalEntryLookup](../src/Agda/Core/Metatheory/GlobalEntryLookup.agda)
+inverts successful signature scoping at every datatype, constructor
+and record slot. [GlobalRawTelescopes](../src/Agda/Core/Metatheory/GlobalRawTelescopes.agda)
+transports each entry checker through the prefix, including the argument
+telescopes and constructor indices. [CheckedTableAgreement](../src/Agda/Core/Metatheory/CheckedTableAgreement.agda)
+combines those results for the two scoped signatures. Thus the caller
+supplies source scoping, scoped additions, the original typing derivation
+and the remaining conversion and unification conditions. In particular
+the caller need not prove equality of field telescopes for projections.
 
 The `AnnotationDependency` syntax regression in
 [RawSignatureExtensionAudit](../src/Agda/Core/Metatheory/RawSignatureExtensionAudit.agda)

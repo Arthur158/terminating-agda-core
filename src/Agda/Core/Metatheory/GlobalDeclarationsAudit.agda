@@ -11,6 +11,11 @@ import Agda.Core.Metatheory.GlobalMachine as Machine
 import Agda.Core.Metatheory.GlobalTyping as Typing
 import Agda.Core.Metatheory.ScopedSignatureExtension as Map
 
+open import Agda.Core.Metatheory.RawScopeCompleteness
+open import Agda.Core.Metatheory.RawSignatureExtension using (New; suffix)
+import Agda.Core.Metatheory.AutomaticTypingExtension as Auto
+import Agda.Core.Metatheory.RawTypingExtension as RawLift
+
 module Agda.Core.Metatheory.GlobalDeclarationsAudit where
 
 private
@@ -165,3 +170,33 @@ opaque
     (sigData {{SC.buildGlobals dst}} new family) (E.args emptyPars) (E.args yesIndices)
     (E.term only) (E.ty levelType) (BAbsurd (sing onlyC) (sing (dataFieldScope onlyC)))
   moved-conflict = T.move-arm stable conflict ((refl , refl , refl) , (refl , refl , refl) , tt)
+
+-- The source scope witness is computed. No body stability, telescope,
+-- declaration field or global lookup evidence is passed to reuse.
+module @0 Automatic where
+  private
+    ok′ : ∀ {A : Set} → Maybe A → Set
+    ok′ Nothing = ⊥
+    ok′ (Just _) = ⊤
+    require : ∀ {A : Set} (m : Maybe A) → ok′ m → A
+    require (Just x) _ = x
+    sc : RawSignatureScoped src
+    sc = require (recognizeRawSignatureScoped src) tt
+    addition : New (RawDefEntryScoped dst) p
+    addition = suffix (allCons (rawDefEntryScoped (rtyScoped (rssTyp rtLZero) rtLevel)
+      (rsdFun rtLZero)) allNil)
+    module R = RawLift p ds rs sc addition
+    module X = Auto p ds rs sc addition
+  opaque
+    unfolding ScopedProofs.scopeCheckSignature-complete ScopeThings RScope SC.Scoped.ScopeCheckThings
+      SC.listToScope SC.lookupList SC.singListScope SC.singListRScope SC.listToRScope SC.lookupListR
+      etaProjTermS lookupNameRinTel Map.term bit family pair no only second extScope subToSubst
+      Globals.AllNameCon termSrepeat receiver recty result
+    prior : R.A.TyTerm CtxEmpty (TProj {rn = pair} receiver second) result
+    prior = R.A.TyProj {rn = pair} {recordTerm = receiver} {rsort = levelSort}
+      {projFunc = second} {instPars = TSNil} (sing (recFieldScope pair)) refl
+      (R.A.TyRecCon {rn = pair} {pars = TSNil}
+        (R.A.TyCons (R.A.TyDataCon {d = bit} {pars = TSNil} R.A.TyNil)
+          (R.A.TyCons (R.A.TyDataCon {d = family} {pars = TSNil} R.A.TyNil) R.A.TyNil)))
+    moved : R.B.TyTerm CtxEmpty (E.term (TProj {rn = pair} receiver second)) (E.ty result)
+    moved = X.reuse prior (tt , tt , tt)
