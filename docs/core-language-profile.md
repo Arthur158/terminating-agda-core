@@ -75,3 +75,13 @@ replacement with the same name, type and quantity but a different body.
 These results concern scoped names, raw declarations and acceptance by the
 scope checker. Transport of typing trees, reductions and conversions across
 different scoped signatures remains open.
+
+[PublicValidityNonVacuity](../src/Agda/Core/Metatheory/PublicValidityNonVacuity.agda)
+instantiates the open checker contract with an accepted closed signature
+for polymorphic list length. It takes the witness at the sufficient fuel
+of `pos57-PolyLength-verify`. For any accepted instance of that program,
+it extends the empty context by a free level and a let alias of the level.
+The exported witness supplies context validity, the exact successful public
+check at fuel 24, and recursive certification of that result. The example
+uses the signature for the environment. It does not claim recursive
+certification of the list program's own function body.
