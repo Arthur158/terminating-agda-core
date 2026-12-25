@@ -79,3 +79,36 @@ outside BodyFamilies and transport of conversions beyond replayable heads.
 The audit checks both sites with the open argument i and family Set (suc j).
 The first image leaves Set (suc i) open. Substituting zero for i then gives
 formation of Set (suc zero) through the replay path at both sites.
+
+## PR 6. A recursive fragment
+
+`RecursiveRunValidity.certify` takes a level family, source membership,
+and the exact public run. Its conclusion certifies the returned derivation.
+The mutually inductive source predicates contain neither checker equations
+nor typing derivations. The recursive calls descend through their immediate
+children. The worker inversion lemmas pass the smaller fuel used by the
+actual child calls. Reduction determinism identifies the exposed product
+and preserves the checker's inserted cast. Family substitution uses the
+level expression grammar, so the resulting universe can depend on the
+argument even underneath further products.
+
+The fragment admits level expressions over known level slots, Set,
+annotations, Level lambdas, applications of annotated Level functions to
+level expressions, and checked lets. Results are Set families under zero
+or more Level products. A general let body must belong uniformly at every
+inferred binding type. An annotated Level binding can be used directly
+via fixed-let. Conversion is the worker's comparison against the expected
+family. No requirement of successful conversion occurs in membership.
+
+The audit checks an open term in i : Level. It binds j to annotated i,
+applies an annotated lambda returning Set k to j, and checks at Set (suc i).
+It uses the exact certificate as the argument of intrinsic beta substitution.
+The general substitute-run theorem also handles let sites with a stable
+consumer family and a valid context.
+
+General domains, unannotated application heads, arbitrary argument terms,
+global calls, datatype and record constructs, case, projection, Prop and
+strict universes are outside this grammar. PR 2's global table still applies.
+General typed substitution would help application, let, motive and projection
+images. The next expansion targets projection, where preceding fields can
+occur in the projected type.
