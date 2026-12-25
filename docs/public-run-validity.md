@@ -132,3 +132,9 @@ checks the exact gap labels for all thirteen pending paths. Its two failed
 image searches use an unchecked cast with an ill-typed discarded let
 value. Classification keeps the obligation visible. Failure of search
 alone does not refute formation on any other input.
+
+[ProductRunValidityBoundaryAudit](../src/Agda/Core/Metatheory/ProductRunValidityBoundaryAudit.agda)
+reuses the impossible cast target and malformed level index. It also checks
+that raising the displayed universe of Level without changing the code
+fails in both public modes at fuel 24. The correctly annotated control
+succeeds at that budget. The positive lambda audit retains nested casts.
