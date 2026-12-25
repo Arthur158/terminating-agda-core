@@ -85,3 +85,12 @@ The exported witness supplies context validity, the exact successful public
 check at fuel 24, and recursive certification of that result. The example
 uses the signature for the environment. It does not claim recursive
 certification of the list program's own function body.
+
+[LevelDeclarationExtension](../src/Agda/Core/Metatheory/LevelDeclarationExtension.agda)
+derives intrinsic typing of an embedded reference at Level under any target
+context. It inverts the scope checker's actual definition table and uses
+the preserved raw entry. Its inputs are the old raw scope proof, an
+append-only prefix, scope proofs for new entries and the source declaration's
+raw Level type. The extension audit instantiates this theorem after two
+insertions. It concerns a declaration lookup, not the behavior of unfolding
+the referenced definition.

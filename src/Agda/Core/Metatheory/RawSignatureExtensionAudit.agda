@@ -2,6 +2,11 @@
 open import Agda.Core.Prelude
 open import Agda.Core.Name
 open import Agda.Core.Raw
+open import Agda.Core.Syntax using (Globals; Signature; CtxEmpty; TDef; levelType)
+open import Agda.Core.Rules.Intrinsic using (_⊢ⁱ_∶_)
+import Agda.Core.Checkers.ScopeCheck as SC
+import Agda.Core.Metatheory.LevelDeclarationExtension as Level
+open import Agda.Core.Metatheory.StructuralSignature using (scopedSigOf)
 open import Agda.Core.Metatheory.RawScopeCompleteness
 open import Agda.Core.Metatheory.RawSignatureExtension
 
@@ -28,10 +33,12 @@ private
   @0 source : RawSignatureScoped (MkRawSignature one [] [])
   source = rawSignatureScoped (allCons (rawDefEntryScoped level-ok (rsdFun rtLZero)) allNil) allNil allNil
 
-@0 batch : RawSignatureScoped (MkRawSignature three [] [])
-batch = Extend.signature (compose first second) [] [] source
-  (old (suffix (allCons (rawDefEntryScoped level-ok (rsdFun (rtDef z<s)))
+@0 additions : New (RawDefEntryScoped (MkRawSignature three [] [])) (compose first second)
+additions = (old (suffix (allCons (rawDefEntryScoped level-ok (rsdFun (rtDef z<s)))
     (allCons (rawDefEntryScoped level-ok (rsdFun (rtLMax (rtDef z<s) (rtDef (s<s z<s))))) allNil))))
+
+@0 batch : RawSignatureScoped (MkRawSignature three [] [])
+batch = Extend.signature (compose first second) [] [] source additions
 
 @0 original : nthL three 0 (bound (compose first second) z<s) ≡ f
 original = old-lookup (compose first second) 0 z<s
@@ -47,3 +54,19 @@ open import Agda.Core.Metatheory.RawDefinitionDependencies using
 batch-order = acyclic {ord = id} (compose first second) [] [] refl
   (rdoCons (rsdoFun (rcroDef refl))
     (rdoCons (rsdoFun (rcroLMax (rcroDef refl) (rcroDef refl))) rdoNil))
+
+module Reuse where
+  private
+    instance
+      @0 ig : Globals
+      ig = SC.buildGlobals (MkRawSignature three [] [])
+      @0 sig : Signature
+      sig = scopedSigOf batch
+
+  opaque
+    unfolding ScopeThings SC.listToScope SC.lookupList embed
+    @0 old-name : Slot one
+    old-name = ⟨ "f" ⟩ (Zero ⟨ IsZero refl ⟩)
+
+    @0 transported : CtxEmpty ⊢ⁱ TDef (embed (compose first second) old-name) ∶ levelType
+    transported = Level.Grow.reuse (compose first second) [] [] source additions CtxEmpty old-name refl
