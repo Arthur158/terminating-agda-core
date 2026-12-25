@@ -53,7 +53,16 @@ data Simple : RawTerm → Set
 data SimpleType : RawType → Set
 data SimpleSort : RawSort → Set
 
+data SimpleArgs : List RawTerm → Set
+data SimpleBranches : List RawBranch → Set
+
 data Simple where
+  data′ : ∀ d {ps is} → SimpleArgs ps → SimpleArgs is → Simple (RData d ps is)
+  con′ : ∀ d c {us} → SimpleArgs us → Simple (RDataCon d c us)
+  rec′ : ∀ n {ps} → SimpleArgs ps → Simple (RRec n ps)
+  build′ : ∀ n {us} → SimpleArgs us → Simple (RRecCon n us)
+  proj′ : ∀ n {u} f → Simple u → Simple (RProj n u f)
+  case′ : ∀ d {u bs a} → Simple u → SimpleBranches bs → SimpleType a → Simple (RCase d u bs a)
   var : ∀ i → Simple (RVar i)
   def : ∀ i → Simple (RDef i)
   lam : ∀ {u} → Simple u → Simple (RLam u)
@@ -68,6 +77,15 @@ data Simple where
   lm : ∀ {u v} → Simple u → Simple v → Simple (RLMax u v)
   lit : ∀ l → Simple (RLit l)
   prim : ∀ t → Simple (RPrimTy t)
+
+data SimpleArgs where
+  nil : SimpleArgs []
+  cons : ∀ {u us} → Simple u → SimpleArgs us → SimpleArgs (u ∷ us)
+
+data SimpleBranches where
+  done : SimpleBranches []
+  arm : ∀ i {u bs} → Simple u → SimpleBranches bs → SimpleBranches (RBBranch i u ∷ bs)
+  absurd′ : ∀ i {bs} → SimpleBranches bs → SimpleBranches (RBAbsurd i ∷ bs)
 
 data SimpleType where
   el : ∀ {s u} → SimpleSort s → Simple u → SimpleType (REl s u)
@@ -87,11 +105,12 @@ module Grow {xs ys} (p : Prefix xs ys) (ds : List RawDataEntry) (rs : List RawRe
     module A = SC.Scoped (MkRawSignature xs ds rs)
     module B = SC.Scoped (MkRawSignature ys ds rs)
     module E = Map p ds rs
+    open module @0 G = Globals src
     variable
       @0 α : Scope Name
 
   opaque
-    unfolding Map.term SC.Scoped.ScopeCheckThings SC.scopeCheckNatIn
+    unfolding Map.term SC.Scoped.ScopeCheckThings SC.scopeCheckNatIn RScope Globals.AllNameCon
     @0 global-slot : (n : Nat) → Forward (embed p)
       (SC.scopeCheckNatIn n A.singDefScope) (SC.scopeCheckNatIn n B.singDefScope)
     global-slot n with A.singDefScope | B.singDefScope
@@ -103,6 +122,58 @@ module Grow {xs ys} (p : Prefix xs ys) (ds : List RawDataEntry) (rs : List RawRe
       Forward E.ty (A.scopeCheckType r a) (B.scopeCheckType r a)
     @0 kind : ∀ (r : Singleton α) {s} → SimpleSort s →
       Forward E.kind (A.scopeCheckSort r s) (B.scopeCheckSort r s)
+    @0 args : ∀ {@0 β} (r : Singleton α) (s : Singleton β) {us} → SimpleArgs us →
+      Forward E.args (A.scopeCheckTermS r s us) (B.scopeCheckTermS r s us)
+    @0 branches : ∀ (r : Singleton α) (d : NameData) {@0 cs}
+      (c : SC.RList (NameDataCon d) cs) {bs} → SimpleBranches bs →
+      Forward E.branches (A.scopeCheckBranches r d c bs) (B.scopeCheckBranches r d c bs)
+    args r (sing []) nil refl = refl
+    args r (sing []) (cons _ _) ()
+    args r (sing (_ ∷ _)) nil ()
+    args r (sing (Erased x ∷ xs′)) (cons h hs) =
+      binary {f = E.term} {g = E.args} {h = E.args} (TSCons {{src}} {x = x})
+        (TSCons {{dst}} {x = x}) (λ _ _ → refl) (tm r h) (args r (sing xs′) hs)
+    tm r (data′ n {ps} {is} h j) with SC.scopeCheckNatIn n A.singDataScope
+    ... | Left _ = λ ()
+    ... | Right d with A.scopeCheckTermS r (A.singDataParScope d) ps in hp
+    ...   | Left _ = λ ()
+    ...   | Right vs with A.scopeCheckTermS r (A.singDataIxScope d) is in hi
+    ...     | Left _ = λ ()
+    ...     | Right ws rewrite args r (A.singDataParScope d) h hp | args r (A.singDataIxScope d) j hi = λ { refl → refl }
+    tm r (con′ n k {us} h) with SC.scopeCheckNatIn n A.singDataScope
+    ... | Left _ = λ ()
+    ... | Right d with SC.scopeCheckNatInR k (A.singDataCons d)
+    ...   | Left _ = λ ()
+    ...   | Right c with A.scopeCheckTermS r (A.singDataFieldScope {d} c) us in hu
+    ...     | Left _ = λ ()
+    ...     | Right vs rewrite args r (A.singDataFieldScope {d} c) h hu = λ { refl → refl }
+    tm r (rec′ n {ps} h) with SC.scopeCheckNatIn n A.singRecScope
+    ... | Left _ = λ ()
+    ... | Right k with A.scopeCheckTermS r (A.singRecParScope k) ps in hp
+    ...   | Left _ = λ ()
+    ...   | Right vs rewrite args r (A.singRecParScope k) h hp = λ { refl → refl }
+    tm r (build′ n {us} h) with SC.scopeCheckNatIn n A.singRecScope
+    ... | Left _ = λ ()
+    ... | Right k with A.scopeCheckTermS r (A.singRecFieldScope k) us in hu
+    ...   | Left _ = λ ()
+    ...   | Right vs rewrite args r (A.singRecFieldScope k) h hu = λ { refl → refl }
+    tm r (proj′ n {u} f h) with SC.scopeCheckNatIn n A.singRecScope
+    ... | Left _ = λ ()
+    ... | Right k with SC.scopeCheckNatInR f (A.singRecFieldScope k)
+    ...   | Left _ = λ ()
+    ...   | Right l with A.scopeCheckTerm r u in hu
+    ...     | Left _ = λ ()
+    ...     | Right v rewrite tm r h hu = λ { refl → refl }
+    tm r (case′ n {u} {bs} {a} h j l) with SC.scopeCheckNatIn n A.singDataScope
+    ... | Left _ = λ ()
+    ... | Right d with A.scopeCheckTerm r u in hu
+    ...   | Left _ = λ ()
+    ...   | Right v with A.scopeCheckBranches r d (A.allConRun d) bs in hb
+    ...     | Left _ = λ ()
+    ...     | Right vs with A.scopeCheckType (singBind {x = "x"} (singExtScope r (A.singDataIxScope d))) a in ha
+    ...       | Left _ = λ ()
+    ...       | Right b rewrite tm r h hu | branches r d (A.allConRun d) j hb
+        | ty (singBind {x = "x"} (singExtScope r (A.singDataIxScope d))) l ha = λ { refl → refl }
     tm r (var i) = unary {f = id} {g = E.term} (TVar {{src}}) (TVar {{dst}}) (λ _ → refl) id
     tm r (def i) = unary {f = embed p} {g = E.term} (TDef {{src}}) (TDef {{dst}}) (λ _ → refl) (global-slot i)
     tm r (lam h) = unary {f = E.term} {g = E.term} (TLam {{src}} "x") (TLam {{dst}} "x") (λ _ → refl) (tm (singBind r) h)
@@ -124,3 +195,24 @@ module Grow {xs ys} (p : Prefix xs ys) (ds : List RawDataEntry) (rs : List RawRe
     kind r (sinf′ n) refl = refl
     kind r (pinf n) refl = refl
     kind r (sinf n) refl = refl
+    branches r d SC.RLNil done refl = refl
+    branches r d SC.RLNil (arm _ _ _) ()
+    branches r d SC.RLNil (absurd′ _ _) ()
+    branches r d (SC.RLCons _ _) done ()
+    branches r d (SC.RLCons c cs) (arm n {u} {bs} h j) with SC.scopeCheckNatInR n (A.singDataCons d)
+    ... | Left _ = λ ()
+    ... | Right k with decNamesInR c k
+    ...   | False ⟨ _ ⟩ = λ ()
+    ...   | True ⟨ refl ⟩ with A.scopeCheckTerm (singExtScope r (A.singDataFieldScope {d} c)) u in hu
+    ...     | Left _ = λ ()
+    ...     | Right v with A.scopeCheckBranches r d cs bs in hb
+    ...       | Left _ = λ ()
+    ...       | Right vs rewrite tm (singExtScope r (A.singDataFieldScope {d} c)) h hu
+        | branches r d cs j hb = λ { refl → refl }
+    branches r d (SC.RLCons c cs) (absurd′ n {bs} j) with SC.scopeCheckNatInR n (A.singDataCons d)
+    ... | Left _ = λ ()
+    ... | Right k with decNamesInR c k
+    ...   | False ⟨ _ ⟩ = λ ()
+    ...   | True ⟨ refl ⟩ with A.scopeCheckBranches r d cs bs in hb
+    ...     | Left _ = λ ()
+    ...     | Right vs rewrite branches r d cs j hb = λ { refl → refl }
