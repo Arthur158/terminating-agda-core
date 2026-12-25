@@ -52,3 +52,26 @@ No normalization oracle is part of the validity contract. Host reflection,
 installation, compiler and runtime behavior remain outside these typing
 theorems. See [the assumption inventory](checker-completeness-assumptions.md)
 and [the recursive validity examples](public-run-validity.md).
+
+## Definition extension
+
+[RawSignatureExtension](../src/Agda/Core/Metatheory/RawSignatureExtension.agda)
+allows an unchanged prefix of complete definitions and fixed data and record
+tables. The prefix proof composes. Old numeric indices and scoped names
+select the same raw declaration by `old-lookup` and `embed-lookup`.
+This retains quantity, type, transparent body or axiom status and all
+universe syntax. Reordering and replacing an old body are excluded.
+
+`Extend.signature` transports scope evidence for every raw syntax constructor,
+including motives, parameter and field telescopes, and branches. Only
+the suffix needs new scope proofs. `scope-success` then obtains an actual
+scope-checker result. Separately, `acyclic` reuses body dependency order
+under the same ranking if the new entries respect it at their actual
+indices. This does not certify dependencies introduced by transforming
+existing types. [The audit](../src/Agda/Core/Metatheory/RawSignatureExtensionAudit.agda)
+composes two extensions, checks the resulting order and rules out a
+replacement with the same name, type and quantity but a different body.
+
+These results concern scoped names, raw declarations and acceptance by the
+scope checker. Transport of typing trees, reductions and conversions across
+different scoped signatures remains open.
