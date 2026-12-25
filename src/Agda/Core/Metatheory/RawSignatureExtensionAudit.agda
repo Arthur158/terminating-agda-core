@@ -102,6 +102,7 @@ import Agda.Core.Metatheory.GlobalScopeTransport as S
 
 import Agda.Core.Syntax as Syn
 import Agda.Core.Metatheory.RawTypingExtension as RawTyping
+import Agda.Core.Metatheory.AutomaticTypingExtension as Automatic
 import Agda.Core.Metatheory.FreshDefinition as Plugin
 import Agda.Core.Metatheory.InstalledDefinition as InstalledProof
 import Agda.Core.Rules.WellFormed as WF
@@ -143,6 +144,7 @@ module @0 Nested where
   accepted = refl
 
   module Installed = Plugin.Success xs [] [] h sc run
+  module Public = Automatic p [] [] sc (Plugin.Insert.addition xs [] [] h (Plugin.accepted run))
   opaque
     unfolding ScopedProofs.scopeCheckSignature-complete ScopeMap.term ScopeMap.context
       SC.Scoped.ScopeCheckThings ScopeThings SC.listToScope SC.lookupList SC.scopeCheckNatIn SC.scopeCheckNatInGo embed
@@ -209,6 +211,10 @@ module @0 Nested where
     reused : Installed.B.TyTerm CtxEmpty
       (Syn.TLet "j" (TDef (embed p ref)) (TLSuc (TVar (⟨ "j" ⟩ inHere)))) (levelType {{dstG}})
     reused = Installed.reuse-automatic source-let (tt , tt)
+
+    regular-let : Public.Target._⊢ʳ_∶_ CtxEmpty
+      (Syn.TLet "j" (TDef (embed p ref)) (TLSuc (TVar (⟨ "j" ⟩ inHere)))) (levelType {{dstG}})
+    regular-let = Public.regular (source-let , Tr.A.TyLevel) (tt , tt) tt
 
     module Cert = InstalledProof.Function xs [] [] "h" QOmega lev (RLMax (RDef 0) (RDef 1)) sc run
     module Target = WF {{dstG}} {{scopedSigOf Installed.scoped}}

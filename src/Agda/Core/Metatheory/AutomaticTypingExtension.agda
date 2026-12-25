@@ -10,6 +10,7 @@ import Agda.Core.Metatheory.GlobalTyping as Typing
 import Agda.Core.Metatheory.GlobalBodies as Bodies
 import Agda.Core.Metatheory.ScopedSignatureExtension as Map
 import Agda.Core.Checkers.ScopeCheck as SC
+import Agda.Core.Rules.Regular as Regular
 
 import Agda.Core.Metatheory.CheckedTableAgreement as Tables
 import Agda.Core.Metatheory.RawTypingExtension as Raw
@@ -140,3 +141,16 @@ module Declared = With (λ _ f → D.Declared f) (λ f h → D.lookup-type f h) 
 @0 reuse : ∀ {Γ : Context {{src}} α} {u a} (d : A.TyTerm Γ u a) →
   Needed d → T.B.TyTerm (M.context Γ) (M.term u) (M.ty a)
 reuse d i = X.reuse-automatic d (supply d i)
+
+-- Carry the public judgment's separate result formation derivation through
+-- the same extension. A raw conversion alone cannot supply this derivation.
+module Source = Regular {{src}} {{scopedSigOf sc}}
+module Target = Regular {{SC.buildGlobals (MkRawSignature ys ds rs)}} {{scopedSigOf target}}
+
+opaque
+  unfolding Map.term
+  @0 regular : ∀ {Γ : Context {{src}} α} {u a}
+    (d : Source._⊢ʳ_∶_ Γ u a) → Needed (fst d) → Needed (snd d) →
+    Target._⊢ʳ_∶_ (M.context Γ) (M.term u) (M.ty a)
+  regular {Γ = Γ} {a = El s b} (d , form) i j =
+    reuse d i , subst0 (T.B.TyTerm (M.context Γ) (M.term b)) (T.universe s) (reuse form j)
