@@ -126,3 +126,9 @@ receiver. It does not assume formation of the requested projection.
 The audit checks the exact public inference result for p.x when p has
 fields i : Level, A : Set i and x : A. Arbitrary telescope families and
 automatic discovery of this description remain open.
+
+[ClassifiedValidityAudit](../src/Agda/Core/Metatheory/ClassifiedValidityAudit.agda)
+checks the exact gap labels for all thirteen pending paths. Its two failed
+image searches use an unchecked cast with an ill-typed discarded let
+value. Classification keeps the obligation visible. Failure of search
+alone does not refute formation on any other input.
