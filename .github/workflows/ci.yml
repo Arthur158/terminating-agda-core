@@ -129,6 +129,9 @@ jobs:
             agda -i src src/Agda/Core/Metatheory/GeneralElaborationBoundaryAudit.agda
             agda -i src src/Agda/Core/Metatheory/CertifiedExecutableElaborationAudit.agda
             agda -i src src/Agda/Core/Metatheory/CertifiedExecutableElaborationBoundaryAudit.agda
+            agda -i src src/Agda/Core/Metatheory/SourceProgramCertificationAudit.agda
+            agda -i src src/Agda/Core/Metatheory/SourceProgramCertificationBoundaryAudit.agda
+            agda -i src src/Agda/Core/Metatheory/AnnotatedCallExtractionAudit.agda
             agda -i src src/Agda/Core/Metatheory/ClosedTraceAudit.agda
             agda -i src src/Agda/Core/Metatheory/SpineAudit.agda
             agda -i src src/Agda/Core/Metatheory/SpineEdgeAudit.agda
