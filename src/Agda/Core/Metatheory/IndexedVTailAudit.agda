@@ -220,4 +220,3 @@ lvl2-VTail-checkRaw = dependent-signature-complete lvl3-VTail
 
 @0 lvl2-VTail-verify : Level2Eventual rs-VTail
 lvl2-VTail-verify = dependent-verify-complete lvl3-VTail
-
