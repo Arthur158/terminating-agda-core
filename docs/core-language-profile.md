@@ -205,12 +205,17 @@ by reduction and the Prop elimination guard.
 
 [GlobalUnification](../src/Agda/Core/Metatheory/GlobalUnification.agda)
 maps the initial index equations and replays reductions on either side
-or the equation type, plus deletion of syntactically equal terms.
+or the equation type, plus deletion using supported term conversion.
+[GlobalTermConversion](../src/Agda/Core/Metatheory/GlobalTermConversion.agda)
+handles reductions inside conversion on either side, function and
+record eta, proof irrelevance, constructor spines and level comparisons.
+It requires agreement of the relevant field telescopes and record eta
+permission. Neutral comparisons require syntactically equal endpoints.
 `play` proves that replay computes the embedded source substitution.
 This equality lets `move-arm` transport the substituted right-hand side
 and its dependent result type. Constructor conflicts and both cycle
 checks transport after any supported sequence. Swaps, variable solutions,
-injectivity steps and deletion using general conversion remain outside
+injectivity steps and deletion using unsupported conversions remain outside
 the proof. Intrinsic formation certificates are a separate obligation.
 
 [RawTypingExtension.reuse](../src/Agda/Core/Metatheory/RawTypingExtension.agda)
@@ -254,3 +259,14 @@ reuses typing of a let that calls one of them, and checks rejection of
 a reference to the fresh slot. The separate replacement regression
 excludes an edit to a transparent body from the prefix relation. A
 successful insertion alone does not certify typing of the new entry.
+
+
+[InstalledDefinition.Function.certify](../src/Agda/Core/Metatheory/InstalledDefinition.agda)
+derives `WfDef` for the fresh function. It uses successful source scope
+checking of the type and body, the simple syntax fragment for both, and
+supported source derivations of type formation and body typing. It also
+requires the existing body stability conditions on the source signature.
+The proof identifies the actual final slot in the scoped table, transports
+both derivations and removes the empty substitution in `getType`.
+The raw extension audit certifies the new function computing the maximum
+of two previously declared levels.

@@ -103,6 +103,8 @@ import Agda.Core.Metatheory.GlobalScopeTransport as S
 import Agda.Core.Syntax as Syn
 import Agda.Core.Metatheory.RawTypingExtension as RawTyping
 import Agda.Core.Metatheory.FreshDefinition as Plugin
+import Agda.Core.Metatheory.InstalledDefinition as InstalledProof
+import Agda.Core.Rules.WellFormed as WF
 
 module @0 Nested where
   private
@@ -143,7 +145,7 @@ module @0 Nested where
   module Installed = Plugin.Success xs [] [] h sc run
   opaque
     unfolding ScopedProofs.scopeCheckSignature-complete ScopeMap.term ScopeMap.context
-      SC.Scoped.ScopeCheckThings ScopeThings SC.listToScope SC.lookupList embed
+      SC.Scoped.ScopeCheckThings ScopeThings SC.listToScope SC.lookupList SC.scopeCheckNatIn SC.scopeCheckNatInGo embed
 
     body-syntax : AllL (λ e → D.Supported (rawDefBody e)) xs
     body-syntax = allCons S.lz (allCons
@@ -207,6 +209,20 @@ module @0 Nested where
     reused : Installed.B.TyTerm CtxEmpty
       (Syn.TLet "j" (TDef (embed p ref)) (TLSuc (TVar (⟨ "j" ⟩ inHere)))) (levelType {{dstG}})
     reused = Installed.reuse body-syntax source-let (S.el (S.typ S.lz) S.level , tt)
+
+    module Cert = InstalledProof.Function xs [] [] "h" QOmega lev (RLMax (RDef 0) (RDef 1)) sc run
+    module Target = WF {{dstG}} {{scopedSigOf Installed.scoped}}
+    first-ref : Slot xs
+    first-ref = ⟨ "f" ⟩ (Zero ⟨ IsZero refl ⟩)
+    new-body : Tr.A.TyTerm CtxEmpty (TLMax (TDef first-ref) (TDef ref)) (levelType {{srcG}})
+    new-body = Tr.A.TyLMax Tr.A.TyDef Tr.A.TyDef
+    new-definition : Target.WfDef (InstalledProof.last-slot xs h)
+    new-definition = Cert.certify body-syntax
+      {s = Syn.levelSort {{srcG}}} {b = Syn.TLevel {{srcG}}}
+      {v = TLMax (TDef first-ref) (TDef ref)}
+      (S.el (S.typ S.lz) S.level) (S.lm (S.def 0) (S.def 1))
+      refl refl Tr.A.TyLevel tt new-body
+      (S.el (S.typ S.lz) S.level , S.el (S.typ S.lz) S.level)
 
     ordered-output : rawCheckAcyclic (Plugin.output run) id ≡ True
     ordered-output = Plugin.Insert.preserves-order xs [] [] h {ord = id} refl
