@@ -110,3 +110,13 @@ It preserves substitution lookup, lifting, composition and renamings.
 `top` and `top-ty` specialize the result to one binder for beta reduction
 and dependent application. These are equalities of scoped syntax. They
 require no typing derivations and do not establish typed substitution.
+
+[GlobalMachine](../src/Agda/Core/Metatheory/GlobalMachine.agda) compares the
+actual evaluator under two scoped signatures. Its `Bodies` premise requires
+the old body of each embedded definition to translate to the new lookup,
+including `Nothing` for opaque definitions. The state map transports the
+environment, focus and pending frames. `advance` preserves the result of
+one step, including a stuck state. `reduce-exact` compares the two runs at
+the **same** fuel and preserves exhaustion as well as successful results.
+`preserves` exports the implication for `ReducesTo`. These proofs concern
+evaluation and require no claim that the input type checks.

@@ -143,3 +143,120 @@ module Machine (@0 old : Signature {{src}}) (@0 new : Signature {{dst}}) where
     @0 extend-env : ∀ {@0 r} (us : TermS {{src}} β r) (e : A.Environment α β) →
       env (A.extendEnvironment us e) ≡ B.extendEnvironment (args us) (env e)
     extend-env us e rewrite extend-aux (singTermS {{src}} us) us e | arg-scope us = refl
+
+    @0 next : Maybe (A.State α) → Maybe (B.State α)
+    next = fmap {{iFunctorMaybe}} state
+
+    @0 result-term : Maybe (Term {{src}} α) → Maybe (Term {{dst}} α)
+    result-term = fmap {{iFunctorMaybe}} term
+
+    @0 var-let : (e : A.Environment α β) (s : A.Stack β) (m : Maybe (Term {{src}} α)) →
+      next (A.stepVarLet e s m) ≡ B.stepVarLet (env e) (stack s) (result-term m)
+    var-let e s Nothing = refl
+    var-let e s (Just u) rewrite wk (A.envToSub e) u | inclusion e = refl
+
+    @0 var-env : ∀ {@0 x} (Γ : Context {{src}} α) (e : A.Environment α β) (s : A.Stack β)
+      (z : Either (x ∈ α) (Term {{src}} β)) →
+      next (A.stepVarEnv Γ e s z) ≡ B.stepVarEnv (context Γ) (env e) (stack s) (mapRight term z)
+    var-env Γ e s (Right u) = refl
+    var-env Γ e s (Left i) rewrite var-let e s (lookupLet {{src}} Γ i) | let-value Γ i = refl
+
+    @0 def-body : (e : A.Environment α β) (s : A.Stack β) (m : Maybe (Term {{src}} mempty)) →
+      next (A.stepDefBody e s m) ≡ B.stepDefBody (env e) (stack s) (result-term m)
+    def-body e s Nothing = refl
+    def-body {β = β} e s (Just u) rewrite wk (subEmpty {α = β}) u = refl
+
+    @0 select : ∀ {@0 d} {@0 c : NameDataCon d} (e : A.Environment α β)
+      (us : TermS {{src}} β (dataFieldScope c)) (s : A.Stack β)
+      (m : Maybe (Singleton (dataFieldScope c) × Term {{src}} (β ◂▸ dataFieldScope c))) →
+      next (A.stepCaseBranch {d = d} {c = c} e us s m) ≡
+      B.stepCaseBranch {d = d} {c = c} (env e) (args us) (stack s) (branch-result {α = β} m)
+    select e us s Nothing = refl
+    select {β = β} e us s (Just (r , u))
+      rewrite extend-env us e | wk-stack (subExtScope r (subRefl {α = β})) s = refl
+
+    @0 cases : ∀ {@0 d} → Branches {{src}} β d (AllNameCon d) → Branches {{dst}} β d (Globals.AllNameCon dst d)
+    cases bs = branches bs
+
+    @0 case-dec : ∀ {@0 d′ d} (c : NameDataCon d′) (e : A.Environment α β)
+      (us : TermS {{src}} β (dataFieldScope c)) (bs : Branches {{src}} β d (AllNameCon d))
+      (s : A.Stack β) (dec : Dec (d′ ≡ d)) →
+      next (A.stepCaseDec c e us bs s dec) ≡ B.stepCaseDec c (env e) (args us) (cases bs) (stack s) dec
+    case-dec c e us bs s (False ⟨ _ ⟩) = refl
+    case-dec c e us bs s (True ⟨ refl ⟩)
+      rewrite select {c = c} e us s (A.lookupBranch bs c) | branch-lookup bs c = refl
+
+    @0 proj-dec : ∀ {@0 r′ r} (e : A.Environment α β) (us : TermS {{src}} β (recFieldScope r′))
+      (f : NameProj r) (s : A.Stack β) (dec : Dec (r′ ≡ r)) →
+      next (A.stepProjDec e us f s dec) ≡ B.stepProjDec (env e) (args us) f (stack s) dec
+    proj-dec e us f s (False ⟨ _ ⟩) = refl
+    proj-dec e us f s (True ⟨ refl ⟩) rewrite field-lookup us f = refl
+
+    @0 Bodies : Set
+    Bodies = (f : NameIn defScope) →
+      result-term (getBody {{src}} old f) ≡ getBody {{dst}} new (embed p f)
+
+    @0 advance : Bodies → (Γ : Context {{src}} α) (s : A.State α) →
+      next (A.step Γ (sing old) s) ≡ B.step (context Γ) (sing new) (state s)
+    advance h Γ (A.MkState e (TVar (⟨ x ⟩ i)) s)
+      rewrite var-env Γ e s (A.lookupEnvironment e i) | env-lookup e i = refl
+    advance h Γ (A.MkState e (TDef f) s)
+      rewrite def-body e s (getBody {{src}} old f) | h f = refl
+    advance h Γ (A.MkState e (TApp u v) s) = refl
+    advance h Γ (A.MkState e (TProj u f) s) = refl
+    advance h Γ (A.MkState e (TCase d r u bs a) s) = refl
+    advance h Γ (A.MkState e (TLam x u) (A.FApp v ∷ s))
+      rewrite wk-stack (subBindDrop {y = x} subRefl) s = refl
+    advance h Γ (A.MkState e (TLet x v u) s)
+      rewrite wk-stack (subBindDrop {y = x} subRefl) s = refl
+    advance h Γ (A.MkState e (TDataCon {d′} c us) (A.FCase d r bs a ∷ s)) =
+      case-dec c e us bs s (decNamesIn d′ d)
+    advance h Γ (A.MkState e (TRecCon r′ us) (A.FProj {r} f ∷ s)) =
+      proj-dec e us f s (decNamesIn r′ r)
+    advance h Γ (A.MkState e (TLam x u) []) = refl
+    advance h Γ (A.MkState e (TLam x u) (A.FProj f ∷ s)) = refl
+    advance h Γ (A.MkState e (TLam x u) (A.FCase d r′ bs a ∷ s)) = refl
+    advance h Γ (A.MkState e (TDataCon c us) []) = refl
+    advance h Γ (A.MkState e (TDataCon c us) (A.FApp v ∷ s)) = refl
+    advance h Γ (A.MkState e (TDataCon c us) (A.FProj f ∷ s)) = refl
+    advance h Γ (A.MkState e (TRecCon r us) []) = refl
+    advance h Γ (A.MkState e (TRecCon r us) (A.FApp v ∷ s)) = refl
+    advance h Γ (A.MkState e (TRecCon r us) (A.FCase d r′ bs a ∷ s)) = refl
+    advance h Γ (A.MkState e (TData d ps is) s) = refl
+    advance h Γ (A.MkState e (TRec r ps) s) = refl
+    advance h Γ (A.MkState e (TPi q x a b) s) = refl
+    advance h Γ (A.MkState e (TSort k) s) = refl
+    advance h Γ (A.MkState e (TLevel) s) = refl
+    advance h Γ (A.MkState e (TLZero) s) = refl
+    advance h Γ (A.MkState e (TLSuc l) s) = refl
+    advance h Γ (A.MkState e (TLMax l k) s) = refl
+    advance h Γ (A.MkState e (TPrimTy t) s) = refl
+    advance h Γ (A.MkState e (TLit l) s) = refl
+    advance h Γ (A.MkState e (TAnn u a) s) = refl
+
+    @0 scope : (Γ : Context {{src}} α) → singScope {{src}} Γ ≡ singScope {{dst}} (context Γ)
+    scope CtxEmpty = refl
+    scope (CtxExtend Γ x a) rewrite scope Γ = refl
+    scope (CtxLet Γ x u a) rewrite scope Γ = refl
+
+    @0 evaluate : Bodies → (fl : Fuel) (Γ : Context {{src}} α) (s : A.State α) →
+      result-term (A.reduceState Γ (sing old) s {{fl}}) ≡
+      B.reduceState (context Γ) (sing new) (state s) {{fl}}
+    @0 resume : Bodies → (fl : Fuel) (Γ : Context {{src}} α) (s : A.State α) (m : Maybe (A.State α)) →
+      result-term (A.reduceStep Γ (sing old) s m {{fl}}) ≡
+      B.reduceStep (context Γ) (sing new) (state s) (next m) {{fl}}
+    evaluate h None Γ s = refl
+    evaluate h (More {{fl}}) Γ s
+      rewrite resume h fl Γ s (A.step Γ (sing old) s) | advance h Γ s = refl
+    resume h fl Γ s (Just t) = evaluate h fl Γ t
+    resume h fl Γ s Nothing rewrite read-state (singScope {{src}} Γ) s | scope Γ = refl
+
+    @0 reduce-exact : Bodies → (fl : Fuel) (Γ : Context {{src}} α) (u : Term {{src}} α) →
+      result-term (A.reduce Γ (sing old) u {{fl}}) ≡
+      B.reduce (context Γ) (sing new) (term u) {{fl}}
+    reduce-exact h fl Γ u = evaluate h fl Γ (A.makeState u)
+
+    @0 preserves : Bodies → {Γ : Context {{src}} α} {u v : Term {{src}} α} →
+      A.ReducesTo Γ u v → B.ReducesTo (context Γ) (term u) (term v)
+    preserves h {Γ} {u} (⟨ sing .old ⟩ (fl ⟨ eq ⟩)) =
+      ⟨ sing new ⟩ (fl ⟨ trans (sym (reduce-exact h fl Γ u)) (cong result-term eq) ⟩)
