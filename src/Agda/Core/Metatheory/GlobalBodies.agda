@@ -33,6 +33,7 @@ private
       in trans body (cong Right (cong snd (right-inj pair)))
 
 import Agda.Core.Metatheory.GlobalMachine as Global
+import Agda.Core.Metatheory.GlobalScopeTransport as Syntax
 import Agda.Core.Metatheory.ScopedSignatureExtension as Map
 open import Agda.Core.Metatheory.RawScopeCompleteness using (RawDefEntryScoped)
 
@@ -74,3 +75,11 @@ module Grow {xs ys} (p : Prefix xs ys) (ds : List RawDataEntry) (rs : List RawRe
 
     @0 primitive-type : (t : PrimType) → Stable (RFunctionDef (RPrimTy t))
     primitive-type t refl refl = refl
+
+    @0 function : ∀ {u} → Syntax.Simple u → Stable (RFunctionDef u)
+    function {u} h eq eq′ with SC.Scoped.scopeCheckTerm src (sing (Monoid.mempty iMonoidScope)) u in run
+    ... | Left _ = case eq of λ ()
+    ... | Right v with eq
+    ...   | refl = sym (cong (defBody {{SC.buildGlobals dst}}) (right-inj (trans (sym eq′)
+      (cong (Functor.fmap iFunctorEither (FunctionDef {{SC.buildGlobals dst}}))
+        (Syntax.Grow.tm p ds rs (sing (Monoid.mempty iMonoidScope)) h run)))))

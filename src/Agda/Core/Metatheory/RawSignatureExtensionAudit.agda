@@ -96,3 +96,43 @@ module @0 Unfold where
 
     @0 reused-run : B.ReducesTo CtxEmpty (TDef (embed (compose first second) Reuse.old-name)) TLZero
     reused-run = preserves stable original-run
+
+import Agda.Core.Metatheory.GlobalScopeTransport as S
+
+module @0 Nested where
+  private
+    body = RLet (RDef 0) (RApp (RLam (RVar 0)) (RVar 0))
+    alias = MkRawDefEntry "alias" QOmega lev (RFunctionDef body)
+    xs = f ∷ alias ∷ []
+    ys = f ∷ alias ∷ h ∷ []
+    p : Prefix xs ys
+    p = keep (keep start)
+    sc : RawSignatureScoped (MkRawSignature xs [] [])
+    sc = rawSignatureScoped (allCons (rawDefEntryScoped level-ok (rsdFun rtLZero))
+      (allCons (rawDefEntryScoped level-ok (rsdFun
+        (rtLet (rtDef z<s) (rtApp (rtLam (rtVar z<s)) (rtVar z<s))))) allNil)) allNil allNil
+    fresh : New (RawDefEntryScoped (MkRawSignature ys [] [])) p
+    fresh = old (old (suffix (allCons (rawDefEntryScoped level-ok
+      (rsdFun (rtLMax (rtDef z<s) (rtDef (s<s z<s))))) allNil)))
+
+  module D = BodiesFromRaw.Grow p [] [] sc fresh
+  open D.M
+  opaque
+    unfolding ScopedProofs.scopeCheckSignature-complete ScopeMap.term ScopeMap.context
+      SC.Scoped.ScopeCheckThings ScopeThings SC.listToScope SC.lookupList embed
+
+    stable : Bodies
+    stable = D.derive λ where
+      (⟨ _ ⟩ (Zero ⟨ IsZero refl ⟩)) → D.function S.lz
+      (⟨ _ ⟩ (Suc Zero ⟨ IsSuc (IsZero refl) ⟩)) →
+        D.function (S.let′ (S.def 0) (S.app (S.lam (S.var 0)) (S.var 0)))
+      (⟨ _ ⟩ (Suc (Suc _) ⟨ IsSuc (IsSuc ()) ⟩))
+
+    ref : Slot xs
+    ref = ⟨ "alias" ⟩ (Suc Zero ⟨ IsSuc (IsZero refl) ⟩)
+
+    original-run : A.ReducesTo CtxEmpty (TDef ref) TLZero
+    original-run = ⟨ sing (scopedSigOf sc) ⟩ (More {{More {{More {{More {{More {{More {{More {{More {{None}}}}}}}}}}}}}}}} ⟨ refl ⟩)
+
+    reused-run : B.ReducesTo CtxEmpty (TDef (embed p ref)) TLZero
+    reused-run = preserves stable original-run
